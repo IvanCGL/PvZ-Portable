@@ -1782,6 +1782,13 @@ int SexyAppBase::MsgBox(const std::string& theText, const std::string& theTitle,
 
 void SexyAppBase::Popup(const std::string& theString)
 {
+	if (mAIProcess)
+	{
+		Sexy::LogErrorLn("{}", theString);
+		mLoadingFailed = true;
+		return;
+	}
+
 	if (IsScreenSaver())
 	{
 		LogScreenSaverError(theString);
@@ -2901,7 +2908,7 @@ void SexyAppBase::ShowResourceError(bool doExit)
 	aMessage += "Please place main.pak and the properties/ folder into:\n" + GetResourceFolder();
 #endif
 	Popup(aMessage);
-	if (doExit)
+	if (doExit && !mAIProcess)
 		DoExit(1);
 }
 
@@ -3220,13 +3227,21 @@ void SexyAppBase::Init()
 	if (mShutdown)
 		return;
 
+	// Set the isolated root before any startup code can touch app data.
+	if (mAIProcess)
+		SetAppDataFolder(mCustomSaveDir);
+
 	// Set resource directory (for main.pak, properties/, etc.)
 	if (!ChangeDirHook(mResourceDir.c_str()))
 	{
 		SetResourceFolder(mResourceDir);
 	}
 
-	gPakInterface->AddPakFile(GetResourcePath("main.pak"));
+	if (!gPakInterface->AddPakFile(GetResourcePath("main.pak")) && mAIProcess)
+	{
+		Popup("Unable to load main.pak from the AI resource directory.");
+		return;
+	}
 
 	// Set up demo recording stuff
 	if (mPlayingDemoBuffer) // must load before any demo-synced ops
@@ -3243,6 +3258,11 @@ void SexyAppBase::Init()
 
 	InitPropertiesHook();
 
+	// Skip SDL's default preference directory entirely in AI mode.
+	if (mAIProcess)
+		mIsWindowed = true;
+	else
+	{
 #if defined(__ANDROID__) && !defined(__TERMUX__)
 	{
 		const char* aExtPath = SDL_GetAndroidExternalStoragePath();
@@ -3271,6 +3291,8 @@ void SexyAppBase::Init()
 		}
 	}
 #endif
+
+	}
 
 	if (!mCmdLineParsed)
 		mCmdLineParsed = true;

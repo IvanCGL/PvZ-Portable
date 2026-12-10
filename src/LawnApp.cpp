@@ -1153,8 +1153,9 @@ void LawnApp::ShowResourceError(bool doExit)
 
 void LawnApp::Init()
 {
-	DoParseCmdLine();
-	if (!mCheatKeys)
+	if (!mAIProcess)
+		DoParseCmdLine();
+	if (!mCheatKeys && !mAIProcess)
 	{
 		mOnlyAllowOneCopyToRun = true;
 	}
@@ -1167,7 +1168,7 @@ void LawnApp::Init()
 
 	SexyApp::Init();
 
-	if (mShutdown) // MakeWindow() failed
+	if (mShutdown || mLoadingFailed)
 		return;
 
 	if (mRecordingDemoBuffer || mPlayingDemoBuffer)
@@ -1194,16 +1195,23 @@ void LawnApp::Init()
 	PerfTimer mTimer;
 	mTimer.Start();
 
-	mProfileMgr->Load();
-
-	std::string aCurUser;
-	if (mPlayerInfo == nullptr && RegistryReadString("CurUser", &aCurUser))
+	if (mAIProcess)
 	{
-		mPlayerInfo = mProfileMgr->GetProfile(aCurUser);
+		mPlayerInfo = mProfileMgr->AddProfile("AI Session");
 	}
-	if (mPlayerInfo == nullptr)
+	else
 	{
-		mPlayerInfo = mProfileMgr->GetAnyProfile();
+		mProfileMgr->Load();
+
+		std::string aCurUser;
+		if (mPlayerInfo == nullptr && RegistryReadString("CurUser", &aCurUser))
+		{
+			mPlayerInfo = mProfileMgr->GetProfile(aCurUser);
+		}
+		if (mPlayerInfo == nullptr)
+		{
+			mPlayerInfo = mProfileMgr->GetAnyProfile();
+		}
 	}
 
 	mMaxExecutions = GetInteger("MaxExecutions", 0);
@@ -1263,6 +1271,37 @@ void LawnApp::Init()
 #endif
 	mTimer.Start();
 }
+
+#ifdef PVZP_AI_PROCESS
+bool LawnApp::InitializeAIProcess()
+{
+	Init();
+	if (!mInitialized || !mTitleScreen || !mPlayerInfo || mLoadingFailed || mShutdown)
+		return false;
+
+	// No simulation updates or title-screen input are needed to finish bootstrap.
+	LoadingThreadProcStub(this);
+	if (mLoadingFailed || mShutdown)
+		return false;
+
+	mLoaded = true;
+	LoadingThreadCompleted();
+	LoadingCompleted();
+	ProcessSafeDeleteList();
+	return true;
+}
+
+bool LawnApp::PumpAIWindow()
+{
+	while (!mCloseRequest && ProcessDeferredMessages()) {}
+	if (mCloseRequest || mShutdown)
+		return false;
+
+	if (!mMinimized)
+		DrawDirtyStuff();
+	return true;
+}
+#endif
 
 bool LawnApp::ChangeDirHook(const char* /*theIntendedPath*/)
 {

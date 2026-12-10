@@ -171,6 +171,12 @@ target_compile_definitions(pvz-portable PRIVATE
 target_compile_features(pvz-portable PRIVATE cxx_std_20)
 set_target_properties(pvz-portable PROPERTIES CXX_EXTENSIONS OFF)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND VCPKG_TOOLCHAIN)
+	find_package(nlohmann_json CONFIG REQUIRED)
+	target_link_libraries(pvz-portable PRIVATE nlohmann_json::nlohmann_json)
+	target_compile_definitions(pvz-portable PRIVATE PVZP_AI_PROCESS)
+endif()
+
 if (LOW_MEMORY)
 	target_compile_definitions(pvz-portable PRIVATE PVZP_LOW_MEMORY)
 endif()

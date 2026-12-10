@@ -3,6 +3,7 @@
     "libjpeg-turbo",
     "libopenmpt",
     "libpng",
+    { "name": "nlohmann-json", "platform": "osx" },
     "sdl3",
     "sdl3-mixer",
     "zlib"

@@ -22,6 +22,9 @@
 #include "LawnApp.h"
 #include "Resources.h"
 #include "PvzpLib/PvzpStringFile.h"
+#ifdef PVZP_AI_PROCESS
+#include "Lawn/AIProcess.h"
+#endif
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 using namespace Sexy;
@@ -42,6 +45,10 @@ int main(int argc, char** argv)
 
 	PvzpStringListSetColors(gLawnStringFormats, gLawnStringFormatCount);
 	gExtractResourcesByName = Sexy::ExtractResourcesByName;
+#ifdef PVZP_AI_PROCESS
+	if (HasAIProcessOption(argc, argv))
+		return RunAIProcess(argc, argv);
+#endif
 	gLawnApp = new LawnApp();
 	gLawnApp->SetArgs(argc, argv);
 	gLawnApp->Init();

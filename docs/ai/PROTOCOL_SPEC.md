@@ -1,10 +1,10 @@
 # PvZ AI JSON Lines protocol v1
 
-The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. All interfaces below are proposed.
+The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. Task 003 implements only `hello` and `close` on macOS with vcpkg. The remaining command contracts and gameplay examples are design targets.
 
 ## Transport and envelopes
 
-Python launches the C++ application executable directly with three pipes. A proposed launch is `pvz-portable --ai-env -resdir=<assets> -savedir=<session-save>`, with arguments passed as an array. Launch-option naming is subject to the existing parser. Only protocol frames go to stdout, including during startup and cleanup. Logs and diagnostics go to stderr, which Python drains separately. Every frame is one UTF-8 JSON object followed by LF. No BOM, blank lines, non-finite numbers, or duplicate object keys. Cap request frames at 64 KiB before the LF and responses at 4 MiB before the LF. A framing overflow is fatal to the connection. The client must allow startup time for resources and use bounded deadlines for commands.
+Python launches the C++ application executable directly with three pipes. Launch with `pvz-portable -ai-env -resdir=<absolute-assets> -savedir=<absolute-session-save>`, passing arguments as an array. The first valid `hello` starts initialization. The save directory must be a new, empty, owner-only (0700) directory under an OS temporary root. Only protocol frames go to stdout, including during startup and cleanup. Logs and diagnostics go to stderr, which Python drains separately. Every frame is one UTF-8 JSON object followed by LF. No BOM, blank lines, non-finite numbers, or duplicate object keys. Cap request frames at 64 KiB before the LF and responses at 4 MiB before the LF. A framing overflow is fatal to the connection. The client must allow startup time for resources and use bounded deadlines for commands.
 
 Each request contains integer `version`, nonempty string `id` (1–64 ASCII letters, digits, underscores, or hyphens), string `command`, and object `args`. Use one outstanding request and a fresh ID for every request on that connection. IDs are for correlation, with no deduplication or retry guarantee. There are no unsolicited frames. Read a full response before sending the next request.
 
@@ -22,7 +22,7 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The first smoke milestone may ship without this capability.
+Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The handshake build returns empty `capabilities` and `modes` arrays. It returns `UNSUPPORTED_COMMAND` for gameplay and checkpoint commands. `max_step_ticks` is a protocol limit, not an indication that `step` is available.
 
 ## Errors and recovery
 
@@ -48,8 +48,13 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"example-ai-build","state":"ready","capabilities":[],"modes":["adventure","pool_survival_normal"],"max_step_ticks":1000}}
-{"version":1,"id":"r1","command":"reset","args":{"mode":"adventure","fixture":"adventure_smoke","level":2}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-2-g957925eb9d84","state":"ready","capabilities":[],"modes":[],"max_step_ticks":1000}}
+```
+
+The remaining examples describe planned gameplay support. Once the Adventure mode is advertised, the smoke test starts first-time Adventure 1-1, keeps the tutorial enabled, and verifies 150 initial sun and the 100-sun Peashooter.
+
+```jsonl
+{"version":1,"id":"r1","command":"reset","args":{"mode":"adventure","fixture":"adventure_smoke","level":1}}
 ```
 
 After consuming the reset response, the client can use observe to read the current snapshot. The independent Pool Normal exchange below uses an abbreviated illustrative board and loadout. On the wire the engine exports the full board and real slot count.
@@ -65,8 +70,8 @@ This query result illustrates one planting candidate. A real result includes all
 
 ```jsonl
 {"version":1,"id":"q1","command":"get_legal_actions","args":{}}
-{"version":1,"id":"q1","ok":true,"result":{"episode_id":"ep1","revision":0,"actions":[{"type":"wait"},{"type":"plant","slot":1,"row":2,"col":0}],"selection":null}}
-{"version":1,"id":"s1","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"plant","slot":1,"row":2,"col":0},"n_ticks":20}}
+{"version":1,"id":"q1","ok":true,"result":{"episode_id":"ep1","revision":0,"actions":[{"type":"wait"},{"type":"plant","slot":0,"row":2,"col":0}],"selection":null}}
+{"version":1,"id":"s1","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"plant","slot":0,"row":2,"col":0},"n_ticks":20}}
 {"version":1,"id":"s2","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"wait"},"n_ticks":10}}
 {"version":1,"id":"s2","ok":false,"error":{"code":"STALE_STATE","message":"The episode revision changed","fatal":false,"details":{"episode_id":"ep1","revision":1}}}
 {"version":1,"id":"c1","command":"close","args":{}}
@@ -90,8 +95,8 @@ The omitted success response to `s1` has this result shape, with the full snapsh
       "revision": 1,
       "phase": "playing",
       "tick": 150,
-      "sun": {"balance": 0, "pending": 0},
-      "plants": [{"id": "p1", "type": "sunflower", "imitates": null, "row": 2, "col": 0, "hp": 300, "state": "idle", "asleep": false}]
+      "sun": {"balance": 50, "pending": 0},
+      "plants": [{"id": "p1", "type": "peashooter", "imitates": null, "row": 2, "col": 0, "hp": 300, "state": "idle", "asleep": false}]
     }
   }
 }

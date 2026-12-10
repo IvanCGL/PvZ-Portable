@@ -161,6 +161,7 @@ public:
 	std::string				mRegKey;
 	std::string				mResourceDir;
 	std::string				mCustomSaveDir;
+	bool					mAIProcess = false;
 
 	int						mRelaxUpdateBacklogCount; // app doesn't try to catch up for this many frames
 	int						mPreferredX;
