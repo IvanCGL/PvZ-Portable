@@ -451,7 +451,18 @@ void LawnApp::ShowGameSelector()
 	}
 
 	mGameScene = GameScenes::SCENE_MENU;
-	mGameSelector = std::make_unique<GameSelector>(this);
+	std::vector<std::string> aLoadedGroups;
+	for (const char* aGroup : {"DelayLoad_Zombatar", "DelayLoad_Almanac"})
+	{
+		if (!PvzpLoadResources(aGroup))
+		{
+			PvzpLogLn("Failed to load game selector resource group '{}'", aGroup);
+			mResourceManager->ReleaseTrackedResources(aLoadedGroups);
+			return;
+		}
+		aLoadedGroups.emplace_back(aGroup);
+	}
+	mGameSelector = std::make_unique<GameSelector>(this, std::move(aLoadedGroups));
 	mGameSelector->Resize(0, 0, mWidth, mHeight);
 	mWidgetManager->AddWidget(mGameSelector.get());
 	mWidgetManager->BringToBack(mGameSelector.get());
@@ -1288,7 +1299,7 @@ bool LawnApp::InitializeAIProcess()
 	LoadingThreadCompleted();
 	LoadingCompleted();
 	ProcessSafeDeleteList();
-	return true;
+	return mGameSelector && !mLoadingFailed && !mShutdown;
 }
 
 bool LawnApp::PumpAIWindow()

@@ -113,7 +113,7 @@ public:
 	std::unique_ptr<AchievementsWidget> mAchievementsWidget;   //+0x16C
 
 public:
-	GameSelector(LawnApp* theApp);
+	GameSelector(LawnApp* theApp, std::vector<std::string> theLoadedGroups);
 	~GameSelector() override;
 
 	void                        SyncProfile(bool theShowLoading);

@@ -26,7 +26,7 @@ python3 scripts/ai/smoke_handshake.py build-mac/pvz-portable assets
 
 The first launch can spend time compiling animation and particle definitions. These caches and registry data belong in the session's save tree. The script's launcher owns and removes that tree. A direct launcher must provide an empty, owner-only (0700) directory beneath an OS temporary root, distinct from the resource tree. Close sends its final response before cleanup, so a controller should also wait for the process exit status.
 
-## Verification
+## AI process and build verification
 
 | Check | Result |
 |---|---|
@@ -34,12 +34,22 @@ The first launch can spend time compiling animation and particle definitions. Th
 | Two real `hello → close` runs | Passed with exit code 0 and no extra stdout. The startup response reported engine 0.3.1, a Git-derived build description, Ready state, and empty mode and capability lists. The Python launcher removed each session directory. Close was verified with stdin held open until the child exited. |
 | Protocol failures and EOF | Passed for malformed JSON, duplicate keys, version mismatch, close before hello, unsupported commands and oversize framing. Dropping stdin after a successful handshake exited 0 without extra output. |
 | Invalid resource and save inputs | Passed for missing resource or save directories, overlapping paths, symlink save targets, and a temporary invalid resource archive. Startup responded with fatal `STARTUP_FAILED` and exited 1. |
+| Main-menu delayed resource failure | Passed with two temporary resource copies. Removing an image from each of `DelayLoad_Zombatar` and `DelayLoad_Almanac` caused fatal `STARTUP_FAILED`, exit code 1, and no extra stdout. The game selector is created only after both groups load, and the healthy AI handshake still reaches Ready. |
 | Profile and resource integrity | The existing player data and game resources had the same file lists and SHA-256 contents before and after the tests. No personal profile or resource was staged. |
-| Normal startup | Started without the AI option against a separate fresh temporary save directory. Logs confirmed resource loading and entry to the game selector; the process exited normally. |
-| Adventure 1-1 desktop regression | Pending manual verification. The desktop automation surface did not provide usable game controls. Verify the tutorial and normal mouse planting with a disposable profile. Check the HUD shows 150 sun before planting and 50 after one legal Peashooter placement. |
 | AI window-close interaction | Pending manual verification. The SDL quit/window-close code shares normal process cleanup. The exercised shutdown paths were protocol close and stdin EOF. |
 
 The initial attempt to launch from the sandbox could not access a display. It returned a structured startup failure. Successful runtime tests used the macOS graphical session with the same executable and temporary paths.
+
+## Normal desktop regression
+
+The player-name prompt came from the ordinary `build-mac/pvz-portable -resdir=<assets> -savedir=<fresh-test-directory>` launch. The temporary test directory was empty. The AI process uses the same executable with the explicit `-ai-env` option and creates `AI Session` internally before reaching Ready. Its handshake needs no human input.
+
+| Check | Result |
+|---|---|
+| Normal startup | Started without the AI option against a separate fresh temporary save directory. Logs confirmed resource loading and entry to the game selector; the process exited normally. |
+| Adventure 1-1 desktop regression | Pending manual verification. The desktop automation surface did not provide usable game controls. Verify the tutorial and normal mouse planting with a disposable profile. Check the HUD shows 150 sun before planting and 50 after one legal Peashooter placement. |
+
+To continue the desktop check, launch without `-ai-env` using a new temporary save directory and enter `AI-Test` in that window only.
 
 ## Scope and remaining work
 
