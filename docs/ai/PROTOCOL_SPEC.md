@@ -1,0 +1,104 @@
+# PvZ AI JSON Lines protocol v1
+
+The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. All interfaces below are proposed.
+
+## Transport and envelopes
+
+Python launches the C++ application executable directly with three pipes. A proposed launch is `pvz-portable --ai-env -resdir=<assets> -savedir=<session-save>`, with arguments passed as an array. Launch-option naming is subject to the existing parser. Only protocol frames go to stdout, including during startup and cleanup. Logs and diagnostics go to stderr, which Python drains separately. Every frame is one UTF-8 JSON object followed by LF. No BOM, blank lines, non-finite numbers, or duplicate object keys. Cap request frames at 64 KiB before the LF and responses at 4 MiB before the LF. A framing overflow is fatal to the connection. The client must allow startup time for resources and use bounded deadlines for commands.
+
+Each request contains integer `version`, nonempty string `id` (1–64 ASCII letters, digits, underscores, or hyphens), string `command`, and object `args`. Use one outstanding request and a fresh ID for every request on that connection. IDs are for correlation, with no deduplication or retry guarantee. There are no unsolicited frames. Read a full response before sending the next request.
+
+Each response contains `version` (server wire version), `id` (echoed request ID, or null when it cannot be safely extracted), and boolean `ok`. On success it contains object `result`. On failure it contains object `error` with stable string `code`, human-readable string `message`, boolean `fatal`, and object `details`. Validate the response ID and version before using it. Unknown request or action fields in v1 are invalid arguments. Clients can ignore extra response fields within v1. Incompatible schema or semantic changes require a new major version. Optional future features require an advertised capability. A v1 server rejects a request with another version using the v1 error envelope and advertises supported versions in the error details.
+
+## Commands
+
+| Command | Arguments | Successful result |
+|---|---|---|
+| `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `max_step_ticks` (1000). Success on the initial request means engine initialization is complete. |
+| `reset` | `mode`, `fixture` (configured fixture ID), `level` (mandatory integer for Adventure only, omit for survival), optional `seed` (unsigned 32-bit integer, requires advertised `seed_control`). | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
+| `observe` | `{}`. | `observation` from the live or latched terminal snapshot. |
+| `get_legal_actions` | `{}`. | `episode_id`, `revision`, `actions` array of concrete legal actions (including `target_id` as query-only shovel metadata), and `selection` null or the observation's seed selection object. This object describes candidates and slot count; it does not certify a complete combination. In terminal states return empty actions and null selection. |
+| `step` | `episode_id`, `revision`, `action` object with `type` plus the fields in the environment spec, and integer `n_ticks`. | `requested_ticks`, `executed_ticks`, `stop_reason`, `events`, and `observation`. Stop reason is one of `budget`, `seed_selection`, `playing`, `stage_transition`, `finishing`, `terminal`. Stage completion events have `{type:"stage_completed",stage,flags_completed,tick}` and are emitted once for a completed nonterminal stage. Events are empty when no stage advances. |
+| `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
+| `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
+
+Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The first smoke milestone may ship without this capability.
+
+## Errors and recovery
+
+| Code | Meaning |
+|---|---|
+| `BAD_JSON`, `INVALID_REQUEST` | JSON parse or envelope failure. Recover on the next framed request when the connection remains valid. |
+| `FRAME_TOO_LARGE` | Framing limit exceeded. Close the connection after an error frame if writing is possible. |
+| `UNSUPPORTED_VERSION` | Request version unsupported. Details include `supported_versions`. |
+| `UNSUPPORTED_COMMAND` | Unknown command or reserved capability. |
+| `INVALID_ARGUMENT` | Type, range, field, mode, fixture, or unavailable feature error. |
+| `WRONG_STATE` | Wrong lifecycle phase, handshake missing, observation unavailable or episode terminated. |
+| `STALE_STATE` | Episode or revision mismatch. Refresh using `observe` or `get_legal_actions`. |
+| `ILLEGAL_ACTION` | Rule rejected. Details include a stable `reason`, for example `insufficient_sun`, `cooldown`, `invalid_target`, `terrain`, `upgrade_required`, `seed_selection_invalid`, or `warning_confirmation_required`. Warning details include `warnings`, an array of stable identifiers. |
+| `STARTUP_FAILED`, `ENGINE_ERROR` | Fatal initialization or engine failure. Retire the subprocess. |
+
+A recoverable error has `fatal:false` and no state change. For a failed step report zero ticks implicitly through the unchanged snapshot. After a timeout, EOF, malformed server output, or a fatal response, do not replay a possibly committed request. Discard the worker, record the episode as truncated, and start a new process if needed. Normal `close` and stdin EOF use engine shutdown. Python observes exit status and terminates a stuck child after its shutdown deadline. A window close may end the connection without a response to an in-flight command.
+
+## Examples
+
+The blocks below show request and response lines. A client sends only request lines. Where a response is omitted or shown separately, read it before sending another request. Examples can refer to a session snapshot already established by reset.
+
+### Handshake and reset request
+
+```jsonl
+{"version":1,"id":"h1","command":"hello","args":{}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"example-ai-build","state":"ready","capabilities":[],"modes":["adventure","pool_survival_normal"],"max_step_ticks":1000}}
+{"version":1,"id":"r1","command":"reset","args":{"mode":"adventure","fixture":"adventure_smoke","level":2}}
+```
+
+After consuming the reset response, the client can use observe to read the current snapshot. The independent Pool Normal exchange below uses an abbreviated illustrative board and loadout. On the wire the engine exports the full board and real slot count.
+
+```jsonl
+{"version":1,"id":"o1","command":"observe","args":{}}
+{"version":1,"id":"o1","ok":true,"result":{"observation":{"episode_id":"ep2","revision":0,"mode":"pool_survival_normal","phase":"seed_selection","tick":120,"adventure_level":null,"survival_stage":0,"board":{"rows":1,"cols":2,"terrain":[["grass","water"]],"occupancy":[[{"base":null,"main":null,"armor":null,"overlay":null},{"base":null,"main":null,"armor":null,"overlay":null}]],"features":[]},"sun":{"balance":50,"pending":0},"plants":[],"zombies":[],"seed_packets":[],"collectible_sun":[],"mowers":[],"wave":{"spawned":0,"total":10,"flags_completed":0},"terminal":{"done":false,"outcome":null},"seed_selection":{"slots":2,"choices":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"previous":[]}}}}
+```
+
+### Legal action, step, and shutdown
+
+This query result illustrates one planting candidate. A real result includes all legal actions for the state.
+
+```jsonl
+{"version":1,"id":"q1","command":"get_legal_actions","args":{}}
+{"version":1,"id":"q1","ok":true,"result":{"episode_id":"ep1","revision":0,"actions":[{"type":"wait"},{"type":"plant","slot":1,"row":2,"col":0}],"selection":null}}
+{"version":1,"id":"s1","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"plant","slot":1,"row":2,"col":0},"n_ticks":20}}
+{"version":1,"id":"s2","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"wait"},"n_ticks":10}}
+{"version":1,"id":"s2","ok":false,"error":{"code":"STALE_STATE","message":"The episode revision changed","fatal":false,"details":{"episode_id":"ep1","revision":1}}}
+{"version":1,"id":"c1","command":"close","args":{}}
+{"version":1,"id":"c1","ok":true,"result":{"closing":true}}
+```
+
+The omitted success response to `s1` has this result shape, with the full snapshot in place of the illustrative snapshot fragment. The client must read that response before sending `s2`.
+
+```json
+{
+  "version": 1,
+  "id": "s1",
+  "ok": true,
+  "result": {
+    "requested_ticks": 20,
+    "executed_ticks": 20,
+    "stop_reason": "budget",
+    "events": [],
+    "observation": {
+      "episode_id": "ep1",
+      "revision": 1,
+      "phase": "playing",
+      "tick": 150,
+      "sun": {"balance": 0, "pending": 0},
+      "plants": [{"id": "p1", "type": "sunflower", "imitates": null, "row": 2, "col": 0, "hp": 300, "state": "idle", "asleep": false}]
+    }
+  }
+}
+```
+
+A chooser submission uses the same step envelope. This example matches the illustrative two-slot chooser above.
+
+```jsonl
+{"version":1,"id":"s3","command":"step","args":{"episode_id":"ep2","revision":0,"n_ticks":100,"action":{"type":"select_seeds","seeds":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"accept_warnings":false}}}
+```
