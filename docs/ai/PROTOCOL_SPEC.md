@@ -1,6 +1,6 @@
 # PvZ AI JSON Lines protocol v1
 
-The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. On macOS with vcpkg, Tasks 003–004 implement `hello`, `close`, `reset` and `observe`. Reset/observe support only the untouched first-time Adventure 1-1 tutorial boundary. Actions, `get_legal_actions`, `step`, survival, terminal observations and checkpoint commands remain design targets.
+The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. On macOS with vcpkg, Tasks 003–005 implement `hello`, `close`, `reset`, `observe`, `get_legal_actions` and `step` for first-time Adventure 1-1. The only implemented step actions are `plant` and `wait`. See the [Task 005 test report](../reports/TASK_005_PLANT_STEP.md).
 
 ## Transport and envelopes
 
@@ -14,15 +14,26 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 
 | Command | Arguments | Successful result |
 |---|---|---|
-| `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `max_step_ticks` (1000). Success on the initial request means engine initialization is complete. |
+| `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
 | `reset` | Currently exactly `{"mode":"adventure","fixture":"adventure_smoke","level":1}`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
 | `observe` | `{}` after a successful reset. | `observation` rebuilt from the current frozen tutorial state, with no tick or revision change. Before reset return `WRONG_STATE`. Latched terminal snapshots remain planned. |
-| `get_legal_actions` | `{}`. | `episode_id`, `revision`, `actions` array of concrete legal actions (including `target_id` as query-only shovel metadata), and `selection` null or the observation's seed selection object. This object describes candidates and slot count; it does not certify a complete combination. In terminal states return empty actions and null selection. |
-| `step` | `episode_id`, `revision`, `action` object with `type` plus the fields in the environment spec, and integer `n_ticks`. | `requested_ticks`, `executed_ticks`, `stop_reason`, `events`, and `observation`. Stop reason is one of `budget`, `seed_selection`, `playing`, `stage_transition`, `finishing`, `terminal`. Stage completion events have `{type:"stage_completed",stage,flags_completed,tick}` and are emitted once for a completed nonterminal stage. Events are empty when no stage advances. |
+| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection:null`. Read-only. Return wait first, then all currently legal plants sorted by slot, row, col. |
+| `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` after reset. | Integer `requested_ticks` and `executed_ticks`, `stop_reason:"budget"`, `events:[]`, and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The Task 004 build returns `capabilities:["reset","observe"]` and `modes:["adventure"]`. `state` is `ready` before reset and `playing` after successful reset. Only first-time Adventure 1-1 is enabled; the mode name does not advertise all Adventure levels. It returns `UNSUPPORTED_COMMAND` for actions, legal-action queries, `step` and checkpoint commands. `max_step_ticks` is a protocol limit, not an indication that `step` is available.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait"]` and `modes:["adventure"]`. State is `ready` before reset and `playing` after success. The mode is limited to the fixture above. No seed control is advertised.
+
+### Step arguments and accounting
+
+- Copy the nonempty string `episode_id` and integer `revision` (0 through 2⁵³−1) from the most recent snapshot or legal query. A mismatch returns `STALE_STATE` with the current pair in `details`.
+- Use an integer `n_ticks` from 1 through 1000 inclusive. All integer fields reject booleans, floating-point encodings including `1.0`, strings and null.
+- Use exactly `{"type":"wait"}` or `{"type":"plant","slot":0,"row":2,"col":0}` with the desired zero-based indices. Plant indices must be signed 32-bit integers. Out-of-board or nonexistent indices within this representation fail gameplay validation. Unknown action types, missing fields, extra fields and malformed values return `INVALID_ARGUMENT`.
+- Both query and step require a current episode. The worker rechecks legality before picking up a card, commits once, then executes the full budget. Every success stays in Playing, advances tick by the requested count and increments revision once. No observation, legal query or recoverable error consumes ticks or revision.
+
+### Reserved extensions
+
+Future modes include `pool_survival_normal`, `pool_survival_hard` and `pool_survival_endless`. Future queries can include query-only shovel `target_id` and an actionable seed-selection object. A selection describes candidates and slot count without certifying a whole loadout. Terminal queries would return empty actions and null selection. Additional stop reasons would include `seed_selection`, `playing` on entry, `stage_transition`, `finishing` and `terminal`. A future nonterminal stage advance emits one `{type:"stage_completed",stage,flags_completed,tick}` event. All require further implementation.
 
 ## Errors and recovery
 
@@ -35,7 +46,7 @@ Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, 
 | `INVALID_ARGUMENT` | Type, range, field, mode, fixture, or unavailable feature error. |
 | `WRONG_STATE` | Wrong lifecycle phase, handshake missing, observation unavailable or episode terminated. |
 | `STALE_STATE` | Episode or revision mismatch. Refresh using `observe` or `get_legal_actions`. |
-| `ILLEGAL_ACTION` | Rule rejected. Details include a stable `reason`, for example `insufficient_sun`, `cooldown`, `invalid_target`, `terrain`, `upgrade_required`, `seed_selection_invalid`, or `warning_confirmation_required`. Warning details include `warnings`, an array of stable identifiers. |
+| `ILLEGAL_ACTION` | Current planting reasons are `invalid_slot`, `invalid_target`, `empty_slot`, `cooldown`, `inactive`, `insufficient_sun`, `pickup_unavailable`, `terrain` and `occupied`. Read `details.reason`. Multiple violations have no guaranteed priority. Future chooser warnings may add `details.warnings`. |
 | `STARTUP_FAILED`, `ENGINE_ERROR` | Fatal initialization or engine failure. Retire the subprocess. |
 
 A recoverable error has `fatal:false` and no state change. For a failed step report zero ticks implicitly through the unchanged snapshot. After a timeout, EOF, malformed server output, or a fatal response, do not replay a possibly committed request. Discard the worker, record the episode as truncated, and start a new process if needed. Normal `close` and stdin EOF use engine shutdown. Python observes exit status and terminates a stuck child after its shutdown deadline. A window close may end the connection without a response to an in-flight command.
@@ -48,7 +59,7 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-2-g957925eb9d84","state":"ready","capabilities":["reset","observe"],"modes":["adventure"],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-5-gf43c92229652","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait"],"modes":["adventure"],"max_step_ticks":1000}}
 ```
 
 The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.
@@ -64,16 +75,17 @@ After consuming the reset response, the client can use observe to read the curre
 {"version":1,"id":"o1","ok":true,"result":{"observation":{"episode_id":"ep2","revision":0,"mode":"pool_survival_normal","phase":"seed_selection","tick":120,"adventure_level":null,"survival_stage":0,"tutorial":"off","board":{"rows":1,"cols":2,"terrain":[["grass","water"]],"occupancy":[[{"base":null,"main":null,"armor":null,"overlay":null},{"base":null,"main":null,"armor":null,"overlay":null}]],"features":[]},"sun":{"balance":50,"pending":0},"plants":[],"zombies":[],"seed_packets":[],"collectible_sun":[],"mowers":[],"wave":{"spawned":0,"total":10,"flags_completed":0},"terminal":{"done":false,"outcome":null},"seed_selection":{"slots":2,"choices":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"previous":[]}}}}
 ```
 
-### Planned legal action/step and implemented shutdown
+### Adventure 1-1 legal actions, step and shutdown
 
-This query result illustrates one planting candidate. A real result includes all legal actions for the state.
+Immediately after reset the query returns every legal middle-row cell. Request `s2` deliberately reuses the old revision. After reading the error, `s3` waits using the current revision. The client reads the full step responses before continuing.
 
 ```jsonl
 {"version":1,"id":"q1","command":"get_legal_actions","args":{}}
-{"version":1,"id":"q1","ok":true,"result":{"episode_id":"ep1","revision":0,"actions":[{"type":"wait"},{"type":"plant","slot":0,"row":2,"col":0}],"selection":null}}
-{"version":1,"id":"s1","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"plant","slot":0,"row":2,"col":0},"n_ticks":20}}
+{"version":1,"id":"q1","ok":true,"result":{"episode_id":"ep1","revision":0,"actions":[{"type":"wait"},{"type":"plant","slot":0,"row":2,"col":0},{"type":"plant","slot":0,"row":2,"col":1},{"type":"plant","slot":0,"row":2,"col":2},{"type":"plant","slot":0,"row":2,"col":3},{"type":"plant","slot":0,"row":2,"col":4},{"type":"plant","slot":0,"row":2,"col":5},{"type":"plant","slot":0,"row":2,"col":6},{"type":"plant","slot":0,"row":2,"col":7},{"type":"plant","slot":0,"row":2,"col":8}],"selection":null}}
+{"version":1,"id":"s1","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"plant","slot":0,"row":2,"col":0},"n_ticks":1}}
 {"version":1,"id":"s2","command":"step","args":{"episode_id":"ep1","revision":0,"action":{"type":"wait"},"n_ticks":10}}
-{"version":1,"id":"s2","ok":false,"error":{"code":"STALE_STATE","message":"The episode revision changed","fatal":false,"details":{"episode_id":"ep1","revision":1}}}
+{"version":1,"id":"s2","ok":false,"error":{"code":"STALE_STATE","message":"Episode or revision changed.","fatal":false,"details":{"episode_id":"ep1","revision":1}}}
+{"version":1,"id":"s3","command":"step","args":{"episode_id":"ep1","revision":1,"action":{"type":"wait"},"n_ticks":10}}
 {"version":1,"id":"c1","command":"close","args":{}}
 {"version":1,"id":"c1","ok":true,"result":{"closing":true}}
 ```
@@ -86,15 +98,17 @@ The omitted success response to `s1` has this result shape, with the full snapsh
   "id": "s1",
   "ok": true,
   "result": {
-    "requested_ticks": 20,
-    "executed_ticks": 20,
+    "requested_ticks": 1,
+    "executed_ticks": 1,
     "stop_reason": "budget",
     "events": [],
     "observation": {
       "episode_id": "ep1",
       "revision": 1,
       "phase": "playing",
-      "tick": 150,
+      "tick": 857,
+      "tutorial": "level_1_refresh_peashooter",
+      "seed_packets": [{"slot": 0, "seed": "peashooter", "imitates": null, "cost_sun": 100, "cooldown_ticks": 750, "active": false}],
       "sun": {"balance": 50, "pending": 0},
       "plants": [{"id": "p1", "type": "peashooter", "imitates": null, "row": 2, "col": 0, "hp": 300, "state": "idle", "asleep": false}]
     }
@@ -102,8 +116,16 @@ The omitted success response to `s1` has this result shape, with the full snapsh
 }
 ```
 
-A chooser submission uses the same step envelope. This example matches the illustrative two-slot chooser above.
+With this starting tick, `s3` ends at tick 867, revision 2 and cooldown 740. The only legal action is wait. Once the packet becomes active, trying to plant in another empty grass cell at 50 sun yields the following response.
 
 ```jsonl
-{"version":1,"id":"s3","command":"step","args":{"episode_id":"ep2","revision":0,"n_ticks":100,"action":{"type":"select_seeds","seeds":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"accept_warnings":false}}}
+{"version":1,"id":"low","ok":false,"error":{"code":"ILLEGAL_ACTION","message":"Cannot plant here now.","fatal":false,"details":{"reason":"insufficient_sun"}}}
+```
+
+### Future chooser example
+
+The following planned submission matches the illustrative two-slot chooser above. Task 005 rejects this action with `INVALID_ARGUMENT`.
+
+```jsonl
+{"version":1,"id":"future","command":"step","args":{"episode_id":"ep2","revision":0,"n_ticks":100,"action":{"type":"select_seeds","seeds":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"accept_warnings":false}}}
 ```

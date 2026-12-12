@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from smoke_handshake import Game, SmokeFailure, expect_error, ready, require
+from smoke_handshake import Game, SmokeFailure, check_hello, expect_error, ready, require, same_json
 
 
 FIXTURE = {"mode": "adventure", "fixture": "adventure_smoke", "level": 1}
@@ -21,7 +21,40 @@ def success(game, command, request_id, timeout, args=None):
     game.send(command, request_id, args=args)
     response = game.receive(request_id, timeout)
     require(response["ok"], f"{command} failed: {response!r}")
-    return response["result"]
+    result = response["result"]
+    if command in ("reset", "step", "observe"):
+        check_types(result["observation"])
+    return result
+
+
+def check_types(obs):
+    def integers(obj, *fields):
+        require(all(type(obj[key]) is int for key in fields), f"Expected integer fields {fields}")
+
+    integers(obs, "tick", "revision", "adventure_level")
+    integers(obs["board"], "rows", "cols")
+    integers(obs["sun"], "balance", "pending")
+    integers(obs["wave"], "spawned", "total")
+    require(isinstance(obs["episode_id"], str) and obs["episode_id"]
+            and isinstance(obs["tutorial"], str) and type(obs["terminal"]["done"]) is bool,
+            "Invalid episode, tutorial or terminal field")
+    for key in ("plants", "seed_packets", "collectible_sun", "mowers", "zombies"):
+        require(isinstance(obs[key], list), f"Expected array for {key}")
+    for packet in obs["seed_packets"]:
+        integers(packet, "slot", "cost_sun", "cooldown_ticks")
+        require(type(packet["active"]) is bool, "Expected boolean active")
+    for key in ("plants", "collectible_sun", "mowers"):
+        ids = [entity["id"] for entity in obs[key]]
+        require(all(isinstance(item, str) and item for item in ids) and ids == sorted(set(ids)),
+                f"Invalid or unordered {key} IDs")
+        for entity in obs[key]:
+            if key == "plants":
+                integers(entity, "row", "col", "hp")
+                require(type(entity["asleep"]) is bool, "Expected boolean asleep")
+            else:
+                integers(entity, "row" if key == "mowers" else "value_sun")
+                require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
+                        "Expected numeric pixel coordinates")
 
 
 def check_initial(observation):
@@ -55,9 +88,6 @@ def check_initial(observation):
     mowers = observation["mowers"]
     require(len(mowers) == 1 and mowers[0]["row"] == 2 and mowers[0]["type"] == "lawn"
             and mowers[0]["state"] == "available", "Wrong initial mower")
-    for entities in (mowers, observation["collectible_sun"]):
-        ids = [entity["id"] for entity in entities]
-        require(ids == sorted(set(ids)), "Entity IDs are not unique and ordered")
 
 
 def run(args):
@@ -79,13 +109,12 @@ def run(args):
             initial = result["observation"]
             check_initial(initial)
             first = success(game, "observe", "observe-1", args.response_timeout)["observation"]
-            require(first == initial, "Observe mutated the reset snapshot")
+            require(same_json(first, initial), "Observe mutated the reset snapshot")
             time.sleep(1.5)
             second = success(game, "observe", "observe-2", args.response_timeout)["observation"]
-            require(second == first, "Idle simulation, tick, revision, or entity IDs changed")
+            require(same_json(second, first), "Idle simulation, tick, revision, or entity IDs changed")
             hello = success(game, "hello", "hello-playing", args.response_timeout)
-            require(hello["state"] == "playing" and hello["capabilities"] == ["reset", "observe"]
-                    and hello["modes"] == ["adventure"], "Hello does not reflect the live lifecycle")
+            check_hello(hello, "playing")
 
             invalid_args = [
                 {}, {"mode": "adventure", "fixture": "adventure_smoke"},
@@ -99,16 +128,16 @@ def run(args):
                 game.send("reset", request_id, args=invalid)
                 expect_error(game, request_id, "INVALID_ARGUMENT", args.response_timeout)
                 current = success(game, "observe", f"unchanged-{index}", args.response_timeout)["observation"]
-                require(current == initial, f"Invalid reset changed state: {invalid!r}")
+                require(same_json(current, initial), f"Invalid reset changed state: {invalid!r}")
             game.send("observe", "invalid-observe", args={"extra": 1})
             expect_error(game, "invalid-observe", "INVALID_ARGUMENT", args.response_timeout)
             game.send_raw((json.dumps({"version": 1, "id": "extra-envelope", "command": "reset",
                                       "args": FIXTURE, "extra": True}) + "\n").encode())
             expect_error(game, "extra-envelope", "INVALID_ARGUMENT", args.response_timeout)
-            for command in ("step", "get_legal_actions", "save_checkpoint", "load_checkpoint"):
+            for command in ("save_checkpoint", "load_checkpoint"):
                 game.send(command, command)
                 expect_error(game, command, "UNSUPPORTED_COMMAND", args.response_timeout)
-            require(success(game, "observe", "after-errors", args.response_timeout)["observation"] == initial,
+            require(same_json(success(game, "observe", "after-errors", args.response_timeout)["observation"], initial),
                     "Rejected commands changed state")
 
             result = success(game, "reset", "reset-2", args.reset_timeout, FIXTURE)
@@ -116,7 +145,7 @@ def run(args):
             fresh = result["observation"]
             check_initial(fresh)
             require(fresh["episode_id"] != initial["episode_id"], "Reset reused an episode ID")
-            require(success(game, "observe", "observe-fresh", args.response_timeout)["observation"] == fresh,
+            require(same_json(success(game, "observe", "observe-fresh", args.response_timeout)["observation"], fresh),
                     "Fresh episode changed without a step")
             closing = success(game, "close", "close", args.response_timeout)
             require(closing.get("closing") is True, "Missing final close acknowledgement")

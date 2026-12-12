@@ -3,9 +3,11 @@
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import selectors
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,24 @@ class SmokeFailure(Exception):
 def require(condition, message):
     if not condition:
         raise SmokeFailure(message)
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "Duplicate JSON response key")
+    return result
+
+
+def finite_number(token):
+    value = float(token)
+    require(math.isfinite(value), "Non-finite JSON response number")
+    return value
+
+
+def same_json(actual, expected):
+    # Python's ordinary equality treats true, 1 and 1.0 as interchangeable.
+    return json.dumps(actual, sort_keys=True, allow_nan=False) == json.dumps(
+        expected, sort_keys=True, allow_nan=False)
 
 
 class Game:
@@ -62,7 +82,7 @@ class Game:
     def send(self, command, request_id, *, version=1, args=None):
         request = {"version": version, "id": request_id, "command": command,
                    "args": {} if args is None else args}
-        self.send_raw(json.dumps(request).encode() + b"\n")
+        self.send_raw(json.dumps(request, allow_nan=False).encode() + b"\n")
 
     def send_raw(self, frame):
         pending = memoryview(frame)
@@ -85,7 +105,8 @@ class Game:
         line, _, self.pending = self.pending.partition(b"\n")
         require(len(line) <= 4 * 1024 * 1024, "Response exceeds 4 MiB")
         try:
-            response = json.loads(line.decode("utf-8"))
+            response = json.loads(line.decode("utf-8"), object_pairs_hook=unique_object,
+                                  parse_constant=finite_number, parse_float=finite_number)
         except (UnicodeError, ValueError) as error:
             raise SmokeFailure(f"Non-protocol stdout: {line[:200]!r}") from error
         require(isinstance(response, dict), f"Invalid response: {response!r}")
@@ -93,7 +114,14 @@ class Game:
                 and "id" in response and response["id"] == request_id
                 and type(response.get("ok")) is bool, f"Invalid envelope: {response!r}")
         payload_key = "result" if response["ok"] else "error"
-        require(isinstance(response.get(payload_key), dict), f"Invalid payload: {response!r}")
+        require(isinstance(response.get(payload_key), dict)
+                and ("error" if response["ok"] else "result") not in response,
+                f"Invalid payload: {response!r}")
+        if not response["ok"]:
+            error = response["error"]
+            require(isinstance(error.get("code"), str) and isinstance(error.get("message"), str)
+                    and type(error.get("fatal")) is bool and isinstance(error.get("details"), dict),
+                    f"Invalid error: {error!r}")
         return response
 
     def expect_exit(self, code):
@@ -108,12 +136,18 @@ def ready(game, timeout):
     response = game.receive("hello", timeout)
     require(response["ok"], f"Handshake failed: {response!r}")
     result = response["result"]
+    check_hello(result, "ready")
+    return result
+
+
+def check_hello(result, state):
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
-    require(result.get("state") == "ready" and result.get("modes") == ["adventure"]
-            and result.get("capabilities") == ["reset", "observe"] and result.get("max_step_ticks") == 1000,
+    require(result.get("state") == state and result.get("modes") == ["adventure"]
+            and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
+            and result.get("step_actions") == ["plant", "wait"]
+            and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
             f"Unexpected handshake capabilities: {result!r}")
-    return result
 
 
 def expect_error(game, request_id, code, timeout, *, fatal=False):
@@ -121,6 +155,7 @@ def expect_error(game, request_id, code, timeout, *, fatal=False):
     require(not response["ok"] and response["error"].get("code") == code
             and response["error"].get("fatal") is fatal,
             f"Expected {code}, received {response!r}")
+    return response["error"]["details"]
 
 
 def checks(args, executable, resources):
@@ -136,20 +171,25 @@ def checks(args, executable, resources):
             game.send("close", "before-hello")
             expect_error(game, "before-hello", "WRONG_STATE", args.response_timeout)
             ready(game, args.startup_timeout)
-            for command in ("get_legal_actions", "step",
-                            "save_checkpoint", "load_checkpoint"):
+            for command in ("save_checkpoint", "load_checkpoint"):
                 game.send(command, command)
                 expect_error(game, command, "UNSUPPORTED_COMMAND", args.response_timeout)
             game.process.stdin.close()
             game.expect_exit(0)
         print("PASS malformed JSON, duplicate keys, version, command gating, and stdin EOF")
 
-    with tempfile.TemporaryDirectory(prefix="pvz-ai-") as directory:
+    with tempfile.TemporaryDirectory(prefix="pvz-ai-") as directory, \
+            tempfile.TemporaryDirectory(prefix="pvz-ai-overlap-") as copied:
         saves = Path(directory)
+        temporary_assets = Path(copied) / "assets"
+        shutil.copytree(resources, temporary_assets)
+        nested = temporary_assets / "session"
+        nested.mkdir(mode=0o700)
         invalid_paths = [
             (saves / "no-resources", saves),
-            (resources, saves / "no-saves"),
-            (resources, resources),
+            (temporary_assets, saves / "no-saves"),
+            (temporary_assets, temporary_assets),
+            (temporary_assets, nested),
         ]
         for resource_path, save_path in invalid_paths:
             with Game(executable, resource_path, save_path, args.exit_timeout) as game:
@@ -157,10 +197,11 @@ def checks(args, executable, resources):
                 expect_error(game, "bad-path", "STARTUP_FAILED", args.startup_timeout, fatal=True)
                 game.expect_exit(1)
         require(not any(saves.iterdir()), "Invalid startup wrote into the session directory")
+        require(not any(nested.iterdir()), "Invalid startup wrote into the resource copy")
         alias = saves / "alias"
         with tempfile.TemporaryDirectory(prefix="pvz-ai-") as target:
             alias.symlink_to(target, target_is_directory=True)
-            with Game(executable, resources, alias, args.exit_timeout) as game:
+            with Game(executable, temporary_assets, alias, args.exit_timeout) as game:
                 game.send("hello", "symlink-save")
                 expect_error(game, "symlink-save", "STARTUP_FAILED", args.startup_timeout, fatal=True)
                 game.expect_exit(1)

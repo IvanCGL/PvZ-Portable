@@ -1162,7 +1162,7 @@ void LawnApp::ShowResourceError(bool doExit)
 {
 	SexyAppBase::ShowResourceError(doExit);
 	if (mAIProcess && mBoard)
-		throw std::runtime_error("Resource loading failed during reset. See stderr.");
+		throw std::runtime_error("Resource loading failed during the episode. See stderr.");
 }
 
 void LawnApp::Init()
@@ -1305,16 +1305,30 @@ bool LawnApp::InitializeAIProcess()
 	return mGameSelector && !mLoadingFailed && !mShutdown;
 }
 
-bool LawnApp::PumpAIWindow()
+bool LawnApp::PumpAIWindow(bool draw)
 {
 	// Bound event work so continuous window events cannot starve the protocol.
 	for (int i = 0; i < 256 && !mCloseRequest && ProcessDeferredMessages(); ++i) {}
 	if (mCloseRequest || mShutdown)
 		return false;
 
-	if (!mMinimized)
+	if (draw && !mMinimized)
 		DrawDirtyStuff();
 	return true;
+}
+
+void LawnApp::UpdateAITick(bool draw)
+{
+	if (!PumpAIWindow(draw) || !mBoard || mLoadingFailed)
+		throw std::runtime_error("AI update interrupted before the tick.");
+	Board* const board = mBoard;
+	const auto updates = board->mBoardUpdateCounter;
+	UpdateFrames();
+	ProcessSafeDeleteList();
+	// CheckForGameEnd can dispose the Board during the application update.
+	if (mShutdown || mCloseRequest || mLoadingFailed || mBoard != board ||
+		mBoard->mBoardUpdateCounter != updates + 1)
+		throw std::runtime_error("AI tick did not complete on the same Board.");
 }
 
 int LawnApp::ResetAIAdventure()
@@ -1328,12 +1342,7 @@ int LawnApp::ResetAIAdventure()
 
 	for (int aTicks = 1; aTicks <= 3000; ++aTicks)
 	{
-		if (!PumpAIWindow())
-			throw std::runtime_error("Reset interrupted by window closure.");
-		UpdateFrames();
-		ProcessSafeDeleteList();
-		if (mLoadingFailed || mShutdown || !mBoard)
-			throw std::runtime_error("Engine failed while entering Adventure.");
+		UpdateAITick(true);
 		if (mGameScene == GameScenes::SCENE_PLAYING &&
 			mBoard->mTutorialState == TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER &&
 			!mBoard->mPaused && mDialogList.empty())

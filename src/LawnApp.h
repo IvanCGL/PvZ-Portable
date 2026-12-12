@@ -206,7 +206,8 @@ public:
 	void							Init() override;
 #ifdef PVZP_AI_PROCESS
 	bool							InitializeAIProcess();
-	bool							PumpAIWindow();
+	bool							PumpAIWindow(bool draw = true);
+	void							UpdateAITick(bool draw);
 	int								ResetAIAdventure();
 #endif
 	void							Start() override;
