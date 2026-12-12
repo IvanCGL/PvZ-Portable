@@ -1,6 +1,6 @@
 # Task 003 — Isolated game process and JSON Lines handshake
 
-Test target: macOS ARM64, CMake + Ninja, vcpkg Manifest Mode, engine baseline v0.3.1 / `c2dfd82`. The AI subprocess starts only with `-ai-env` and supports `hello` and `close`.
+Test target: macOS ARM64, CMake + Ninja, vcpkg Manifest Mode, engine baseline v0.3.1 / `c2dfd82`. At Task 003 completion, the AI subprocess started only with `-ai-env` and supported `hello` and `close`. [Task 004](TASK_004_RESET_OBSERVE.md) extends that implementation with restricted reset/observe.
 
 ## Implementation
 
@@ -47,10 +47,11 @@ The player-name prompt came from the ordinary `build-mac/pvz-portable -resdir=<a
 | Check | Result |
 |---|---|
 | Normal startup | Started without the AI option against a separate fresh temporary save directory. Logs confirmed resource loading and entry to the game selector; the process exited normally. |
-| Adventure 1-1 desktop regression | Pending manual verification. The desktop automation surface did not provide usable game controls. Verify the tutorial and normal mouse planting with a disposable profile. Check the HUD shows 150 sun before planting and 50 after one legal Peashooter placement. |
+| Adventure 1-1 desktop regression | User-reported manual verification after the Task 003 implementation and `888b292` resource-loading fix: the user completed normal-mode Adventure 1-1 and reported no abnormalities. This is a manual result, separate from automated AI handshake tests; no independent per-action HUD measurements were reported. |
+| Other manual regression coverage | Still pending: targeted pause/resume, minimization/restoration, save/continue, further Adventure progression and survival repick. The completed 1-1 playthrough does not establish coverage for these cases. |
 
-To continue the desktop check, launch without `-ai-env` using a new temporary save directory and enter `AI-Test` in that window only.
+For remaining desktop checks, launch without `-ai-env` using a disposable test save directory. This report does not infer which profile name was used in the completed manual playthrough.
 
 ## Scope and remaining work
 
-`hello` and `close` are the only supported commands. Gameplay control, `reset`, `observe`, `get_legal_actions`, `step`, seed control, Checkpoint Pool and headless execution remain unimplemented. The current startup loads resources synchronously on the game thread during the initial hello. The idle loop pumps window events after startup without an input thread. Further work should measure startup responsiveness before changing loading or simulation scheduling.
+At Task 003 completion, `hello` and `close` were the only supported commands. Restricted `reset` and `observe` are implemented in Task 004. `get_legal_actions`, `step`, planting and sun collection, seed control, Checkpoint Pool and headless execution remain unimplemented. The current startup loads resources synchronously on the game thread during the initial hello. The idle loop pumps window events after startup without an input thread. Further work should measure startup responsiveness before changing loading or simulation scheduling.

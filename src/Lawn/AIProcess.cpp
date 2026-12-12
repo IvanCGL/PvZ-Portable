@@ -1,6 +1,13 @@
 #ifdef PVZP_AI_PROCESS
 
 #include "AIProcess.h"
+#include "Board.h"
+#include "Coin.h"
+#include "GridItem.h"
+#include "LawnMower.h"
+#include "Plant.h"
+#include "SeedPacket.h"
+#include "Zombie.h"
 
 #include "LawnApp.h"
 #include "ProjectVersion.h"
@@ -8,6 +15,7 @@
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <filesystem>
@@ -154,6 +162,95 @@ Json ParseRequest(std::string_view line)
 	});
 }
 
+// Task 004 exposes only the untouched first tutorial boundary. Reject unexpected
+// live entities rather than silently dropping fields whose mappings are not yet
+// implemented. Extend this snapshot together with actions/step in a later task.
+Json ObserveAdventure(LawnApp& app, const std::string& episode, int ticks)
+{
+	if (!app.mBoard)
+		throw std::runtime_error("The episode Board is unavailable.");
+	auto& board = *app.mBoard;
+	if (app.mGameMode != GAMEMODE_ADVENTURE || board.mLevel != 1 ||
+		app.mGameScene != SCENE_PLAYING || board.mTutorialState != TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER ||
+		board.mPaused || board.mLevelComplete || app.mBoardResult != BOARDRESULT_NONE || !app.mDialogList.empty())
+		throw std::runtime_error("Engine left the supported Adventure tutorial boundary.");
+	for (auto* plant : board.mPlants)
+		if (!plant->mDead)
+			throw std::runtime_error("Unexpected plant at the initial tutorial boundary.");
+	for (auto* zombie : board.mZombies)
+		if (!zombie->mDead && zombie->IsOnBoard())
+			throw std::runtime_error("Unexpected lawn zombie at the initial tutorial boundary.");
+	for (auto* item : board.mGridItems)
+		if (!item->mDead)
+			throw std::runtime_error("Unexpected grid item at the initial tutorial boundary.");
+
+	const int rows = board.StageHas6Rows() ? 6 : 5;
+	Json terrain = Json::array(), occupancy = Json::array();
+	for (int row = 0; row < rows; ++row)
+	{
+		Json terrainRow = Json::array(), occupancyRow = Json::array();
+		for (int col = 0; col < MAX_GRID_SIZE_X; ++col)
+		{
+			const auto square = board.mGridSquareType[col][row];
+			const char* type = "blocked";
+			if (board.mPlantRow[row] != PLANTROW_DIRT && square != GRIDSQUARE_DIRT && square != GRIDSQUARE_NONE)
+				type = square == GRIDSQUARE_POOL ? "water" : (board.StageHasRoof() ? "roof" : "grass");
+			terrainRow.push_back(type);
+			occupancyRow.push_back({{"base", nullptr}, {"main", nullptr}, {"armor", nullptr}, {"overlay", nullptr}});
+		}
+		terrain.push_back(std::move(terrainRow));
+		occupancy.push_back(std::move(occupancyRow));
+	}
+
+	Json packets = Json::array(), sun = Json::array(), mowers = Json::array();
+	for (int slot = 0; slot < board.mSeedBank->mNumPackets; ++slot)
+	{
+		const auto& packet = board.mSeedBank->mSeedPackets[slot];
+		if ((packet.mPacketType != SEED_PEASHOOTER && packet.mPacketType != SEED_NONE) || packet.mImitaterType != SEED_NONE)
+			throw std::runtime_error("Unexpected seed packet in the first Adventure fixture.");
+		const bool empty = packet.mPacketType == SEED_NONE;
+		packets.push_back({{"slot", slot}, {"seed", empty ? Json(nullptr) : Json("peashooter")},
+			{"imitates", nullptr}, {"cost_sun", empty ? Json(nullptr) : Json(board.GetCurrentPlantCost(packet.mPacketType, packet.mImitaterType))},
+			{"cooldown_ticks", packet.mRefreshing ? std::max(0, packet.mRefreshTime - packet.mRefreshCounter + 1) : 0},
+			{"active", packet.mActive}});
+	}
+	for (auto* coin : board.mCoins)
+	{
+		if (!coin->mDead && coin->IsSun() && !coin->mIsBeingCollected)
+			sun.push_back({{"id", episode + "-sun-" + std::to_string(board.mCoins.DataArrayGetID(coin))},
+				{"x_px", coin->mPosX}, {"y_px", coin->mPosY}, {"value_sun", coin->GetSunValue()}});
+	}
+	for (auto* mower : board.mLawnMowers)
+	{
+		if (mower->mDead || !mower->mVisible)
+			continue;
+		if (mower->mMowerType != LAWNMOWER_LAWN)
+			throw std::runtime_error("Unexpected mower type in the first Adventure fixture.");
+		const char* state;
+		switch (mower->mMowerState)
+		{
+		case MOWER_ROLLING_IN: state = "rolling_in"; break;
+		case MOWER_READY: state = "available"; break;
+		case MOWER_TRIGGERED: state = "running"; break;
+		case MOWER_SQUISHED: state = "spent"; break;
+		default: throw std::runtime_error("Unknown mower state.");
+		}
+		mowers.push_back({{"id", episode + "-mower-" + std::to_string(board.mLawnMowers.DataArrayGetID(mower))},
+			{"row", mower->mRow}, {"x_px", mower->mPosX}, {"y_px", mower->mPosY}, {"type", "lawn"}, {"state", state}});
+	}
+	const auto byId = [](const Json& a, const Json& b) { return a["id"] < b["id"]; };
+	std::sort(sun.begin(), sun.end(), byId);
+	std::sort(mowers.begin(), mowers.end(), byId);
+	return {{"episode_id", episode}, {"revision", 0}, {"mode", "adventure"}, {"phase", "playing"}, {"tick", ticks},
+		{"adventure_level", board.mLevel}, {"survival_stage", nullptr},
+		{"tutorial", "level_1_pick_up_peashooter"},
+		{"board", {{"rows", rows}, {"cols", MAX_GRID_SIZE_X}, {"terrain", terrain}, {"occupancy", occupancy}, {"features", Json::array()}}},
+		{"sun", {{"balance", board.mSunMoney}, {"pending", board.CountSunBeingCollected()}}},
+		{"plants", Json::array()}, {"zombies", Json::array()}, {"seed_packets", packets}, {"collectible_sun", sun}, {"mowers", mowers},
+		{"wave", {{"spawned", board.mCurrentWave}, {"total", board.mNumWaves}, {"flags_completed", nullptr}}},
+		{"terminal", {{"done", board.mLevelComplete}, {"outcome", nullptr}}}, {"seed_selection", nullptr}};
+}
+
 class Session
 {
 public:
@@ -201,16 +298,46 @@ public:
 			return Error(id, "INVALID_ARGUMENT", "Unknown request field.");
 
 		const auto& command = request["command"].get_ref<const std::string&>();
-		if (command != "hello" && command != "close")
-			return Error(id, "UNSUPPORTED_COMMAND", "Command is unavailable in the handshake build.");
-		if (!request["args"].empty())
+		if (command != "hello" && command != "close" && command != "reset" && command != "observe")
+			return Error(id, "UNSUPPORTED_COMMAND", "Command is not implemented.");
+		const auto& args = request["args"];
+		if (command == "reset")
+		{
+			if (args.size() != 3 || args.value("mode", Json()) != "adventure" ||
+				args.value("fixture", Json()) != "adventure_smoke" || !args.contains("level") ||
+				!args["level"].is_number_integer() || args["level"] != 1)
+				return Error(id, "INVALID_ARGUMENT", "Only mode=adventure, fixture=adventure_smoke, integer level=1 are supported; seed and extra fields are not accepted.");
+		}
+		else if (!args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
+		if (command != "hello" && !mApp)
+			return Error(id, "WRONG_STATE", "Send hello first.");
 		if (command == "close")
 		{
-			if (!mApp)
-				return Error(id, "WRONG_STATE", "Send hello before close.");
 			closing = true;
 			return Success(id, {{"closing", true}});
+		}
+		if (command == "reset" || command == "observe")
+		{
+			if (command == "observe" && mEpisode == 0)
+				return Error(id, "WRONG_STATE", "Reset before observing an episode.");
+			try
+			{
+				if (command == "reset")
+				{
+					mTicks = mApp->ResetAIAdventure();
+					++mEpisode;
+				}
+				Json result = {{"observation", ObserveAdventure(*mApp, "ep" + std::to_string(mEpisode), mTicks)}};
+				if (command == "reset")
+					result["seed"] = nullptr;
+				return Success(id, std::move(result));
+			}
+			catch (const std::exception& error)
+			{
+				mApp->mLoadingFailed = true; // Never autosave a failed/partial Board.
+				return Error(id, "ENGINE_ERROR", error.what(), true);
+			}
 		}
 		if (!mApp)
 		{
@@ -232,7 +359,8 @@ public:
 		}
 
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
-			{"state", "ready"}, {"modes", Json::array()}, {"capabilities", Json::array()}, {"max_step_ticks", 1000}});
+			{"state", mApp->mBoard && mApp->mGameScene == SCENE_PLAYING ? "playing" : "ready"},
+			{"modes", Json::array({"adventure"})}, {"capabilities", Json::array({"reset", "observe"})}, {"max_step_ticks", 1000}});
 	}
 
 	bool PumpWindow()
@@ -246,6 +374,8 @@ private:
 	int mArgc;
 	char** mArgv;
 	std::unique_ptr<LawnApp> mApp;
+	uint64_t mEpisode = 0;
+	int mTicks = 0;
 };
 
 bool WriteFrame(int fd, const Json& response)

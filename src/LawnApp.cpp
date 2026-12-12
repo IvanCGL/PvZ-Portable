@@ -75,6 +75,7 @@
 #include <algorithm>
 #include <memory>
 #include <iterator>
+#include <stdexcept>
 
 #include "widget/Checkbox.h"
 #include "widget/Dialog.h"
@@ -248,7 +249,7 @@ void LawnApp::Shutdown()
 void LawnApp::ShutdownHook()
 {
 	// Save mid-level game while the music is still alive, before Shutdown() stops it.
-	if (mBoard)
+	if (mBoard && !(mAIProcess && mLoadingFailed))
 	{
 		mBoardResult = BoardResult::BOARDRESULT_QUIT_APP;
 		mBoard->TryToSaveGame();
@@ -1160,6 +1161,8 @@ bool LawnApp::KillDialog(int theDialogId)
 void LawnApp::ShowResourceError(bool doExit)
 {
 	SexyAppBase::ShowResourceError(doExit);
+	if (mAIProcess && mBoard)
+		throw std::runtime_error("Resource loading failed during reset. See stderr.");
 }
 
 void LawnApp::Init()
@@ -1304,13 +1307,39 @@ bool LawnApp::InitializeAIProcess()
 
 bool LawnApp::PumpAIWindow()
 {
-	while (!mCloseRequest && ProcessDeferredMessages()) {}
+	// Bound event work so continuous window events cannot starve the protocol.
+	for (int i = 0; i < 256 && !mCloseRequest && ProcessDeferredMessages(); ++i) {}
 	if (mCloseRequest || mShutdown)
 		return false;
 
 	if (!mMinimized)
 		DrawDirtyStuff();
 	return true;
+}
+
+int LawnApp::ResetAIAdventure()
+{
+	KillGameSelector();
+	KillBoard();
+	ProcessSafeDeleteList();
+	mPlayerInfo->Reset();
+	mBoardResult = BoardResult::BOARDRESULT_NONE;
+	PreNewGame(GameMode::GAMEMODE_ADVENTURE, false);
+
+	for (int aTicks = 1; aTicks <= 3000; ++aTicks)
+	{
+		if (!PumpAIWindow())
+			throw std::runtime_error("Reset interrupted by window closure.");
+		UpdateFrames();
+		ProcessSafeDeleteList();
+		if (mLoadingFailed || mShutdown || !mBoard)
+			throw std::runtime_error("Engine failed while entering Adventure.");
+		if (mGameScene == GameScenes::SCENE_PLAYING &&
+			mBoard->mTutorialState == TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER &&
+			!mBoard->mPaused && mDialogList.empty())
+			return aTicks;
+	}
+	throw std::runtime_error("Adventure intro did not reach the tutorial boundary within 3000 ticks.");
 }
 #endif
 
@@ -1616,7 +1645,7 @@ void LawnApp::UpdateFrames()
 #endif
 
 	int aUpdateCount = 1;
-	if (gSlowMo)
+	if (gSlowMo && !mAIProcess)
 	{
 		++gSlowMoCounter;
 		if (gSlowMoCounter < 4)
@@ -1628,7 +1657,7 @@ void LawnApp::UpdateFrames()
 			gSlowMoCounter = 0;
 		}
 	}
-	else if (gFastMo)
+	else if (gFastMo && !mAIProcess)
 	{
 		aUpdateCount = 20;
 	}

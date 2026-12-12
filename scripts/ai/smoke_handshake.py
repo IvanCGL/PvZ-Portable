@@ -59,8 +59,9 @@ class Game:
         for pipe in (self.process.stdin, self.process.stdout, self.process.stderr):
             pipe.close()
 
-    def send(self, command, request_id, *, version=1):
-        request = {"version": version, "id": request_id, "command": command, "args": {}}
+    def send(self, command, request_id, *, version=1, args=None):
+        request = {"version": version, "id": request_id, "command": command,
+                   "args": {} if args is None else args}
         self.send_raw(json.dumps(request).encode() + b"\n")
 
     def send_raw(self, frame):
@@ -109,8 +110,8 @@ def ready(game, timeout):
     result = response["result"]
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
-    require(result.get("state") == "ready" and result.get("modes") == []
-            and result.get("capabilities") == [] and result.get("max_step_ticks") == 1000,
+    require(result.get("state") == "ready" and result.get("modes") == ["adventure"]
+            and result.get("capabilities") == ["reset", "observe"] and result.get("max_step_ticks") == 1000,
             f"Unexpected handshake capabilities: {result!r}")
     return result
 
@@ -135,7 +136,7 @@ def checks(args, executable, resources):
             game.send("close", "before-hello")
             expect_error(game, "before-hello", "WRONG_STATE", args.response_timeout)
             ready(game, args.startup_timeout)
-            for command in ("reset", "observe", "get_legal_actions", "step",
+            for command in ("get_legal_actions", "step",
                             "save_checkpoint", "load_checkpoint"):
                 game.send(command, command)
                 expect_error(game, command, "UNSUPPORTED_COMMAND", args.response_timeout)

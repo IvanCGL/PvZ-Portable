@@ -584,7 +584,8 @@ bool SexyAppBase::ProcessDeferredMessages()
 	{
 		// Keep window lifecycle events, but don't route human input into AI sessions.
 		if (mAIProcess && event.type != SDL_EVENT_QUIT &&
-			(event.type < SDL_EVENT_WINDOW_FIRST || event.type > SDL_EVENT_WINDOW_LAST))
+			(event.type < SDL_EVENT_WINDOW_FIRST || event.type > SDL_EVENT_WINDOW_LAST ||
+			 event.type == SDL_EVENT_WINDOW_MOUSE_ENTER || event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE))
 		{
 			return SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
 		}

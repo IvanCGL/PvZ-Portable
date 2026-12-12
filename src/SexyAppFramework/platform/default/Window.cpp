@@ -106,7 +106,9 @@ void SexyAppBase::MakeWindow()
 		}
 #endif
 
-		SDL_GL_SetSwapInterval(1);
+		// A protocol request must not wait for a display refresh (e.g. an
+		// occluded macOS window whose display-link callback has stopped).
+		SDL_GL_SetSwapInterval(mAIProcess ? 0 : 1);
 
 		mWindow = std::move(window);
 		mContext = std::move(context);

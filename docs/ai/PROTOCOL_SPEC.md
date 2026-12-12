@@ -1,6 +1,6 @@
 # PvZ AI JSON Lines protocol v1
 
-The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. Task 003 implements only `hello` and `close` on macOS with vcpkg. The remaining command contracts and gameplay examples are design targets.
+The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations, and actions. This file defines their wire format. On macOS with vcpkg, Tasks 003–004 implement `hello`, `close`, `reset` and `observe`. Reset/observe support only the untouched first-time Adventure 1-1 tutorial boundary. Actions, `get_legal_actions`, `step`, survival, terminal observations and checkpoint commands remain design targets.
 
 ## Transport and envelopes
 
@@ -15,14 +15,14 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | Command | Arguments | Successful result |
 |---|---|---|
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `max_step_ticks` (1000). Success on the initial request means engine initialization is complete. |
-| `reset` | `mode`, `fixture` (configured fixture ID), `level` (mandatory integer for Adventure only, omit for survival), optional `seed` (unsigned 32-bit integer, requires advertised `seed_control`). | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
-| `observe` | `{}`. | `observation` from the live or latched terminal snapshot. |
+| `reset` | Currently exactly `{"mode":"adventure","fixture":"adventure_smoke","level":1}`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
+| `observe` | `{}` after a successful reset. | `observation` rebuilt from the current frozen tutorial state, with no tick or revision change. Before reset return `WRONG_STATE`. Latched terminal snapshots remain planned. |
 | `get_legal_actions` | `{}`. | `episode_id`, `revision`, `actions` array of concrete legal actions (including `target_id` as query-only shovel metadata), and `selection` null or the observation's seed selection object. This object describes candidates and slot count; it does not certify a complete combination. In terminal states return empty actions and null selection. |
 | `step` | `episode_id`, `revision`, `action` object with `type` plus the fields in the environment spec, and integer `n_ticks`. | `requested_ticks`, `executed_ticks`, `stop_reason`, `events`, and `observation`. Stop reason is one of `budget`, `seed_selection`, `playing`, `stage_transition`, `finishing`, `terminal`. Stage completion events have `{type:"stage_completed",stage,flags_completed,tick}` and are emitted once for a completed nonterminal stage. Events are empty when no stage advances. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The handshake build returns empty `capabilities` and `modes` arrays. It returns `UNSUPPORTED_COMMAND` for gameplay and checkpoint commands. `max_step_ticks` is a protocol limit, not an indication that `step` is available.
+Mode identifiers are `adventure`, `pool_survival_normal`, `pool_survival_hard`, and `pool_survival_endless`. An implementation advertises only enabled modes and configured levels are restricted by the selected fixture. `seed_control` means a reset can apply the supplied seed at defined seeding points; it does not imply deterministic replay. The Task 004 build returns `capabilities:["reset","observe"]` and `modes:["adventure"]`. `state` is `ready` before reset and `playing` after successful reset. Only first-time Adventure 1-1 is enabled; the mode name does not advertise all Adventure levels. It returns `UNSUPPORTED_COMMAND` for actions, legal-action queries, `step` and checkpoint commands. `max_step_ticks` is a protocol limit, not an indication that `step` is available.
 
 ## Errors and recovery
 
@@ -48,23 +48,23 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-2-g957925eb9d84","state":"ready","capabilities":[],"modes":[],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-2-g957925eb9d84","state":"ready","capabilities":["reset","observe"],"modes":["adventure"],"max_step_ticks":1000}}
 ```
 
-The remaining examples describe planned gameplay support. Once the Adventure mode is advertised, the smoke test starts first-time Adventure 1-1, keeps the tutorial enabled, and verifies 150 initial sun and the 100-sun Peashooter.
+The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.
 
 ```jsonl
 {"version":1,"id":"r1","command":"reset","args":{"mode":"adventure","fixture":"adventure_smoke","level":1}}
 ```
 
-After consuming the reset response, the client can use observe to read the current snapshot. The independent Pool Normal exchange below uses an abbreviated illustrative board and loadout. On the wire the engine exports the full board and real slot count.
+After consuming the reset response, the client can use observe to read the current snapshot. Episode IDs are unique within a process connection; retain a client-side worker/run ID when aggregating datasets across processes. The independent Pool Normal exchange below is **future design, not an implemented capability**, and uses an abbreviated illustrative board and loadout. On the wire the engine exports the full board and real slot count.
 
 ```jsonl
 {"version":1,"id":"o1","command":"observe","args":{}}
-{"version":1,"id":"o1","ok":true,"result":{"observation":{"episode_id":"ep2","revision":0,"mode":"pool_survival_normal","phase":"seed_selection","tick":120,"adventure_level":null,"survival_stage":0,"board":{"rows":1,"cols":2,"terrain":[["grass","water"]],"occupancy":[[{"base":null,"main":null,"armor":null,"overlay":null},{"base":null,"main":null,"armor":null,"overlay":null}]],"features":[]},"sun":{"balance":50,"pending":0},"plants":[],"zombies":[],"seed_packets":[],"collectible_sun":[],"mowers":[],"wave":{"spawned":0,"total":10,"flags_completed":0},"terminal":{"done":false,"outcome":null},"seed_selection":{"slots":2,"choices":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"previous":[]}}}}
+{"version":1,"id":"o1","ok":true,"result":{"observation":{"episode_id":"ep2","revision":0,"mode":"pool_survival_normal","phase":"seed_selection","tick":120,"adventure_level":null,"survival_stage":0,"tutorial":"off","board":{"rows":1,"cols":2,"terrain":[["grass","water"]],"occupancy":[[{"base":null,"main":null,"armor":null,"overlay":null},{"base":null,"main":null,"armor":null,"overlay":null}]],"features":[]},"sun":{"balance":50,"pending":0},"plants":[],"zombies":[],"seed_packets":[],"collectible_sun":[],"mowers":[],"wave":{"spawned":0,"total":10,"flags_completed":0},"terminal":{"done":false,"outcome":null},"seed_selection":{"slots":2,"choices":[{"seed":"sunflower","imitates":null},{"seed":"lily_pad","imitates":null}],"previous":[]}}}}
 ```
 
-### Legal action, step, and shutdown
+### Planned legal action/step and implemented shutdown
 
 This query result illustrates one planting candidate. A real result includes all legal actions for the state.
 

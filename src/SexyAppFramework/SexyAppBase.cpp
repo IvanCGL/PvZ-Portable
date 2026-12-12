@@ -1589,7 +1589,7 @@ void SexyAppBase::UpdateFrames()
 {
 	mUpdateCount++;
 
-	if (!mMinimized)
+	if (!mMinimized || mAIProcess)
 		mWidgetManager->UpdateFrame();
 
 	mMusicInterface->Update();
@@ -1829,6 +1829,10 @@ void SexyAppBase::HandleNotifyGameMessage([[maybe_unused]] int theType)
 
 void SexyAppBase::RehupFocus()
 {
+	// AI command boundaries own simulation; losing focus must not pause the
+	// Board or synthesize widget input while the client is reading a snapshot.
+	if (mAIProcess)
+		return;
 	bool wantHasFocus = mActive && !mMinimized;
 
 	if (wantHasFocus != mHasFocus)
