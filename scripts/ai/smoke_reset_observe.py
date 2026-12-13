@@ -43,7 +43,7 @@ def check_types(obs):
     for packet in obs["seed_packets"]:
         integers(packet, "slot", "cost_sun", "cooldown_ticks")
         require(type(packet["active"]) is bool, "Expected boolean active")
-    for key in ("plants", "collectible_sun", "mowers"):
+    for key in ("plants", "collectible_sun", "mowers", "zombies"):
         ids = [entity["id"] for entity in obs[key]]
         require(all(isinstance(item, str) and item for item in ids) and ids == sorted(set(ids)),
                 f"Invalid or unordered {key} IDs")
@@ -52,7 +52,11 @@ def check_types(obs):
                 integers(entity, "row", "col", "hp")
                 require(type(entity["asleep"]) is bool, "Expected boolean asleep")
             else:
-                integers(entity, "row" if key == "mowers" else "value_sun")
+                integers(entity, "value_sun" if key == "collectible_sun" else "row")
+                if key == "zombies":
+                    integers(entity["health"], "body", "helmet", "shield", "flying")
+                    require(isinstance(entity["state"], str) and isinstance(entity["type"], str),
+                            "Expected zombie state and type strings")
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 

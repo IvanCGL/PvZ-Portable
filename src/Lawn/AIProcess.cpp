@@ -248,9 +248,9 @@ public:
 					return Step(id, args);
 				if (command == "reset")
 				{
+					mAdventure = {};
 					mAdventure.ticks = mApp->ResetAIAdventure();
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
-					mAdventure.revision = 0;
 				}
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
 				if (command == "reset")
@@ -283,9 +283,9 @@ public:
 		}
 
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
-			{"state", mApp->mBoard && mApp->mGameScene == SCENE_PLAYING ? "playing" : "ready"},
+			{"state", mAdventure.State(*mApp)},
 			{"modes", Json::array({"adventure"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
-			{"step_actions", Json::array({"plant", "wait"})}, {"max_step_ticks", MaxStepTicks}});
+			{"step_actions", Json::array({"plant", "wait", "collect_sun"})}, {"max_step_ticks", MaxStepTicks}});
 	}
 
 	bool PumpWindow()
@@ -298,6 +298,8 @@ public:
 private:
 	Json Step(const Json& id, const Json& args)
 	{
+		if (mAdventure.IsTerminal())
+			return Error(id, "WRONG_STATE", "Episode ended. Reset before stepping again.");
 		if (args.size() != 4 || !args.contains("episode_id") || !args["episode_id"].is_string() ||
 			args["episode_id"].get_ref<const std::string&>().empty() ||
 			!IntegerField(args, "revision", 0, 9007199254740991LL) ||
@@ -306,6 +308,7 @@ private:
 
 		const auto& action = args["action"];
 		const bool plant = action.value("type", Json()) == "plant";
+		const bool collect = action.value("type", Json()) == "collect_sun";
 		if (plant)
 		{
 			if (action.size() != 4)
@@ -314,8 +317,14 @@ private:
 				if (!IntegerField(action, key, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()))
 					return Error(id, "INVALID_ARGUMENT", "Plant indices must be integers in native range.");
 		}
+		else if (collect)
+		{
+			if (action.size() != 2 || !action.contains("id") || !action["id"].is_string() ||
+				action["id"].get_ref<const std::string&>().empty())
+				return Error(id, "INVALID_ARGUMENT", "collect_sun requires only type and a nonempty string id.");
+		}
 		else if (action.size() != 1 || action.value("type", Json()) != "wait")
-			return Error(id, "INVALID_ARGUMENT", "Expected plant or wait with no extra fields.");
+			return Error(id, "INVALID_ARGUMENT", "Expected plant, collect_sun or wait with no extra fields.");
 
 		if (args["episode_id"] != mAdventure.episode || args["revision"] != mAdventure.revision)
 			return Error(id, "STALE_STATE", "Episode or revision changed.", false,
@@ -328,10 +337,15 @@ private:
 				action["row"].get<int>(), action["col"].get<int>()))
 				return Error(id, "ILLEGAL_ACTION", "Cannot plant here now.", false, {{"reason", reason}});
 		}
+		else if (collect)
+		{
+			if (const char* reason = mAdventure.TryCollectSun(*mApp, action["id"].get_ref<const std::string&>()))
+				return Error(id, "ILLEGAL_ACTION", "Sun is unavailable.", false, {{"reason", reason}});
+		}
 		const auto start = mAdventure.ticks;
-		mAdventure.Advance(*mApp, count);
+		const char* stop = mAdventure.Advance(*mApp, count);
 		return Success(id, {{"requested_ticks", count}, {"executed_ticks", mAdventure.ticks - start},
-			{"stop_reason", "budget"}, {"events", Json::array()}, {"observation", mAdventure.Observe(*mApp)}});
+			{"stop_reason", stop}, {"events", Json::array()}, {"observation", mAdventure.Observe(*mApp)}});
 	}
 
 	int mArgc;

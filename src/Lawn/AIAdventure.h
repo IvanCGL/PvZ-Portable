@@ -4,22 +4,28 @@
 
 #include <cstdint>
 #include <string>
-#include <nlohmann/json_fwd.hpp>
+#include <nlohmann/json.hpp>
 
 class LawnApp;
 
-// Process-local identity and counters. Only the engine owns gameplay state.
+// The engine owns live state. Only the final snapshot outlives the Board.
 struct AIAdventure
 {
 	std::string episode;
 	uint64_t revision = 0;
 	uint64_t ticks = 0;
 
+	bool IsTerminal() const { return !finalObservation.is_null(); }
+	std::string State(const LawnApp& app) const;
 	nlohmann::json Observe(LawnApp& app) const;
 	nlohmann::json LegalActions(LawnApp& app) const;
 	// A non-null reason is always a rejection before pickup.
 	const char* TryPlant(LawnApp& app, int slot, int row, int col) const;
-	void Advance(LawnApp& app, int count);
+	const char* TryCollectSun(LawnApp& app, const std::string& id) const;
+	const char* Advance(LawnApp& app, int count);
+
+private:
+	nlohmann::json finalObservation;
 };
 
 #endif

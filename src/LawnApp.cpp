@@ -249,7 +249,9 @@ void LawnApp::Shutdown()
 void LawnApp::ShutdownHook()
 {
 	// Save mid-level game while the music is still alive, before Shutdown() stops it.
-	if (mBoard && !(mAIProcess && mLoadingFailed))
+	// Saving during a fade calls CompleteEndLevelSequenceForSaving. An
+	// interrupted AI request must not finish the episode via shutdown.
+	if (mBoard && !(mAIProcess && (mLoadingFailed || mBoard->mLevelAwardSpawned)))
 	{
 		mBoardResult = BoardResult::BOARDRESULT_QUIT_APP;
 		mBoard->TryToSaveGame();
@@ -1493,6 +1495,13 @@ void LawnApp::CheckForGameEnd()
 		return;
 
 	bool aUnlockedNewChallenge = UpdatePlayerProfileForFinishingLevel();
+
+#ifdef PVZP_AI_PROCESS
+	// The worker snapshots this completed tick before retiring the Board.
+	// Keep native settlement, but leave award UI and progression to desktop play.
+	if (mAIProcess)
+		return;
+#endif
 
 	if (IsAdventureMode())
 	{

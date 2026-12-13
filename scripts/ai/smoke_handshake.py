@@ -96,10 +96,11 @@ class Game:
         with selectors.DefaultSelector() as selector:
             selector.register(self.process.stdout, selectors.EVENT_READ)
             while b"\n" not in self.pending:
-                require(selector.select(max(0, deadline - time.monotonic())),
-                        f"Timed out waiting for response {request_id!r}")
+                if not selector.select(max(0, deadline - time.monotonic())):
+                    raise TimeoutError(f"Timed out waiting for response {request_id!r}")
                 chunk = os.read(self.process.stdout.fileno(), 4096)
-                require(chunk, f"Unexpected stdout EOF waiting for {request_id!r}")
+                if not chunk:
+                    raise ConnectionError(f"Unexpected stdout EOF waiting for {request_id!r}")
                 self.pending.extend(chunk)
                 require(len(self.pending) <= 4 * 1024 * 1024 + 1, "Response exceeds 4 MiB")
         line, _, self.pending = self.pending.partition(b"\n")
@@ -145,7 +146,7 @@ def check_hello(result, state):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
     require(result.get("state") == state and result.get("modes") == ["adventure"]
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
-            and result.get("step_actions") == ["plant", "wait"]
+            and result.get("step_actions") == ["plant", "wait", "collect_sun"]
             and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
             f"Unexpected handshake capabilities: {result!r}")
 

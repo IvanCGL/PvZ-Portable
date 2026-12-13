@@ -43,7 +43,10 @@ def exercise(game, args, eof):
                 "Legal query has the wrong episode, revision or selection")
         actions = result["actions"]
         require(isinstance(actions, list) and actions and actions[0] == WAIT, "Missing wait")
-        for action in actions[1:]:
+        collections = [{"type": "collect_sun", "id": sun["id"]} for sun in obs["collectible_sun"]]
+        if collections:
+            require(actions[-len(collections):] == collections, "Wrong sun actions or ordering")
+        for action in actions[1:len(actions) - len(collections)]:
             require(set(action) == {"type", "slot", "row", "col"} and action["type"] == "plant"
                     and all(type(action[key]) is int for key in ("slot", "row", "col")),
                     f"Invalid plant action {action!r}")
@@ -106,7 +109,9 @@ def exercise(game, args, eof):
         require(packet["cooldown_ticks"] == cooldown and packet["active"] is (cooldown == 0)
                 and packet["cost_sun"] == 100 and packet["seed"] == "peashooter",
                 f"Wrong card refresh state: {packet!r}, expected {cooldown} remaining")
-        require(query(obs)["actions"] == [WAIT], "Cannot afford another plant at 50 sun")
+        require(query(obs)["actions"] == [WAIT] + [
+            {"type": "collect_sun", "id": sun["id"]} for sun in obs["collectible_sun"]
+        ], "Cannot afford another plant at 50 sun")
         for sun in obs["collectible_sun"]:
             require(sun["value_sun"] == 25, "Wrong sky sun value")
         return plant["id"]
