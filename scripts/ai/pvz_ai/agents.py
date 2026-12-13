@@ -5,6 +5,14 @@ import random
 from typing import Protocol
 
 
+class AgentLimit(Exception):
+    """An explicit policy or runner budget ended the episode."""
+
+
+class AgentError(Exception):
+    """A policy could not produce a usable decision."""
+
+
 @dataclass(frozen=True)
 class Decision:
     action: dict

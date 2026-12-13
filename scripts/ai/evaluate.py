@@ -9,7 +9,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from pvz_ai import Budgets, CommandError, Environment, ProtocolError, RandomAgent, RuleAgent, Runner, evaluate
+from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
+                    RandomAgent, RuleAgent, Runner, evaluate)
 
 
 def report(result):
@@ -20,24 +21,41 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
-    parser.add_argument("--agent", choices=("rule", "random"), default="rule")
+    parser.add_argument("--agent", choices=("rule", "random", "llm"), default="rule")
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--seed", type=int, help="Random policy base seed only (engine RNG unchanged)")
-    parser.add_argument("--max-decisions", type=int, default=Budgets.max_decisions)
+    parser.add_argument("--max-decisions", type=int, help="Per episode (LLM 80, otherwise 1000)")
     parser.add_argument("--max-ticks", type=int, default=Budgets.max_ticks, help="Per episode, excluding intro")
-    parser.add_argument("--max-seconds", type=float, default=Budgets.max_seconds, help="Per episode, including reset")
+    parser.add_argument("--max-seconds", type=float, help="Including reset (LLM 300, otherwise 60)")
+    parser.add_argument("--llm-config", type=Path, help="Trusted API settings (default llm.example.json)")
+    parser.add_argument("--max-calls", type=int, help="LLM attempts per episode including retries (default 90)")
+    parser.add_argument("--max-retries", type=int, help="LLM retries per decision, 0 to 2 (default 1)")
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
-    if args.agent == "rule" and args.seed is not None:
+    llm = args.agent == "llm"
+    if args.agent != "random" and args.seed is not None:
         parser.error("--seed applies only to the random policy")
+    if not llm and any(x is not None for x in (args.llm_config, args.max_calls, args.max_retries)):
+        parser.error("Model settings require --agent llm")
+    if llm and args.episodes > 3:
+        parser.error("LLM validation is limited to three episodes")
     if args.episodes <= 0:
         parser.error("--episodes must be positive")
     try:
+        if args.max_decisions is None:
+            args.max_decisions = 80 if llm else Budgets.max_decisions
+        if args.max_seconds is None:
+            args.max_seconds = 300 if llm else Budgets.max_seconds
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds)
-    except ValueError as error:
+        if llm:
+            backend = FoundationModels.load(args.llm_config or Path(__file__).with_name("llm.example.json"))
+            agent = LLMAgent(backend, max_calls=90 if args.max_calls is None else args.max_calls,
+                             max_retries=1 if args.max_retries is None else args.max_retries)
+        else:
+            agent = RuleAgent() if args.agent == "rule" else RandomAgent(args.seed)
+    except (ValueError, OSError) as error:
         parser.error(str(error))
 
-    agent = RuleAgent() if args.agent == "rule" else RandomAgent(args.seed)
     env = Environment(args.executable, args.resources)
     try:
         stream = nullcontext()

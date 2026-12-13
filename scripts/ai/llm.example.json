@@ -1,0 +1,7 @@
+{
+  "api_address": "build-mac/pvz-foundation-models",
+  "model": "SystemLanguageModel.default",
+  "timeout_seconds": 15,
+  "temperature": 0.6,
+  "max_output_tokens": 80
+}

@@ -6,6 +6,8 @@ Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_00
 
 [Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
 
+[Task 008](../reports/TASK_008_LLM_AGENT.md) adds an on-device language model policy to that runner. It uses public observations and the same legal actions. Its model-call records and budgets are Python-side only.
+
 ### Implemented Adventure episode (Tasks 004–006)
 
 Only `{"mode":"adventure","fixture":"adventure_smoke","level":1}` is accepted by reset. Missing, extra or unsupported fields, including any `seed` value (even null), fail before discarding the current episode. Reset uses the existing AI Session identity, calls `PlayerInfo::Reset`, creates a new Board through `PreNewGame(GAMEMODE_ADVENTURE, false)`, and never reads a human or resumable profile. The fixture is constructed in memory; Python does not copy a player save into the initially empty directory.

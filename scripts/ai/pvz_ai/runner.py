@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import json
 import math
 import signal
@@ -11,7 +11,7 @@ import time
 from typing import Optional, TextIO
 from uuid import uuid4
 
-from .agents import Agent, Decision
+from .agents import Agent, AgentError, AgentLimit, Decision
 from .environment import CommandError, Environment
 from .transport import ProtocolError, same_json
 
@@ -43,13 +43,29 @@ class EpisodeResult:
     decision_ns: int = 0
     elapsed_s: float = 0
     detail: str = ""
+    model_calls: int = 0
+    model_retries: int = 0
+    model_errors: dict = field(default_factory=dict)
+    token_usage: dict = field(default_factory=dict)
+
+    def count_call(self, call):
+        self.model_calls += 1
+        self.model_retries += int(call["attempt"] > 1)
+        error = call["error"]
+        if error:
+            self.model_errors[error] = self.model_errors.get(error, 0) + 1
+        for key in ("input_tokens", "output_tokens", "total_tokens"):
+            current = (call["usage"] or {}).get(key)
+            previous = self.token_usage.get(key, 0)
+            self.token_usage[key] = (previous + current
+                                     if previous is not None and current is not None else None)
 
 
 @contextmanager
 def agent_deadline(deadline):
     """Bound even a blocked Python policy on the macOS main thread."""
     def expired(*_):
-        raise TimeoutError("Agent exceeded episode wall limit")
+        raise AgentLimit("wall_limit")
 
     remaining = deadline - time.monotonic()
     if remaining <= 0:
@@ -125,6 +141,10 @@ class Runner:
             self._play(obs, result, deadline, hello["max_step_ticks"])
         except KeyboardInterrupt:
             result.reason = "keyboard_interrupt"
+        except AgentLimit as limit:
+            result.reason = str(limit)
+        except AgentError as error:
+            result.outcome, result.reason = "error", str(error)
         except (TimeoutError, subprocess.TimeoutExpired) as error:
             result.reason = "wall_limit" if deadline and time.monotonic() >= deadline else "timeout"
             result.detail = str(error)
@@ -157,10 +177,18 @@ class Runner:
                 return
             actions = self.env.get_legal_actions(deadline=deadline)
             inputs = deepcopy(obs), deepcopy(actions)
-            with agent_deadline(deadline):
-                start_ns = time.perf_counter_ns()
-                decision = self.agent.decide(*inputs)
-                elapsed_ns = time.perf_counter_ns() - start_ns
+            try:
+                with agent_deadline(deadline):
+                    start_ns = time.perf_counter_ns()
+                    decision = self.agent.decide(*inputs)
+                    elapsed_ns = time.perf_counter_ns() - start_ns
+            finally:
+                # Include failed or interrupted attempts even without a valid decision.
+                drain = getattr(self.agent, "drain_calls", None)
+                if drain:
+                    for call in drain():
+                        result.count_call(call)
+                        self._record("model_call", result, index=result.decisions + 1, **call)
             if (not isinstance(decision, Decision) or type(decision.n_ticks) is not int
                     or not 1 <= decision.n_ticks <= max_step_ticks
                     or not any(same_json(decision.action, a) for a in actions)):
