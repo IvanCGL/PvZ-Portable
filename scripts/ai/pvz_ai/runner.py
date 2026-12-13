@@ -1,0 +1,188 @@
+"""Single-worker episodes and optional streaming JSONL decision records."""
+
+from contextlib import contextmanager
+from copy import deepcopy
+from dataclasses import asdict, dataclass
+import json
+import math
+import signal
+import subprocess
+import time
+from typing import Optional, TextIO
+from uuid import uuid4
+
+from .agents import Agent, Decision
+from .environment import CommandError, Environment
+from .transport import ProtocolError, same_json
+
+
+@dataclass(frozen=True)
+class Budgets:
+    max_decisions: int = 1000
+    max_ticks: int = 30000
+    max_seconds: float = 60
+
+    def __post_init__(self):
+        if any(type(n) is not int or n <= 0 for n in (self.max_decisions, self.max_ticks)):
+            raise ValueError("Decision and tick limits must be positive integers")
+        if (type(self.max_seconds) not in (float, int) or not math.isfinite(self.max_seconds)
+                or self.max_seconds <= 0):
+            raise ValueError("Wall limit must be positive and finite")
+
+
+@dataclass
+class EpisodeResult:
+    run_id: str
+    episode_index: int
+    episode_id: Optional[str] = None
+    outcome: str = "interrupted"
+    reason: str = ""
+    decisions: int = 0
+    steps: int = 0
+    ticks: int = 0
+    decision_ns: int = 0
+    elapsed_s: float = 0
+    detail: str = ""
+
+
+@contextmanager
+def agent_deadline(deadline):
+    """Bound even a blocked Python policy on the macOS main thread."""
+    def expired(*_):
+        raise TimeoutError("Agent exceeded episode wall limit")
+
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        expired()
+    if signal.getitimer(signal.ITIMER_REAL) != (0.0, 0.0):
+        raise RuntimeError("Agent deadline requires a free real-time timer")
+    previous = signal.signal(signal.SIGALRM, expired)
+    try:
+        signal.setitimer(signal.ITIMER_REAL, remaining)
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+class Runner:
+    def __init__(self, env: Environment, agent: Agent, budgets=Budgets(),
+                 trajectory: Optional[TextIO] = None, on_step=None):
+        self.env, self.agent, self.budgets = env, agent, budgets
+        self.trajectory = trajectory
+        self.on_step = on_step
+        self.run_id = None
+
+    def _record(self, kind, episode, **fields):
+        if self.trajectory is not None:
+            record = {"kind": kind, "run_id": episode.run_id, "episode_index": episode.episode_index,
+                      "episode_id": episode.episode_id, **fields}
+            self.trajectory.write(json.dumps(record, allow_nan=False, separators=(",", ":")) + "\n")
+            self.trajectory.flush()
+
+    def run(self, episodes=1, on_result=None):
+        """Reuse this worker across resets. Stop the batch on error or lost connection."""
+        if type(episodes) is not int or episodes < 1:
+            raise ValueError("Expected a positive episode count")
+        self.run_id = uuid4().hex
+        results = []
+        try:
+            for index in range(1, episodes + 1):
+                result = self.run_episode(index)
+                results.append(result)
+                if on_result:
+                    on_result(result)
+                if result.outcome == "error" or result.reason == "keyboard_interrupt" or not self.env.running:
+                    break
+        finally:
+            self.env.close()
+        return results
+
+    def run_episode(self, index):
+        """Run one episode, leaving a healthy worker open for the caller."""
+        if self.run_id is None:
+            self.run_id = uuid4().hex
+        result = EpisodeResult(self.run_id, index)
+        started = time.monotonic()
+        deadline = None
+        hello = obs = None
+
+        def record_start():
+            self._record("episode_start", result, agent=self.agent.name, config=self.agent.config,
+                         budgets=asdict(self.budgets), engine=hello, initial=obs, **self.env.config)
+
+        try:
+            hello = self.env.start()
+            # The pre-reset lifecycle in hello belongs to the preceding episode.
+            hello.pop("state")
+            started = time.monotonic()  # Exclude process startup from the episode budget.
+            deadline = started + self.budgets.max_seconds
+            obs = self.env.reset(deadline=deadline)
+            result.episode_id = obs["episode_id"]
+            record_start()
+            with agent_deadline(deadline):
+                self.agent.reset(index)
+            self._play(obs, result, deadline, hello["max_step_ticks"])
+        except KeyboardInterrupt:
+            result.reason = "keyboard_interrupt"
+        except (TimeoutError, subprocess.TimeoutExpired) as error:
+            result.reason = "wall_limit" if deadline and time.monotonic() >= deadline else "timeout"
+            result.detail = str(error)
+        except Exception as error:
+            result.outcome = "error"
+            if isinstance(error, CommandError):
+                result.reason = error.code
+            elif isinstance(error, (ConnectionError, ProtocolError)):
+                result.reason = "communication_error"
+            else:
+                result.reason = type(error).__name__
+            result.detail = str(error)
+        result.elapsed_s = time.monotonic() - started
+        if obs is None:
+            record_start()
+        self._record("episode_end", result, result=asdict(result))
+        return result
+
+    def _play(self, obs, result, deadline, max_step_ticks):
+        while True:
+            if result.decisions >= self.budgets.max_decisions:
+                result.reason = "decision_limit"
+                return
+            remaining = self.budgets.max_ticks - result.ticks
+            if remaining <= 0:
+                result.reason = "tick_limit"
+                return
+            if time.monotonic() >= deadline:
+                result.reason = "wall_limit"
+                return
+            actions = self.env.get_legal_actions(deadline=deadline)
+            inputs = deepcopy(obs), deepcopy(actions)
+            with agent_deadline(deadline):
+                start_ns = time.perf_counter_ns()
+                decision = self.agent.decide(*inputs)
+                elapsed_ns = time.perf_counter_ns() - start_ns
+            if (not isinstance(decision, Decision) or type(decision.n_ticks) is not int
+                    or not 1 <= decision.n_ticks <= max_step_ticks
+                    or not any(same_json(decision.action, a) for a in actions)):
+                raise ValueError("Agent returned an invalid decision")
+            requested = min(remaining, decision.n_ticks)
+            result.decisions += 1
+            result.decision_ns += elapsed_ns
+            # Write before dispatch. A missing transition means no confirmed execution.
+            self._record("decision", result, index=result.decisions, before=obs, legal_actions=actions,
+                         action=decision.action, agent_ticks=decision.n_ticks,
+                         requested_ticks=requested, decision_ns=elapsed_ns)
+            if time.monotonic() >= deadline:
+                result.reason = "wall_limit"
+                return
+            step = self.env.step(decision.action, requested, deadline=deadline)
+            result.steps += 1
+            result.ticks += step["executed_ticks"]
+            self._record("transition", result, index=result.steps, **step)
+            if self.on_step:
+                self.on_step(obs, decision.action, step)
+            obs = step["observation"]
+            if obs["terminal"]["done"]:
+                result.outcome = obs["terminal"]["outcome"]
+                result.reason = "terminal"
+                return

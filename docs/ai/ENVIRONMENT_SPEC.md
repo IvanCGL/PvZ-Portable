@@ -4,6 +4,8 @@ This is a proposed v1 contract for PvZ-Portable v0.3.1 at engine baseline `c2dfd
 
 Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. Other actions, fixtures, survival, seed control, checkpoints and headless execution remain planned.
 
+[Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
+
 ### Implemented Adventure episode (Tasks 004–006)
 
 Only `{"mode":"adventure","fixture":"adventure_smoke","level":1}` is accepted by reset. Missing, extra or unsupported fields, including any `seed` value (even null), fail before discarding the current episode. Reset uses the existing AI Session identity, calls `PlayerInfo::Reset`, creates a new Board through `PreNewGame(GAMEMODE_ADVENTURE, false)`, and never reads a human or resumable profile. The fixture is constructed in memory; Python does not copy a player save into the initially empty directory.

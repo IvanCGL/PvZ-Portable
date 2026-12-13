@@ -11,10 +11,8 @@ import sys
 import tempfile
 import time
 
+from pvz_ai.protocol import FIXTURE, check_types
 from smoke_handshake import Game, SmokeFailure, check_hello, expect_error, ready, require, same_json
-
-
-FIXTURE = {"mode": "adventure", "fixture": "adventure_smoke", "level": 1}
 
 
 def success(game, command, request_id, timeout, args=None):
@@ -25,40 +23,6 @@ def success(game, command, request_id, timeout, args=None):
     if command in ("reset", "step", "observe"):
         check_types(result["observation"])
     return result
-
-
-def check_types(obs):
-    def integers(obj, *fields):
-        require(all(type(obj[key]) is int for key in fields), f"Expected integer fields {fields}")
-
-    integers(obs, "tick", "revision", "adventure_level")
-    integers(obs["board"], "rows", "cols")
-    integers(obs["sun"], "balance", "pending")
-    integers(obs["wave"], "spawned", "total")
-    require(isinstance(obs["episode_id"], str) and obs["episode_id"]
-            and isinstance(obs["tutorial"], str) and type(obs["terminal"]["done"]) is bool,
-            "Invalid episode, tutorial or terminal field")
-    for key in ("plants", "seed_packets", "collectible_sun", "mowers", "zombies"):
-        require(isinstance(obs[key], list), f"Expected array for {key}")
-    for packet in obs["seed_packets"]:
-        integers(packet, "slot", "cost_sun", "cooldown_ticks")
-        require(type(packet["active"]) is bool, "Expected boolean active")
-    for key in ("plants", "collectible_sun", "mowers", "zombies"):
-        ids = [entity["id"] for entity in obs[key]]
-        require(all(isinstance(item, str) and item for item in ids) and ids == sorted(set(ids)),
-                f"Invalid or unordered {key} IDs")
-        for entity in obs[key]:
-            if key == "plants":
-                integers(entity, "row", "col", "hp")
-                require(type(entity["asleep"]) is bool, "Expected boolean asleep")
-            else:
-                integers(entity, "value_sun" if key == "collectible_sun" else "row")
-                if key == "zombies":
-                    integers(entity["health"], "body", "helmet", "shield", "flying")
-                    require(isinstance(entity["state"], str) and isinstance(entity["type"], str),
-                            "Expected zombie state and type strings")
-                require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
-                        "Expected numeric pixel coordinates")
 
 
 def check_initial(observation):

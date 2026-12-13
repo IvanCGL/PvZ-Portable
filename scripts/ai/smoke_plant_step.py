@@ -9,16 +9,12 @@ import sys
 import tempfile
 import time
 
+from pvz_ai.protocol import step_args
 from smoke_handshake import Game, SmokeFailure, check_hello, expect_error, ready, require, same_json
 from smoke_reset_observe import FIXTURE, check_initial, success
 
 
 WAIT = {"type": "wait"}
-
-
-def step_args(obs, action, ticks):
-    return {"episode_id": obs["episode_id"], "revision": obs["revision"],
-            "action": action, "n_ticks": ticks}
 
 
 def exercise(game, args, eof):

@@ -1,0 +1,146 @@
+"""Synchronous, single-owner environment. Deadlines use time.monotonic()."""
+
+from copy import deepcopy
+from itertools import count
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+
+from .protocol import FIXTURE, check_hello, check_step, check_types, step_args, valid_action
+from .transport import Game, ProtocolError, require, same_json
+
+
+class CommandError(Exception):
+    """A structured refusal from the worker. Only nonfatal refusals are reusable."""
+
+    def __init__(self, error):
+        self.code = error["code"]
+        self.fatal = error["fatal"]
+        self.details = error["details"]
+        super().__init__(f'{self.code}: {error["message"]}')
+
+
+class Environment:
+    def __init__(self, executable, resources):
+        self.executable = Path(executable).resolve()
+        self.resources = Path(resources).resolve()
+        self._session = self._game = self._snapshot = None
+        self._ids = count(1)
+
+    @property
+    def running(self):
+        return self._game is not None
+
+    @property
+    def config(self):
+        return {"protocol": 1, "fixture": dict(FIXTURE), "engine_seed": None}
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, error_type, error, traceback):
+        if error_type:
+            self.abort()
+        else:
+            self.close()
+
+    def start(self):
+        if self.running:
+            return self.hello()
+        self._session = TemporaryDirectory(prefix="pvz-ai-")
+        try:
+            self._game = Game(self.executable, self.resources, Path(self._session.name), 10)
+            return self._request("hello", timeout=90)
+        except BaseException:
+            self.abort()
+            raise
+
+    def abort(self):
+        """Reap without sending further commands, including on an ambiguous step."""
+        try:
+            if self.running:
+                self._game.dispose()
+        finally:
+            self._game = self._snapshot = None
+            if self._session is not None:
+                self._session.cleanup()
+                self._session = None
+
+    def close(self):
+        if self.running:
+            try:
+                result = self._request("close")
+                require(result.get("closing") is True, "Close not acknowledged")
+                self._game.expect_exit(0)
+            finally:
+                self.abort()
+
+    def _request(self, command, args=None, *, timeout=5, deadline=None):
+        if not self.running:
+            raise RuntimeError("Start the environment first")
+        expires = time.monotonic() + timeout
+        if deadline is not None:
+            expires = min(expires, deadline)
+        request_id = f"p{next(self._ids)}"
+        try:
+            self._game.send(command, request_id, args=args, timeout=expires - time.monotonic())
+            reply = self._game.receive(request_id, expires - time.monotonic())
+            if not reply["ok"]:
+                raise CommandError(reply["error"])
+            result = reply["result"]
+            try:
+                self._validate(command, args, result)
+            except (KeyError, IndexError, TypeError) as error:
+                raise ProtocolError(f"Malformed {command} result: {error}") from error
+            return result
+        except CommandError as error:
+            if error.fatal:
+                self.abort()
+            raise
+        except BaseException:
+            # The worker may already have executed the command. Never retry.
+            self.abort()
+            raise
+
+    def _validate(self, command, args, result):
+        old = self._snapshot
+        if command == "hello":
+            check_hello(result, old["phase"] if old else "ready")
+        elif command == "get_legal_actions":
+            require(old is not None and result["episode_id"] == old["episode_id"]
+                    and type(result["revision"]) is int and result["revision"] == old["revision"]
+                    and result["selection"] is None and isinstance(result["actions"], list)
+                    and bool(result["actions"]) != old["terminal"]["done"]
+                    and all(valid_action(a) for a in result["actions"]), "Invalid legal action response")
+        elif command in ("reset", "observe", "step"):
+            obs = result["observation"]
+            check_types(obs)
+            if command == "reset":
+                require(result["seed"] is None and obs["revision"] == 0 and obs["phase"] == "playing"
+                        and (not old or old["episode_id"] != obs["episode_id"]), "Invalid reset")
+            elif command == "observe":
+                require(same_json(obs, old), "Observation changed between steps")
+            else:
+                check_step(old, result, args["n_ticks"])
+            self._snapshot = deepcopy(obs)
+
+    def hello(self):
+        return self._request("hello")
+
+    def reset(self, *, deadline=None):
+        return self._request("reset", FIXTURE, timeout=90, deadline=deadline)["observation"]
+
+    def observe(self, *, deadline=None):
+        return self._request("observe", deadline=deadline)["observation"]
+
+    def get_legal_actions(self, *, deadline=None):
+        return self._request("get_legal_actions", deadline=deadline)["actions"]
+
+    def step(self, action, n_ticks, *, deadline=None):
+        if self._snapshot is None:
+            raise RuntimeError("Reset the environment first")
+        if type(n_ticks) is not int or not 1 <= n_ticks <= 1000 or not valid_action(action):
+            raise ValueError("Invalid action shape or tick count")
+        args = step_args(self._snapshot, action, n_ticks)
+        return self._request("step", args, timeout=90, deadline=deadline)

@@ -2,27 +2,45 @@
 """Check sun accounting, real combat, settlement and reset in a single SDL worker."""
 
 import argparse
+from itertools import count
 from pathlib import Path
 import subprocess
 import sys
-import tempfile
 import time
 
-from play_adventure import Adventure, choose
-from smoke_handshake import Game, SmokeFailure, check_hello, expect_error, require, same_json
-from smoke_plant_step import WAIT, step_args
+from pvz_ai import CommandError, Environment, RuleAgent
+from pvz_ai.protocol import step_args
+from smoke_handshake import SmokeFailure, check_hello, expect_error, require, same_json
+from smoke_plant_step import WAIT
+from smoke_reset_observe import check_initial
+
+
+bad_ids = count()
+policy = RuleAgent()
+
+
+def choose(obs, actions):
+    decision = policy.decide(obs, actions)
+    return decision.action, decision.n_ticks
+
+
+def reset(client):
+    obs = client.reset()
+    check_initial(obs)
+    return obs
 
 
 def stable(client, obs, actions):
-    require(same_json(client.call("observe")["observation"], obs)
-            and same_json(client.legal(obs), actions), "Observation or legal actions changed")
+    require(same_json(client.observe(), obs)
+            and same_json(client.get_legal_actions(), actions), "Observation or legal actions changed")
 
 
 def reject(client, obs, action, code, reason=None, *, previous=None):
-    actions = client.legal(obs)
-    name = f"bad{next(client.ids)}"
-    client.game.send("step", name, args=step_args(previous or obs, action, 1))
-    details = expect_error(client.game, name, code, 5)
+    actions = client.get_legal_actions()
+    # Bypass local argument validation to probe the C++ rejection path.
+    name = f"bad{next(bad_ids)}"
+    client._game.send("step", name, args=step_args(previous or obs, action, 1))
+    details = expect_error(client._game, name, code, 5)
     if reason:
         require(details.get("reason") == reason, f"Unexpected rejection {details}")
     stable(client, obs, actions)
@@ -37,22 +55,22 @@ def funds(obs):
 
 
 def check_expiry(client):
-    obs = client.reset()
-    obs = client.step(obs, client.legal(obs)[1], 400)
+    obs = reset(client)
+    obs = client.step(client.get_legal_actions()[1], 400)["observation"]
     old = sun_actions(obs)[0]
     for _ in range(3):
-        obs = client.step(obs, WAIT, 1000)
-    require(old not in client.legal(obs) and obs["collectible_sun"] and funds(obs) == 50,
+        obs = client.step(WAIT, 1000)["observation"]
+    require(old not in client.get_legal_actions() and obs["collectible_sun"] and funds(obs) == 50,
             "Expected expiry, new sun and no automatic collection")
     reject(client, obs, old, "ILLEGAL_ACTION", "sun_unavailable")
     return old
 
 
 def open_game(client, old):
-    initial = client.reset()
-    first = client.legal(initial)[1]
-    obs = client.step(initial, first, 400)
-    actions = client.legal(obs)
+    initial = reset(client)
+    first = client.get_legal_actions()[1]
+    obs = client.step(first, 400)["observation"]
+    actions = client.get_legal_actions()
     require(actions == [WAIT] + sun_actions(obs) and len(actions) == 2, "Missing first sky sun")
     collect = actions[1]
     for bad in (None, False, 1, [], {}, ""):
@@ -62,27 +80,27 @@ def open_game(client, old):
     for bad in (old, {**collect, "id": "nonexistent"}, {**collect, "id": obs["plants"][0]["id"]}):
         reject(client, obs, bad, "ILLEGAL_ACTION", "sun_unavailable")
 
-    flying = client.step(obs, collect, 1)
+    flying = client.step(collect, 1)["observation"]
     require(flying["sun"] == {"balance": 50, "pending": 25} and not flying["collectible_sun"],
             "Pickup must leave the sun in flight")
     reject(client, flying, collect, "ILLEGAL_ACTION", "sun_unavailable")
     time.sleep(0.3)
     stable(client, flying, [WAIT])
-    paid = client.step(flying, WAIT, 400)
+    paid = client.step(WAIT, 400)["observation"]
     require(paid["sun"] == {"balance": 75, "pending": 0}, "First sun credited incorrectly")
     reject(client, paid, collect, "ILLEGAL_ACTION", "sun_unavailable")
-    obs = client.step(paid, WAIT, 360)
+    obs = client.step(WAIT, 360)["observation"]
     second = sun_actions(obs)[0]
-    require(second in client.legal(obs) and second != collect, "Missing new sun identity")
-    obs = client.step(obs, second, 1)
+    require(second in client.get_legal_actions() and second != collect, "Missing new sun identity")
+    obs = client.step(second, 1)["observation"]
     require(obs["sun"] == {"balance": 75, "pending": 25}, "Missing pending purchasing power")
     reject(client, obs, first, "ILLEGAL_ACTION", "occupied")
-    target = client.legal(obs)[1]
+    target = client.get_legal_actions()[1]
     require(target["type"] == "plant" and target["col"] == 1, "Wrong affordable target")
-    obs = client.step(obs, target, 1)
+    obs = client.step(target, 1)["observation"]
     require(obs["sun"] == {"balance": -25, "pending": 25} and len(obs["plants"]) == 2
             and obs["tutorial"] == "level_1_completed", "Pending-sun purchase or tutorial failed")
-    obs = client.step(obs, WAIT, 120)
+    obs = client.step(WAIT, 120)["observation"]
     require(obs["sun"] == {"balance": 0, "pending": 0} and obs["zombies"],
             "Missing credit or combat after second plant")
     print("PASS expired/reused/duplicate/foreign IDs, pending funds, occupied target and second plant")
@@ -91,18 +109,18 @@ def open_game(client, old):
 
 def check_end(client, obs):
     require(obs["terminal"]["done"] and obs["phase"] in ("won", "lost"), "No native result")
-    check_hello(client.call("hello"), obs["phase"])
+    check_hello(client.hello(), obs["phase"])
     stable(client, obs, [])
     for action in (WAIT, {"type": "plant", "slot": 0, "row": 2, "col": 0},
                    {"type": "collect_sun", "id": "old"}):
         reject(client, obs, action, "WRONG_STATE")
     time.sleep(0.3)
     stable(client, obs, [])
-    fresh = client.reset()
+    fresh = reset(client)
     require(fresh["episode_id"] != obs["episode_id"], "Reset reused episode")
     reject(client, fresh, WAIT, "STALE_STATE", previous=obs)
-    check_hello(client.call("hello"), "playing")
-    stable(client, fresh, client.legal(fresh))
+    check_hello(client.hello(), "playing")
+    stable(client, fresh, client.get_legal_actions())
     print(f'PASS {obs["phase"]} tick={obs["tick"]} rev={obs["revision"]}, terminal freeze, rejection and reset')
     return fresh
 
@@ -130,7 +148,7 @@ def check_combat(client, obs):
             evidence.add(plant["state"])
         if obs["phase"] != "playing":
             break
-        actions = client.legal(obs)
+        actions = client.get_legal_actions()
         require([a for a in actions if a["type"] == "collect_sun"] == sun_actions(obs),
                 "Observation and query disagree on sun")
         if "frozen" not in evidence:
@@ -141,7 +159,7 @@ def check_combat(client, obs):
         if action["type"] == "collect_sun":
             evidence.add("collection")
         # Sample often enough to see a firing animation and combat damage.
-        new = client.step(obs, action, min(ticks, 20))
+        new = client.step(action, min(ticks, 20))["observation"]
         delta = {"wait": 0, "collect_sun": 25, "plant": -100}[action["type"]]
         require(funds(new) == funds(obs) + delta, "Unexpected sun change during combat")
         obs = new
@@ -150,16 +168,16 @@ def check_combat(client, obs):
             f"Missing combat evidence {evidence}")
     require(obs["phase"] == "finishing" and obs["wave"]["spawned"] == obs["wave"]["total"]
             and not obs["terminal"]["done"], "Missing finishing boundary")
-    check_hello(client.call("hello"), "finishing")
+    check_hello(client.hello(), "finishing")
     stable(client, obs, [WAIT] + sun_actions(obs))
     reject(client, obs, {"type": "plant", "slot": 0, "row": 2, "col": 8},
            "ILLEGAL_ACTION", "finishing")
     print(f'PASS combat, IDs, health, removal and finishing at tick {obs["tick"]}, states={sorted(evidence)}')
-    obs = client.step(obs, WAIT, 1)
+    obs = client.step(WAIT, 1)["observation"]
     require(obs["phase"] == "finishing", "Award skipped the native fade")
     for _ in range(6):
         before = obs
-        obs = client.step(obs, WAIT, 1000)
+        obs = client.step(WAIT, 1000)["observation"]
         require(funds(obs) == funds(before), "Award collected ordinary sun")
         if obs["terminal"]["done"]:
             break
@@ -173,12 +191,12 @@ def check_exposed_lane(client, obs):
     seen = set()
     for _ in range(500):
         if obs["tutorial"] != "level_1_completed":
-            actions = client.legal(obs)
+            actions = client.get_legal_actions()
             plants = [a for a in actions if a["type"] == "plant"]
             action, ticks = (plants[-1], 1) if plants else choose(obs, actions)
         else:
             action, ticks = WAIT, 50
-        new = client.step(obs, action, ticks)
+        new = client.step(action, ticks)["observation"]
         if action == WAIT:
             require(funds(new) == funds(obs), "Unrequested pickup in exposed lane or fade")
         live = {p["id"] for p in new["plants"]}
@@ -201,18 +219,16 @@ def main():
     parser.add_argument("resources", type=Path)
     args = parser.parse_args()
     try:
-        with tempfile.TemporaryDirectory(prefix="pvz-ai-episode-") as saves:
-            with Game(args.executable.resolve(), args.resources.resolve(), Path(saves), 10) as game:
-                client = Adventure(game)
-                old = check_expiry(client)
-                obs = open_game(client, old)
-                fresh = check_combat(client, obs)
-                check_exposed_lane(client, fresh)
-                client.close()
-        require(not Path(saves).exists(), "Session cleanup failed")
+        with Environment(args.executable, args.resources) as client:
+            saves = Path(client._session.name)
+            old = check_expiry(client)
+            obs = open_game(client, old)
+            fresh = check_combat(client, obs)
+            check_exposed_lane(client, fresh)
+        require(not saves.exists(), "Session cleanup failed")
         print("PASS real episodes, protocol-only stdout, close and cleanup")
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired, KeyError, TypeError, IndexError) as error:
+    except (CommandError, SmokeFailure, OSError, subprocess.TimeoutExpired, KeyError, TypeError, IndexError) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
 
