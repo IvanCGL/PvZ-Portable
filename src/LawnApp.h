@@ -208,7 +208,7 @@ public:
 	bool							InitializeAIProcess();
 	bool							PumpAIWindow(bool draw = true);
 	void							UpdateAITick(bool draw);
-	int								ResetAIAdventure();
+	int								ResetAIAdventure(int level);
 #endif
 	void							Start() override;
 	Dialog*							NewDialog(int theDialogId, bool isModal, const std::string& theDialogHeader, const std::string& theDialogLines, const std::string& theDialogFooter, int theButtonMode) override;

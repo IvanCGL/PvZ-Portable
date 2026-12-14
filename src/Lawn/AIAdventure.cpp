@@ -30,12 +30,60 @@ const char* TutorialName(TutorialState state)
 {
 	switch (state)
 	{
+	case TUTORIAL_OFF: return "off";
+	case TUTORIAL_MORESUN_PICK_UP_SUNFLOWER: return "more_sun_pick_up_sunflower";
+	case TUTORIAL_MORESUN_PLANT_SUNFLOWER: return "more_sun_plant_sunflower";
+	case TUTORIAL_MORESUN_REFRESH_SUNFLOWER: return "more_sun_refresh_sunflower";
+	case TUTORIAL_MORESUN_COMPLETED: return "more_sun_completed";
 	case TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER: return "level_1_pick_up_peashooter";
 	case TUTORIAL_LEVEL_1_PLANT_PEASHOOTER: return "level_1_plant_peashooter";
 	case TUTORIAL_LEVEL_1_REFRESH_PEASHOOTER: return "level_1_refresh_peashooter";
 	case TUTORIAL_LEVEL_1_COMPLETED: return "level_1_completed";
 	default: throw std::runtime_error("Unsupported Adventure tutorial state.");
 	}
+}
+
+const char* SeedName(SeedType type)
+{
+	switch (type)
+	{
+	case SEED_PEASHOOTER: return "peashooter";
+	case SEED_SUNFLOWER: return "sunflower";
+	case SEED_CHERRYBOMB: return "cherry_bomb";
+	case SEED_WALLNUT: return "wall_nut";
+	default: throw std::runtime_error("Unsupported Adventure seed.");
+	}
+}
+
+const char* PlantStatus(const Plant& plant)
+{
+	switch (plant.mSeedType)
+	{
+	case SEED_PEASHOOTER: return plant.mShootingCounter > 0 ? "shooting" : "idle";
+	case SEED_SUNFLOWER: return plant.mEatenFlashCountdown > 0 ? "flashing" : "idle";
+	case SEED_CHERRYBOMB: return "arming";
+	case SEED_WALLNUT:
+		if (plant.mPlantHealth < plant.mPlantMaxHealth / 3)
+			return "heavily_cracked";
+		return plant.mPlantHealth < plant.mPlantMaxHealth * 2 / 3 ? "cracked" : "idle";
+	default: throw std::runtime_error("Unsupported Adventure plant.");
+	}
+}
+
+const char* ZombieName(ZombieType type)
+{
+	switch (type)
+	{
+	case ZOMBIE_NORMAL: return "normal";
+	case ZOMBIE_FLAG: return "flag";
+	case ZOMBIE_TRAFFIC_CONE: return "conehead";
+	default: throw std::runtime_error("Unsupported Adventure zombie.");
+	}
+}
+
+CoinType LevelAward(const Board& board)
+{
+	return board.mLevel == 4 ? COIN_SHOVEL : COIN_FINAL_SEED_PACKET;
 }
 
 const char* ZombieState(const Zombie& zombie)
@@ -49,8 +97,9 @@ const char* ZombieState(const Zombie& zombie)
 			return "headless";
 		return zombie.mIsEating ? "eating" : "walking";
 	case PHASE_ZOMBIE_DYING: return "dying";
+	case PHASE_ZOMBIE_BURNED: return "burned";
 	case PHASE_ZOMBIE_MOWERED: return "mowered";
-	default: throw std::runtime_error("Unsupported zombie phase in Adventure 1-1.");
+	default: throw std::runtime_error("Unsupported Adventure zombie phase.");
 	}
 }
 
@@ -67,45 +116,54 @@ Board& EpisodeBoard(LawnApp& app)
 	if ((!playing && !lost && !awarded) || board.mLevelAwardSpawned != awarded ||
 		(board.mBoardFadeOutCounter >= 0 && !awarded) || (board.mLevelComplete && !awarded))
 		throw std::runtime_error("Inconsistent Adventure result or scene.");
-	if (board.mLevel != 1 || board.mPaused || board.mTimeStopCounter || !board.mSeedBank || !board.mCursorObject ||
+	if ((board.mLevel != 1 && board.mLevel != 4) || board.mPaused || board.mTimeStopCounter || !board.mSeedBank || !board.mCursorObject ||
 		!board.mAdvice || app.mEasyPlantingCheat || !app.IsFirstTimeAdventureMode())
 		throw std::runtime_error("Board left the supported first Adventure fixture.");
 	TutorialName(board.mTutorialState);
 	const auto& cursor = *board.mCursorObject;
 	if (cursor.mCursorType != CURSOR_TYPE_NORMAL || cursor.mType != SEED_NONE ||
-		cursor.mSeedBankIndex != -1 || board.mTutorialState == TUTORIAL_LEVEL_1_PLANT_PEASHOOTER)
+		cursor.mSeedBankIndex != -1 || board.mTutorialState == TUTORIAL_LEVEL_1_PLANT_PEASHOOTER ||
+		board.mTutorialState == TUTORIAL_MORESUN_PLANT_SUNFLOWER)
 		throw std::runtime_error("Unfinished card pickup at an AI boundary.");
 
-	if (board.mSeedBank->mNumPackets < 1 || board.mSeedBank->mNumPackets > SEEDBANK_MAX)
-		throw std::runtime_error("Invalid seed bank in Adventure 1-1.");
+	if (board.mSeedBank->mNumPackets != (board.mLevel == 1 ? 1 : 4))
+		throw std::runtime_error("Invalid Adventure seed bank.");
 	for (int slot = 0; slot < board.mSeedBank->mNumPackets; ++slot)
 	{
 		const auto& packet = board.mSeedBank->mSeedPackets[slot];
-		if ((packet.mPacketType != SEED_PEASHOOTER && packet.mPacketType != SEED_NONE) || packet.mImitaterType != SEED_NONE)
+		SeedName(packet.mPacketType);
+		if (packet.mPacketType != static_cast<SeedType>(slot) || packet.mImitaterType != SEED_NONE)
 			throw std::runtime_error("Unexpected seed packet in the first Adventure fixture.");
 	}
 	for (auto* shot : board.mProjectiles)
 		if (!shot->mDead && shot->mProjectileType != PROJECTILE_PEA)
-			throw std::runtime_error("Unexpected projectile in Adventure 1-1.");
+			throw std::runtime_error("Unexpected Adventure projectile.");
 	for (auto* zombie : board.mZombies)
 	{
 		if (zombie->mDead || !zombie->IsOnBoard())
 			continue;
-		if (zombie->mZombieType != ZOMBIE_NORMAL || !std::isfinite(zombie->mPosX) || !std::isfinite(zombie->mPosY))
-			throw std::runtime_error("Unexpected zombie in Adventure 1-1.");
+		ZombieName(zombie->mZombieType);
+		if ((board.mLevel == 1 && zombie->mZombieType != ZOMBIE_NORMAL) ||
+			!std::isfinite(zombie->mPosX) || !std::isfinite(zombie->mPosY))
+			throw std::runtime_error("Unexpected Adventure zombie.");
 		ZombieState(*zombie);
 	}
 	for (auto* item : board.mGridItems)
 		if (!item->mDead)
 			throw std::runtime_error("Unsupported Adventure grid item.");
 	for (auto* coin : board.mCoins)
-		if (!coin->mDead && ((!coin->IsSun() && !(awarded && coin->mType == COIN_FINAL_SEED_PACKET)) ||
+		if (!coin->mDead && ((!coin->IsSun() && !(awarded && coin->mType == LevelAward(board))) ||
 			!std::isfinite(coin->mPosX) || !std::isfinite(coin->mPosY)))
-			throw std::runtime_error("Unexpected collectible in Adventure 1-1.");
+			throw std::runtime_error("Unexpected Adventure collectible.");
 	for (auto* plant : board.mPlants)
-		if (!plant->mDead && (plant->mSeedType != SEED_PEASHOOTER || plant->mImitaterType != SEED_NONE ||
-			plant->mState != STATE_NOTREADY))
-			throw std::runtime_error("Unsupported plant type or state in Adventure 1-1.");
+	{
+		if (plant->mDead)
+			continue;
+		SeedName(plant->mSeedType);
+		if ((board.mLevel == 1 && plant->mSeedType != SEED_PEASHOOTER) ||
+			plant->mImitaterType != SEED_NONE || plant->mState != STATE_NOTREADY)
+			throw std::runtime_error("Unsupported Adventure plant type or state.");
+	}
 	return board;
 }
 
@@ -145,7 +203,7 @@ void AcknowledgeAward(Board& board)
 		// explicit pickups finish and unattended tokens expire before the fade.
 		if (coin->IsSun())
 			return;
-		if (coin->mType == COIN_FINAL_SEED_PACKET)
+		if (coin->mType == LevelAward(board))
 			award = coin;
 	}
 	if (!award)
@@ -346,10 +404,9 @@ Json AIAdventure::Observe(LawnApp& app) const
 	{
 		if (plant->mDead)
 			continue;
-		// Peashooters keep STATE_NOTREADY even during the firing animation.
-		plants.push_back({{"id", plantId(plant)}, {"type", "peashooter"}, {"imitates", nullptr},
+		plants.push_back({{"id", plantId(plant)}, {"type", SeedName(plant->mSeedType)}, {"imitates", nullptr},
 			{"row", plant->mRow}, {"col", plant->mPlantCol}, {"hp", plant->mPlantHealth},
-			{"state", plant->mShootingCounter > 0 ? "shooting" : "idle"}, {"asleep", plant->mIsAsleep}});
+			{"state", PlantStatus(*plant)}, {"asleep", plant->mIsAsleep}});
 	}
 	Json zombies = Json::array();
 	for (auto* zombie : board.mZombies)
@@ -357,7 +414,7 @@ Json AIAdventure::Observe(LawnApp& app) const
 		if (zombie->mDead || !zombie->IsOnBoard())
 			continue;
 		zombies.push_back({{"id", episode + "-zombie-" + std::to_string(board.mZombies.DataArrayGetID(zombie))},
-			{"type", "normal"}, {"row", zombie->mRow}, {"x_px", zombie->mPosX}, {"y_px", zombie->mPosY},
+			{"type", ZombieName(zombie->mZombieType)}, {"row", zombie->mRow}, {"x_px", zombie->mPosX}, {"y_px", zombie->mPosY},
 			{"state", ZombieState(*zombie)}, {"health", {{"body", zombie->mBodyHealth}, {"helmet", zombie->mHelmHealth},
 				{"shield", zombie->mShieldHealth}, {"flying", zombie->mFlyingHealth}}}});
 	}
@@ -387,14 +444,17 @@ Json AIAdventure::Observe(LawnApp& app) const
 	for (int slot = 0; slot < board.mSeedBank->mNumPackets; ++slot)
 	{
 		const auto& packet = board.mSeedBank->mSeedPackets[slot];
-		const bool empty = packet.mPacketType == SEED_NONE;
-		packets.push_back({{"slot", slot}, {"seed", empty ? Json(nullptr) : Json("peashooter")},
-			{"imitates", nullptr}, {"cost_sun", empty ? Json(nullptr) : Json(board.GetCurrentPlantCost(packet.mPacketType, packet.mImitaterType))},
+		packets.push_back({{"slot", slot}, {"seed", SeedName(packet.mPacketType)},
+			{"imitates", nullptr}, {"cost_sun", board.GetCurrentPlantCost(packet.mPacketType, packet.mImitaterType)},
 			{"cooldown_ticks", packet.mRefreshing ? std::max(0, packet.mRefreshTime - packet.mRefreshCounter + 1) : 0},
 			{"active", packet.mActive}});
 	}
 	for (const auto& [id, coin] : CollectibleSuns(board, *this))
+	{
 		sun.push_back({{"id", id}, {"x_px", coin->mPosX}, {"y_px", coin->mPosY}, {"value_sun", coin->GetSunValue()}});
+		if (board.mLevel == 4)
+			sun.back()["source"] = coin->mCoinMotion == COIN_MOTION_FROM_PLANT ? "plant" : "sky";
+	}
 	for (auto* mower : board.mLawnMowers)
 	{
 		if (mower->mDead || !mower->mVisible)

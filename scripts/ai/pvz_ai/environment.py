@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
-from .protocol import FIXTURE, check_hello, check_step, check_types, step_args, valid_action
+from .protocol import check_hello, check_step, check_types, fixture_for_level, step_args, valid_action
 from .transport import Game, ProtocolError, require, same_json
 
 
@@ -21,7 +21,8 @@ class CommandError(Exception):
 
 
 class Environment:
-    def __init__(self, executable, resources):
+    def __init__(self, executable, resources, *, level=1):
+        self._fixture = fixture_for_level(level)
         self.executable = Path(executable).resolve()
         self.resources = Path(resources).resolve()
         self._session = self._game = self._snapshot = None
@@ -33,7 +34,7 @@ class Environment:
 
     @property
     def config(self):
-        return {"protocol": 1, "fixture": dict(FIXTURE), "engine_seed": None}
+        return {"protocol": 1, "fixture": dict(self._fixture), "engine_seed": None}
 
     def __enter__(self):
         self.start()
@@ -116,9 +117,12 @@ class Environment:
         elif command in ("reset", "observe", "step"):
             obs = result["observation"]
             check_types(obs)
+            expected = args if command == "reset" else self._fixture
+            require(obs["adventure_level"] == expected["level"], "Unexpected Adventure level")
             if command == "reset":
                 require(result["seed"] is None and obs["revision"] == 0 and obs["phase"] == "playing"
                         and (not old or old["episode_id"] != obs["episode_id"]), "Invalid reset")
+                self._fixture = expected
             elif command == "observe":
                 require(same_json(obs, old), "Observation changed between steps")
             else:
@@ -128,8 +132,9 @@ class Environment:
     def hello(self):
         return self._request("hello")
 
-    def reset(self, *, deadline=None):
-        return self._request("reset", FIXTURE, timeout=90, deadline=deadline)["observation"]
+    def reset(self, *, level=None, deadline=None):
+        fixture = self._fixture if level is None else fixture_for_level(level)
+        return self._request("reset", fixture, timeout=90, deadline=deadline)["observation"]
 
     def observe(self, *, deadline=None):
         return self._request("observe", deadline=deadline)["observation"]

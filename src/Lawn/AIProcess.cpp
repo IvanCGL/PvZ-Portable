@@ -222,10 +222,11 @@ public:
 		const auto& args = request["args"];
 		if (command == "reset")
 		{
-			if (args.size() != 3 || args.value("mode", Json()) != "adventure" ||
-				args.value("fixture", Json()) != "adventure_smoke" || !args.contains("level") ||
-				!args["level"].is_number_integer() || args["level"] != 1)
-				return Error(id, "INVALID_ARGUMENT", "Only mode=adventure, fixture=adventure_smoke, integer level=1 are supported; seed and extra fields are not accepted.");
+			const auto fixture = args.value("fixture", Json());
+			const auto level = args.value("level", Json());
+			if (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
+				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane")))
+				return Error(id, "INVALID_ARGUMENT", "Expected adventure_smoke (level 1) or adventure_multi_lane (level 4) in adventure mode, with no extra fields.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -249,7 +250,7 @@ public:
 				if (command == "reset")
 				{
 					mAdventure = {};
-					mAdventure.ticks = mApp->ResetAIAdventure();
+					mAdventure.ticks = mApp->ResetAIAdventure(args["level"].get<int>());
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
@@ -284,6 +285,7 @@ public:
 
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
 			{"state", mAdventure.State(*mApp)},
+			{"adventure_levels", Json::array({1, 4})},
 			{"modes", Json::array({"adventure"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
 			{"step_actions", Json::array({"plant", "wait", "collect_sun"})}, {"max_step_ticks", MaxStepTicks}});
 	}

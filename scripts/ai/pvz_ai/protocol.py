@@ -1,9 +1,18 @@
-"""The supported protocol v1 fixture, request shapes and response invariants."""
+"""Supported protocol v1 fixtures, request shapes and response invariants."""
 
 from .transport import require
 
 
-FIXTURE = {"mode": "adventure", "fixture": "adventure_smoke", "level": 1}
+FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane"}
+
+
+def fixture_for_level(level):
+    if type(level) is not int or level not in FIXTURES:
+        raise ValueError("Expected Adventure level 1 or 4")
+    return {"mode": "adventure", "fixture": FIXTURES[level], "level": level}
+
+
+FIXTURE = fixture_for_level(1)
 
 
 def step_args(obs, action, ticks):
@@ -57,7 +66,7 @@ def check_types(obs):
     phase = obs["phase"]
     terminal = phase in ("won", "lost")
     require(phase in ("playing", "finishing", "won", "lost")
-            and obs["mode"] == FIXTURE["mode"] and obs["adventure_level"] == FIXTURE["level"]
+            and obs["mode"] == "adventure" and obs["adventure_level"] in FIXTURES
             and obs["revision"] >= 0 and obs["tick"] >= 0
             and obs["terminal"]["done"] is terminal
             and obs["terminal"]["outcome"] == (phase if terminal else None),

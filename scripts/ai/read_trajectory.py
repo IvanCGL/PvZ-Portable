@@ -25,6 +25,11 @@ def check_call(row, state, config):
           and all(equal(value, state["board"][key]) for key, value in visible["board"].items()),
           "Model input differs from current state")
     choices = prompt["legal_actions"]
+    for label, value in choices.items():
+        if isinstance(value, list):
+            check(label.startswith("plant_") and len(value) == 3 and all(type(i) is int for i in value),
+                  "Invalid compact plant action")
+            choices[label] = {"type": "plant", "slot": value[0], "row": value[1], "col": value[2]}
     check(list(choices) == inputs["choices"] and row["elapsed_ns"] >= 0
           and prompt["calls_left_including_this"] == config["max_calls"] - row["call"] + 1 > 0
           and row["attempt"] <= 1 + config["max_retries"]

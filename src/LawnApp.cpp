@@ -1333,20 +1333,23 @@ void LawnApp::UpdateAITick(bool draw)
 		throw std::runtime_error("AI tick did not complete on the same Board.");
 }
 
-int LawnApp::ResetAIAdventure()
+int LawnApp::ResetAIAdventure(int level)
 {
 	KillGameSelector();
 	KillBoard();
 	ProcessSafeDeleteList();
 	mPlayerInfo->Reset();
+	mPlayerInfo->SetLevel(level);
+	BoardInitForPlayer(); // Clear the per-player "more sun" tutorial latch.
 	mBoardResult = BoardResult::BOARDRESULT_NONE;
 	PreNewGame(GameMode::GAMEMODE_ADVENTURE, false);
 
 	for (int aTicks = 1; aTicks <= 3000; ++aTicks)
 	{
 		UpdateAITick(true);
-		if (mGameScene == GameScenes::SCENE_PLAYING &&
-			mBoard->mTutorialState == TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER &&
+		const auto tutorial = level == 1 ? TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER : TutorialState::TUTORIAL_OFF;
+		if (mGameScene == GameScenes::SCENE_PLAYING && mBoard->mLevel == level &&
+			mBoard->mTutorialState == tutorial &&
 			!mBoard->mPaused && mDialogList.empty())
 			return aTicks;
 	}

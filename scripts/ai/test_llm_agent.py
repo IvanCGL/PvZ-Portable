@@ -16,7 +16,7 @@ from read_trajectory import read_episodes
 
 
 ACTIONS = [{"type": "wait"}, {"type": "collect_sun", "id": "token"}]
-OBS = {"phase": "playing", "tick": 1200, "tutorial": "level_1_refresh_peashooter",
+OBS = {"adventure_level": 1, "phase": "playing", "tick": 1200, "tutorial": "level_1_refresh_peashooter",
        "sun": {"balance": 50, "pending": 0}, "seed_packets": [], "plants": [], "zombies": [],
        "collectible_sun": [{"id": "token"}], "mowers": [], "wave": {}, "private": "never send",
        "board": {"rows": 1, "cols": 1, "terrain": [["grass"]]}}
@@ -30,6 +30,18 @@ def policy(*responses, **limits):
 
 
 class PolicyTests(unittest.TestCase):
+    def test_multi_lane_prompt(self):
+        choices = ACTIONS + [{"type": "plant", "row": 4, "col": 8, "slot": 3}]
+        agent = policy({"output": '{"choice":"plant_2","n_ticks":250}'})
+        decision = agent.decide(dict(OBS, adventure_level=4, tutorial="off"), choices)
+        self.assertEqual(decision.action, choices[2])
+        inputs = agent.drain_calls()[0]["input"]
+        self.assertNotIn("requires two plants", inputs["instructions"])
+        prompt = json.loads(inputs["prompt"])
+        self.assertEqual(prompt["state"]["adventure_level"], 4)
+        self.assertEqual(prompt["legal_actions"]["plant_2"], [3, 4, 8])
+        self.assertEqual(inputs["choices"], list(prompt["legal_actions"]))
+
     def test_strict_output(self):
         for answer in [
                 ANSWER + " extra", "[]", "{}", ANSWER.replace("250", "true"),

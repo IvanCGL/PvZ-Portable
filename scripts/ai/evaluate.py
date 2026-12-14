@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate an agent in an isolated first-time Adventure 1-1 worker."""
+"""Evaluate an agent in an isolated first-time Adventure worker."""
 
 import argparse
 from contextlib import nullcontext
@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
+    parser.add_argument("--level", type=int, choices=(1, 4), default=1, help="First-time Adventure level")
     parser.add_argument("--agent", choices=("rule", "random", "llm"), default="rule")
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--seed", type=int, help="Random policy base seed only (engine RNG unchanged)")
@@ -56,7 +57,7 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
-    env = Environment(args.executable, args.resources)
+    env = Environment(args.executable, args.resources, level=args.level)
     try:
         stream = nullcontext()
         if args.trajectory:
