@@ -5,12 +5,13 @@ import os
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from unittest.mock import patch
 
-from compare_backends import execute, inputs_for, jobs, review
+from compare_backends import FOLLOWUP, execute, inputs_for, jobs, review
 from pvz_ai import LLMAgent
-from pvz_ai.codex_cli import CodexCLI, classify, decode, environment, run, schema, VERSION
+from pvz_ai.codex_cli import CallTrace, CodexCLI, classify, decode, environment, run, schema, VERSION
 from pvz_ai.llm_backend import BackendError
 from read_trajectory import compact_choices
 
@@ -97,7 +98,83 @@ class CodexTests(unittest.TestCase):
                            ("model_not_found", "model_unavailable"), ("invalid schema", "schema_rejected")):
             self.assertEqual(classify(text), code)
         with TemporaryDirectory() as folder, self.assertRaisesRegex(BackendError, "api_timeout"):
-            run([sys.executable, "-c", "import time; time.sleep(5)"], folder, 0.1)
+            run([sys.executable, "-c", "import time; time.sleep(5)"], folder, CallTrace(0.1, float("inf")))
+
+    def test_stream_timing(self):
+        data = events('{"answer":42}')
+        script = ("import sys, time; sys.stderr.write('x'*100000); sys.stdin.buffer.read(); "
+                  f"sys.stdout.buffer.write({data[:60]!r}); sys.stdout.flush(); time.sleep(0.05); "
+                  f"sys.stdout.buffer.write({data[60:]!r})")
+        trace = CallTrace(3, float("inf"))
+        with TemporaryDirectory() as folder:
+            result = run([sys.executable, "-c", script], folder, trace, b"x"*100000)
+        self.assertEqual(decode(*result, schema({"single_fact": True}))["usage"], trace.usage)
+        marks = [trace.times[k] for k in ("launch_start", "launch_end", "first_event", "response",
+                                          "turn_completed", "exit")]
+        self.assertEqual(marks, sorted(marks))
+        self.assertLess(marks[2], marks[3])
+
+    def test_stream_timeout_reaped(self):
+        script = ("import os, time; open('pid', 'w').write(str(os.getpid())); "
+                  """print('{"type":"turn.started"}', flush=True); time.sleep(5)""")
+        with TemporaryDirectory() as folder:
+            trace = CallTrace(90, time.monotonic() + 0.5)
+            with self.assertRaisesRegex(BackendError, "api_timeout"):
+                run([sys.executable, "-c", script], folder, trace, b"snapshot")
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int((Path(folder) / "pid").read_text()), 0)
+        self.assertIn("first_event", trace.times)
+        self.assertNotIn("turn_completed", trace.times)
+        self.assertLessEqual(trace.times["timeout"], trace.times["exit"])
+        self.assertLess(trace.times["exit"], 3)
+        self.assertIsNone(trace.usage)
+
+    def test_stream_rejects_tool(self):
+        trace = CallTrace(1, float("inf"))
+        with self.assertRaisesRegex(BackendError, "unexpected_tool"):
+            trace.event(b'{"type":"item.started","item":{"type":"command_execution"}}')
+
+    def followup(self, replies, truncated=False):
+        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=replies) as call:
+            path = Path(folder) / "offline"
+            with path.open("x") as stream:
+                execute("followup", FOLLOWUP, stream)
+            if truncated:
+                path.write_text("\n".join(path.read_text().splitlines()[:-2]))
+            summary = review(path, "followup")
+            self.assertEqual(call.call_count, summary["attempts"])
+            return summary
+
+    def test_fixed_schedule_and_no_retry(self):
+        schedule = list(jobs("followup"))
+        self.assertEqual([(c["id"], k) for c, k in schedule[:2]], [("D03", "original"), ("D02", "payable")])
+        self.assertEqual(schedule[2:], list(jobs("apple")))
+        # An incorrect integer on D02 is still a valid probe. Invalid formal outputs consume one slot.
+        replies = [dict(output='{"answer":-3}' if key != "original" else '{"choice":0,"n_ticks":100}',
+                        session_hash=str(i)) for i, (_, key) in enumerate(schedule)]
+        replies[2] = BackendError("invalid_answer")
+        replies[5] = BackendError("invalid_choice")
+        result = self.followup(replies)
+        self.assertEqual((result["stop"], result["attempts"], result["probes"]["valid"]), ("complete", 34, 2))
+        self.assertEqual((result["formal"]["failed"], result["formal"]["valid_actions"]), (2, 7))
+        self.assertIsNone(result["formal"]["usage"])
+        self.assertEqual(self.followup(replies[:2] + [BackendError("api_timeout")])["formal"]["attempts"], 1)
+        self.assertEqual(self.followup(replies[:2] + [replies[0]])["stop"], "reused_session")
+
+    def test_probe_gate_and_aborted_attempt(self):
+        one = dict(output='{"choice":0,"n_ticks":100}', session_hash="one")
+        for replies in ([BackendError("permission")], [one, BackendError("invalid_answer")],
+                        [one, BackendError("unexpected_tool")], [one, KeyboardInterrupt()]):
+            result = self.followup(replies)
+            self.assertEqual(result["formal"]["unattempted"], 32)
+            self.assertEqual(result["probes"]["failed"], 1)
+        result = self.followup([BackendError("quota")], truncated=True)
+        self.assertEqual((result["stop"], result["attempts"], result["valid"]), ("incomplete", 1, 0))
+
+    def test_batch_budget_includes_probes(self):
+        with patch("compare_backends.time.monotonic", side_effect=[0, 3299, 3299, 3300, 3300, 3300]):
+            result = self.followup([dict(output='{"choice":0,"n_ticks":100}', session_hash="one")])
+        self.assertEqual((result["stop"], result["attempts"]), ("batch_timeout", 1))
 
     def test_blocker_ends_batch(self):
         with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=BackendError("quota")) as call:

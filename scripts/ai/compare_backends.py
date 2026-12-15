@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 013. Fixed known-regression snapshots only, never starts an engine."""
+"""Tasks 013 and 013B. Fixed known-regression snapshots only, never starts an engine."""
 
 import argparse
 from collections import Counter
@@ -16,12 +16,17 @@ from pvz_ai.llm_backend import BackendError, strict_json
 from read_trajectory import check
 
 
-LIMITS = {"probe": 45, "codex": 900, "apple": 180}
+LIMITS = {"probe": 45, "codex": 900, "apple": 180, "followup": 3300}
+FOLLOWUP = CodexCLI(timeout_seconds=90)
 TASKS = (*QUESTIONS, "original")
 INVALID = {"invalid_shape", "invalid_answer", "invalid_choice", "invalid_n_ticks", "invalid_json"}
 
 
 def jobs(name):
+    if name == "followup":
+        dev = samples("dev")
+        yield dev[2], "original"
+        yield dev[1], "payable"
     if name == "probe":
         yield samples("dev")[2], "original"
     else:
@@ -47,13 +52,18 @@ def trial(case, key, backend, inputs):
     try:
         reply = backend.generate(inputs)
     except BackendError as exc:
-        reply = dict(error=str(exc), output=None, budget=exc.budget)
+        reply = dict(error=str(exc), output=None, budget=exc.budget, timing=getattr(exc, "timing", None),
+                     usage=getattr(exc, "usage", None), session_hash=getattr(exc, "session_hash", None))
+    except KeyboardInterrupt:
+        reply = dict(error="interrupted", output=None)
     elapsed = time.monotonic() - started
     # Retain only scored integer fields, game actions, diagnostics and counts. No CLI output streams.
     result = evaluate_one(case, dict(task=key, input=inputs, output=reply["output"], error=reply.get("error")))
+    if result.get("technical") in INVALID:
+        result = {"invalid_output": result["technical"]}
     return dict(id=case["id"], task=key, request_sha256=fingerprint(inputs), seconds=round(elapsed, 6),
                 result=result, usage=reply.get("usage"), budget=reply.get("budget"),
-                session_hash=reply.get("session_hash"))
+                session_hash=reply.get("session_hash"), timing=reply.get("timing"))
 
 
 def valid(result):
@@ -61,17 +71,28 @@ def valid(result):
 
 
 def execute(name, backend, file):
-    deadline = time.monotonic() + LIMITS[name]
-    print(json.dumps(dict(batch=name, config=backend.config, limit_s=LIMITS[name])), file=file, flush=True)
+    followup = name == "followup"
+    schedule = list(jobs(name))
+    if followup:
+        check(backend == FOLLOWUP and len(schedule) == 34, "Unexpected follow-up configuration")
+    start = time.monotonic()
+    deadline = start + LIMITS[name]
+    print(json.dumps(dict(batch=name, config=backend.config, limit_s=LIMITS[name], start_monotonic_s=start)),
+          file=file, flush=True)
     sessions = set()
     stop = "complete"
-    for case, key in jobs(name):
+    for index, (case, key) in enumerate(schedule):
         inputs = inputs_for(case, key)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             stop = "batch_timeout"
             break
         bounded = replace(backend, timeout_seconds=min(backend.timeout_seconds, remaining))
+        if followup:
+            bounded = replace(bounded, batch_deadline=deadline)
+            # Reserve the attempt before launch. A killed controller cannot silently lose or replay it.
+            print(json.dumps(dict(begin=index + 1, id=case["id"], task=key, request_sha256=fingerprint(inputs))),
+                  file=file, flush=True)
         row = trial(case, key, bounded, inputs)
         session = row["session_hash"]
         if session and session in sessions:
@@ -80,26 +101,56 @@ def execute(name, backend, file):
             sessions.add(session)
         print(json.dumps(row, allow_nan=False), file=file, flush=True)
         problem = row["result"].get("technical")
+        if followup and time.monotonic() >= deadline:
+            stop = "batch_timeout"
+            break
         if problem == "api_timeout" and remaining < backend.timeout_seconds:
             stop = "batch_timeout"
             break
-        if problem and problem not in INVALID:
+        if problem:
             stop = problem
             break
-        if name == "probe" and not valid(row["result"]):
+        if (name == "probe" or (followup and index < 2)) and not valid(row["result"]):
             stop = "invalid_probe"
             break
-    print(json.dumps(dict(stop=stop)), file=file, flush=True)
+    footer = dict(stop=stop)
+    if followup:
+        footer["batch_seconds"] = round(time.monotonic() - start, 6)
+    print(json.dumps(footer), file=file, flush=True)
 
 
 def review(path, name):
     lines = [strict_json(line) for line in path.read_text().splitlines()]
     header, rows = lines[0], lines[1:]
     check(header["batch"] == name and header["limit_s"] == LIMITS[name], "Wrong batch")
-    stop = rows.pop()["stop"] if rows and "stop" in rows[-1] else "incomplete"
+    footer = rows.pop() if rows and "stop" in rows[-1] else dict(stop="incomplete")
     expected = list(jobs(name))
-    check(len(rows) <= len(expected) and (stop != "complete" or len(rows) == len(expected)), "Request count")
     sessions = set()
+    if name == "followup":
+        check(header["config"] == FOLLOWUP.config, "Unexpected follow-up configuration")
+        begins, rows = rows[::2], rows[1::2]
+        if len(rows) < len(begins):
+            check(footer["stop"] == "incomplete", "Missing attempt result")
+            rows.append(dict(begins[-1], result={"technical": "incomplete"}, seconds=None,
+                             usage=None, session_hash=None))
+        for i, (begin, row) in enumerate(zip(begins, rows)):
+            check(begin == dict(begin=i+1, id=row["id"], task=row["task"], request_sha256=row["request_sha256"]),
+                  "Mismatched attempt")
+            if i < len(rows) - 1 or footer["stop"] == "complete":
+                check("technical" not in row["result"] and (i >= 2 or valid(row["result"])),
+                      "Continued past a stop condition")
+    check(len(rows) <= len(expected) and (footer["stop"] != "complete" or len(rows) == len(expected)),
+          "Request count")
+    if name == "followup":
+        probes = summarize(name, rows[:2], expected[:2], sessions)
+        formal = summarize(name, rows[2:], expected[2:], sessions)
+        return dict(**header, **footer, probes=probes, formal=formal, attempts=len(rows),
+                    valid=probes["valid"] + formal["valid"], unattempted=len(expected) - len(rows))
+    return dict(**header, **footer, **summarize(name, rows, expected, sessions))
+
+
+def summarize(name, rows, expected, sessions):
+    initial = len(sessions)
     totals = Counter()
     by_task = {key: dict(attempts=0, valid=0, correct=None) for key in TASKS}
     usage = Counter()
@@ -109,6 +160,10 @@ def review(path, name):
         check((row["id"], row["task"]) == (case["id"], key)
               and row["request_sha256"] == fingerprint(inputs), "Input or schedule drift")
         result = row["result"]
+        if name != "apple" and row.get("session_hash"):
+            check(row["session_hash"] not in sessions or result.get("technical") == "reused_session",
+                  "Expected fresh session")
+            sessions.add(row["session_hash"])
         task = by_task[key]
         task["attempts"] += 1
         if valid(result):
@@ -121,16 +176,16 @@ def review(path, name):
             if key in QUESTIONS:
                 task["correct"] = (task["correct"] or 0) + int(result["correct"])
             if name != "apple":
-                check(row["session_hash"] and row["session_hash"] not in sessions, "Expected fresh session")
-                sessions.add(row["session_hash"])
+                check(row["session_hash"], "Missing thread digest")
         for k, v in (row["usage"] or {}).items():
             check(type(v) is int and v >= 0, "Invalid usage")
             known[k] += 1
             usage[k] += v
-    return dict(**header, stop=stop, attempts=len(rows), unattempted=len(expected) - len(rows),
+    return dict(planned=len(expected), attempts=len(rows), unattempted=len(expected) - len(rows),
+                failed=len(rows) - totals["valid"],
                 valid=totals["valid"], tasks=by_task, valid_actions=by_task["original"]["valid"],
-                verified_thread_count=len(sessions) if name != "apple" else None,
-                seconds=round(sum(r["seconds"] for r in rows), 3),
+                verified_thread_count=len(sessions) - initial if name != "apple" else None,
+                seconds=round(sum(r["seconds"] for r in rows), 3) if all(r["seconds"] is not None for r in rows) else None,
                 usage={k: v if known[k] == len(rows) else None for k, v in usage.items()} or None,
                 errors=[r["result"] for r in rows if not valid(r["result"])])
 
@@ -144,12 +199,15 @@ def main():
     check(json.dumps(design()) == json.dumps(strict_json(LOCK.read_text())), "Task 012 input lock changed")
     path = args.directory / (args.batch + ".jsonl")
     if args.generate:
-        if args.batch != "probe":
+        if args.batch not in ("probe", "followup"):
             probe = review(args.directory / "probe.jsonl", "probe")
             check(probe["stop"] == "complete" and probe["valid_actions"] == 1
                   and probe["config"] == CodexCLI().config, "Successful Codex probe required")
-        backend = FoundationModels.load(CONFIG) if args.batch == "apple" else CodexCLI()
-        args.directory.mkdir(parents=True, exist_ok=True)
+        if args.batch == "followup":
+            backend = FOLLOWUP
+        else:
+            backend = FoundationModels.load(CONFIG) if args.batch == "apple" else CodexCLI()
+        args.directory.mkdir(parents=True, exist_ok=args.batch != "followup")
         with path.open("x", encoding="utf-8") as file:
             execute(args.batch, backend, file)
     summary = review(path, args.batch)

@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import selectors
 import shutil
 import signal
 import subprocess
@@ -75,30 +76,138 @@ def command(executable, output_schema):
     return isolated([*args, "-"])
 
 
-def run(argv, folder, timeout, payload=b""):
-    if timeout <= 0:
-        raise BackendError("api_timeout")
-    try:
-        proc = subprocess.Popen(argv, cwd=folder, env=environment(), start_new_session=True,
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def usage_of(turn):
+    raw = turn.get("usage")
+    keys = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens")
+    if isinstance(raw, dict):
+        return {k: v for k, v in raw.items() if k in keys and type(v) is int and v >= 0} or None
+
+
+class CallTrace:
+    """Monotonic offsets in seconds. Only retain observable milestones and sanitized metadata."""
+
+    def __init__(self, timeout, batch_deadline):
+        self.start = time.monotonic()
+        self.deadline = min(self.start + timeout, batch_deadline)
+        self.times = dict(start_monotonic_s=self.start, limit_s=self.deadline - self.start)
+        self.usage = self.session_hash = None
+
+    def mark(self, name):
+        self.times.setdefault(name, round(time.monotonic() - self.start, 6))
+
+    def remaining(self):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise BackendError("api_timeout")
+        return left
+
+    def event(self, line):
+        if not line.strip():
+            return
         try:
-            out, err = proc.communicate(payload, timeout=timeout)
-        except BaseException:
+            event = strict_json(line.decode())
+        except (ValueError, ProtocolError, RecursionError):
+            raise BackendError("cli_events") from None
+        if not isinstance(event, dict) or not isinstance(event.get("type"), str):
+            raise BackendError("cli_events")
+        self.mark("first_event")
+        kind = event["type"]
+        if kind == "thread.started" and isinstance(event.get("thread_id"), str):
+            self.session_hash = sha256(event["thread_id"].encode()).hexdigest()
+        elif kind in ("item.started", "item.updated", "item.completed"):
+            item = event.get("item")
+            if not isinstance(item, dict) or item.get("type") not in ("agent_message", "reasoning"):
+                raise BackendError("unexpected_tool")
+            if kind == "item.completed" and item["type"] == "agent_message":
+                self.mark("response")
+        elif kind == "turn.completed":
+            self.mark("turn_completed")
+            self.usage = usage_of(event)
+        elif kind in ("error", "turn.failed"):
+            raise BackendError(classify(json.dumps(event)))
+        elif kind != "turn.started":
+            raise BackendError("cli_events")
+
+
+def stream(proc, payload, trace):
+    """Drain both pipes while sending stdin. Timestamp complete CLI lines as they arrive."""
+    out, err = bytearray(), bytearray()
+    offset = 0
+    with selectors.DefaultSelector() as poll:
+        poll.register(proc.stdout, selectors.EVENT_READ)
+        poll.register(proc.stderr, selectors.EVENT_READ)
+        poll.register(proc.stdin, selectors.EVENT_WRITE)
+        os.set_blocking(proc.stdin.fileno(), False)
+        while poll.get_map():
+            for key, _ in poll.select(trace.remaining()):
+                trace.remaining()
+                if key.fileobj is proc.stdin:
+                    try:
+                        payload = payload[os.write(key.fd, payload):]
+                    except BlockingIOError:
+                        continue
+                    except BrokenPipeError:
+                        payload = b""
+                    if not payload:
+                        poll.unregister(key.fd)
+                        proc.stdin.close()
+                    continue
+                chunk = os.read(key.fd, 65536)
+                if not chunk:
+                    poll.unregister(key.fd)
+                    if key.fileobj is proc.stdout:
+                        trace.event(out[offset:])
+                    continue
+                if key.fileobj is proc.stderr:
+                    err.extend(chunk)
+                    del err[:-16384]
+                    continue
+                out.extend(chunk)
+                if len(out) > 1024 * 1024:
+                    raise BackendError("api_response_size")
+                while (end := out.find(b"\n", offset)) >= 0:
+                    trace.event(out[offset:end])
+                    offset = end + 1
+    proc.wait(timeout=trace.remaining())
+    return bytes(out), bytes(err)
+
+
+def run(argv, folder, trace, payload=b""):
+    trace.remaining()
+    if payload:
+        trace.mark("launch_start")
+    try:
+        with subprocess.Popen(argv, cwd=folder, env=environment(), start_new_session=True,
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            proc.communicate()
-            raise
-        return proc.returncode, out, err
+                if payload:
+                    trace.mark("launch_end")
+                    out, err = stream(proc, payload, trace)
+                    trace.mark("exit")
+                else:
+                    out, err = proc.communicate(timeout=trace.remaining())
+                return proc.returncode, out, err
+            except BaseException as exc:
+                if isinstance(exc, subprocess.TimeoutExpired) or str(exc) == "api_timeout":
+                    trace.mark("timeout")
+                trace.mark("cleanup_start")
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                if payload:
+                    trace.mark("exit")
+                raise
     except subprocess.TimeoutExpired:
         raise BackendError("api_timeout") from None
     except OSError:
         raise BackendError("cli_launch") from None
 
 
-def login(executable, folder, timeout):
-    status, out, err = run([executable, "login", "status"], folder, timeout)
+def login(executable, folder, trace):
+    status, out, err = run([executable, "login", "status"], folder, trace)
+    trace.mark("login_end")
     if status or b"Logged in using ChatGPT" not in (out + b"\n" + err).splitlines():
         raise BackendError("chatgpt_login_required")
 
@@ -163,16 +272,14 @@ def decode(status, stdout, stderr, spec):
         bounds = spec["properties"][name]
         if type(value) is not int or not bounds.get("minimum", value) <= value <= bounds.get("maximum", value):
             raise BackendError("invalid_" + name)
-    raw = turns[0].get("usage")
-    usage = {k: v for k, v in raw.items() if k in ("input_tokens", "cached_input_tokens", "output_tokens",
-             "reasoning_output_tokens", "total_tokens") and type(v) is int and v >= 0} if isinstance(raw, dict) else {}
-    return dict(output=json.dumps(answer), usage=usage or None, budget=None,
+    return dict(output=json.dumps(answer), usage=usage_of(turns[0]), budget=None,
                 session_hash=sha256(threads[0].encode()).hexdigest())
 
 
 @dataclass(frozen=True)
 class CodexCLI:
     timeout_seconds: float = 45
+    batch_deadline: float = float("inf")
 
     @property
     def config(self):
@@ -181,20 +288,41 @@ class CodexCLI:
                     max_output_tokens=None)
 
     def generate(self, inputs):
-        deadline = time.monotonic() + self.timeout_seconds
+        trace = CallTrace(self.timeout_seconds, self.batch_deadline)
+        try:
+            response = self._generate(inputs, trace)
+            trace.remaining()
+            return dict(response, timing=trace.times)
+        except BackendError as exc:
+            if str(exc) == "api_timeout":
+                trace.mark("timeout")
+            exc.timing = trace.times
+            exc.usage = trace.usage
+            exc.session_hash = trace.session_hash
+            raise
+        finally:
+            trace.mark("cleanup_start")
+            trace.mark("cleanup_end")
+            trace.times["cleanup_s"] = round(trace.times["cleanup_end"] - trace.times["cleanup_start"], 6)
+
+    def _generate(self, inputs, trace):
         executable = shutil.which("codex")
         if not executable:
             raise BackendError("cli_missing")
         spec = schema(inputs)
         with TemporaryDirectory(prefix="snapshot-") as folder:
-            if PROJECT in Path(folder).resolve().parents:
-                raise BackendError("isolation_unavailable")
-            status, out, _ = run([executable, "--version"], folder, deadline - time.monotonic())
-            if status or out.strip() != f"codex-cli {VERSION}".encode():
-                raise BackendError("cli_version")
-            login(executable, folder, deadline - time.monotonic())
-            path = Path(folder) / "response.json"
-            path.write_text(json.dumps(spec), encoding="utf-8")
-            payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
-            result = run(command(executable, path), folder, deadline - time.monotonic(), payload)
-            return decode(*result, spec)
+            try:
+                if PROJECT in Path(folder).resolve().parents:
+                    raise BackendError("isolation_unavailable")
+                status, out, _ = run([executable, "--version"], folder, trace)
+                trace.mark("version_end")
+                if status or out.strip() != f"codex-cli {VERSION}".encode():
+                    raise BackendError("cli_version")
+                login(executable, folder, trace)
+                path = Path(folder) / "response.json"
+                path.write_text(json.dumps(spec), encoding="utf-8")
+                payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
+                result = run(command(executable, path), folder, trace, payload)
+                return decode(*result, spec)
+            finally:
+                trace.mark("cleanup_start")
