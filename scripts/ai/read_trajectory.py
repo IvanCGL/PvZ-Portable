@@ -17,15 +17,51 @@ def equal(a, b):
     return json.dumps(a, sort_keys=True, allow_nan=False) == json.dumps(b, sort_keys=True, allow_nan=False)
 
 
+def check_spatial_state(state):
+    """Validate native geometry and the one-to-one occupancy links in a live-format snapshot."""
+    board = state["board"]
+    pool = state["adventure_level"] == 21
+    if "geometry" not in board and not pool:
+        return  # Older day fixtures did not expose body centers.
+    grid = board["geometry"]
+    check(grid == dict(left_px=40, top_px=80, cell_width_px=80, cell_height_px=85 if pool else 100)
+          and board["rows"] == (6 if pool else 5) and board["cols"] == 9, "Unexpected board geometry")
+    for z in state["zombies"]:
+        check(0 <= z["row"] < board["rows"] and abs(z["body_col"] - (z["body_x_px"] - 80) / 80) < 1e-12
+              and z["water"] in ("dry", "entering", "in_pool", "leaving"), "Wrong zombie coordinates")
+    expected = {p["id"]: (p["row"], p["col"], "base" if p["type"] == "lily_pad" else "main")
+                for p in state["plants"]}
+    check(len(expected) == len(state["plants"]) and len(board["occupancy"]) == board["rows"],
+          "Duplicate plant or wrong row count")
+    if pool:
+        check(board["terrain"] == [["water" if r in (2, 3) else "grass"] * 9 for r in range(6)],
+              "Wrong pool terrain")
+    for r, row in enumerate(board["occupancy"]):
+        check(len(row) == board["cols"], "Wrong column count")
+        for c, cell in enumerate(row):
+            check(set(cell) == {"base", "main", "armor", "overlay"}, "Wrong layers")
+            for layer, entity in cell.items():
+                if entity is not None:
+                    check(expected.pop(entity, None) == (r, c, layer), "Wrong occupancy reference")
+    check(not expected, "Missing plant in occupancy")
+
+
 def compact_choices(prompt, state):
-    """Expand day-columns-v1 from the trace without importing the encoder or game."""
+    """Expand both compact versions from the trace without importing the encoder or game."""
     view = prompt["state"]
     for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave"):
         check(equal(view[key], state[key]), f"Wrong {key}")
     board = view["board"]
     terrain = [([row] * board["cols"] if isinstance(row, str) else row) for row in board["terrain"]]
-    check(equal(dict(board, terrain=terrain), {k: state["board"][k] for k in ("rows", "cols", "terrain")}),
-          "Wrong terrain")
+    original_board = state["board"]
+    spatial = "geometry" in board
+    expected_board = {k: original_board[k] for k in ("rows", "cols", "terrain")}
+    layers = {}
+    if spatial:
+        expected_board["geometry"] = original_board.get("geometry")
+        layers = {pid: layer for row in original_board.get("occupancy", []) for cell in row
+                  for layer, pid in cell.items() if pid is not None}
+    check(equal(dict(board, terrain=terrain), expected_board), "Wrong terrain or geometry")
     for field, original, columns in (
             ("cards", "seed_packets", "slot seed cost_sun active cooldown_ticks"),
             ("plants", "plants", "row col type hp state asleep"),
@@ -33,6 +69,15 @@ def compact_choices(prompt, state):
             ("mowers", "mowers", "row type state x_px y_px"),
             ("tokens", "collectible_sun", "source value_sun x_px y_px")):
         expected = [{"source": None, **obj, **obj.get("health", {})} for obj in state[original]]
+        if spatial and field == "plants":
+            columns = "row col layer type hp state asleep"
+            for item in expected:
+                item["layer"] = layers[item["id"]]
+        if spatial and field == "zombies":
+            columns = "row body_col x_px y_px type state water body helmet shield flying"
+            for item in expected:
+                item.setdefault("body_col", None)
+                item.setdefault("water", None)
         check(equal(view[field], [[obj[k] for k in columns.split()] for obj in expected]), f"Wrong {field}")
 
     legal = prompt["legal_actions"]
@@ -61,7 +106,9 @@ def check_compact_call(row, state, config, plan):
     prompt = json.loads(inputs["prompt"])
     choices = compact_choices(prompt, state)
     planning = config["planning"]
-    check(config["prompt_version"] == "adventure-day-v3" and config["state_encoding"] == "day-columns-v1",
+    versions = {"day-columns-v1": "adventure-day-v3", "lawn-layers-v2": "adventure-spatial-v4"}
+    check(config["prompt_version"] == versions[config["state_encoding"]]
+          and ("geometry" in prompt["state"]["board"]) == (config["state_encoding"] == "lawn-layers-v2"),
           "Unsupported model input version")
     check(equal(row["legal_actions"], choices) and len(choices) == inputs["choice_count"]
           and row["elapsed_ns"] >= 0 and prompt["calls_left_including_this"] == config["max_calls"] - row["call"] + 1 > 0
@@ -142,6 +189,13 @@ def read_episodes(lines):
             if state is not None:
                 check(state["episode_id"] == identity[2] and identity[2] not in seen
                       and state["revision"] == 0 and not state["terminal"]["done"], "Invalid reset")
+                check_spatial_state(state)
+                if state["adventure_level"] == 21:
+                    deck = [s["seed"] for s in state["seed_packets"]]
+                    check(deck == ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater"]
+                          and row["fixture"] == dict(mode="adventure", fixture="adventure_pool", level=21)
+                          and row["fixture_setup"] == dict(first_adventure=True, fixed_deck=deck,
+                                                           purchases=[], selection="fixture"), "Wrong pool fixture")
                 seen.add(identity[2])
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
@@ -184,6 +238,7 @@ def read_episodes(lines):
             pending = row
         elif kind == "transition":
             after = row["observation"]
+            check_spatial_state(after)
             executed = row["executed_ticks"]
             check(pending and pending["index"] == row["index"]
                   and 0 < executed <= row["requested_ticks"] == pending["requested_ticks"]

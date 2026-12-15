@@ -31,6 +31,7 @@
 #include "PvzpLib/PvzpLog.h"
 #include "misc/PerfTimer.h"
 #include "Lawn/Board.h"
+#include "Lawn/AIAdventure.h"
 #include "Lawn/Plant.h"
 #include "Lawn/Zombie.h"
 #include "Lawn/Cutscene.h"
@@ -1343,10 +1344,20 @@ int LawnApp::ResetAIAdventure(int level)
 	BoardInitForPlayer(); // Clear the per-player "more sun" tutorial latch.
 	mBoardResult = BoardResult::BOARDRESULT_NONE;
 	PreNewGame(GameMode::GAMEMODE_ADVENTURE, false);
+	if (level == 21)
+	{
+		if (!mSeedChooserScreen || mPlayerInfo->mPurchases[STORE_ITEM_POOL_CLEANER] ||
+			mPlayerInfo->mPurchases[STORE_ITEM_PACKET_UPGRADE])
+			throw std::runtime_error("Unexpected pool fixture or store purchases.");
+		// The chooser constructor leaves its animation clock uninitialized.
+		mSeedChooserScreen->mSeedChooserAge = 0;
+	}
 
 	for (int aTicks = 1; aTicks <= 3000; ++aTicks)
 	{
 		UpdateAITick(true);
+		if (level == 21 && mGameScene == GameScenes::SCENE_LEVEL_INTRO)
+			AIAdventure::AdvancePoolIntro(*this);
 		const auto tutorial = level == 1 ? TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER : TutorialState::TUTORIAL_OFF;
 		if (mGameScene == GameScenes::SCENE_PLAYING && mBoard->mLevel == level &&
 			mBoard->mTutorialState == tutorial &&

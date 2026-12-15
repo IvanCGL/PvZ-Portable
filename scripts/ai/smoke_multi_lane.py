@@ -224,7 +224,7 @@ if __name__ == "__main__":
     parser.add_argument("resources", type=Path)
     args = parser.parse_args()
     with Environment(args.executable, args.resources, level=4) as worker:
-        require(worker.hello()["adventure_levels"] == [1, 4], "Wrong supported levels")
+        require(worker.hello()["adventure_levels"] == [1, 4, 21], "Wrong supported levels")
         full_bank(worker)
         economy_and_cherry(worker)
         more_sun(worker)

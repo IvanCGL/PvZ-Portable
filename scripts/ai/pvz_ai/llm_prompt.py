@@ -2,25 +2,33 @@
 
 import json
 
-VERSION = "adventure-day-v3"
-ENCODING = "day-columns-v1"
+VERSION = "adventure-spatial-v4"
+ENCODING = "lawn-layers-v2"
 MIN_TICKS, MAX_TICKS = 100, 1000
 PLAN_LIMIT = 96
 LEVEL_RULES = {
     1: "Adventure 1-1 has one playable lane. Its tutorial requires two plants before waves begin.",
     4: """Adventure 1-4 has five lanes. Waves advance with time. Sunflowers produce collectible
-sun. Wall-nuts block enemies. Cherry bombs explode once around their cell and disappear."""
+sun. Wall-nuts block enemies. Cherry bombs explode once around their cell and disappear.""",
+    21: """Adventure 3-1. Six lanes. Waves advance with time. Sunflowers produce sun, Wall-nuts block,
+Cherry Bombs explode once nearby. Repeaters fire pairs to the right. Water rows 2 and 3
+take Lily Pads as base. A separate main plant can occupy a pad. Check legal choices for each.
+Ordinary lawn mowers in water rows sink on entry. No pool cleaners. Zombies can rise from water."""
 }
 INSTRUCTIONS = """Defend the lawn and survive every wave. Zombies move left toward the house.
-Peashooters fire to the right in their row. All indices start at zero.
+Peashooters fire right in their row. Zero-based rows go top to bottom, columns left to right.
+Geometry is in logical board pixels. Cell centers are integer columns 0 through 8.
+body_col is the zombie body rectangle center on this same axis, possibly outside the grid.
+Smaller columns lie ahead of a left-moving center, larger ones behind. This is not bite range.
+Zombie x,y are sprite origins. Use row for the lane. Null means unknown.
 Defeat occurs if a zombie gets into the house. A mower is single use.
 Plant uses a seed slot, spends sun and starts cooldown. Active cards may still be unaffordable.
 Collect_sun picks up one token before it expires. Sun in flight is pending and counts toward
 purchases. Uncollected tokens give no income. Wait does nothing except pass time.
 Columns (x,y in pixels). Terrain names cover whole rows unless given per cell.
-cards=[slot,seed,cost,active,cooldown_ticks], plants=[row,col,type,hp,state,asleep],
-zombies=[row,x,y,type,state,body,helmet,shield,flying], mowers=[row,type,state,x,y],
-tokens=[source,value,x,y]. Legal choices: wait is its choice number,
+cards=[slot,seed,cost,active,cooldown_ticks], plants=[row,col,layer,type,hp,state,asleep],
+zombies=[row,body_col,x,y,type,state,water,bodyHP,helmet,shield,flying], mowers=[row,type,state,x,y],
+tokens=[source,value,x,y]. In legal_actions, wait is its choice number,
 plant maps each slot to [choice,row,col] entries, collect_sun lists [choice,token index].
 Return one integer choice and integer n_ticks in range. The action executes once immediately,
 then time advances by up to n_ticks (100 ticks per second). Time is frozen between decisions.
@@ -36,15 +44,21 @@ override old plans. Choice numbers are temporary. No reasoning or action sequenc
 def compact_state(obs):
     board = obs["board"]
     state = {key: obs[key] for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave")}
-    state["board"] = {"rows": board["rows"], "cols": board["cols"],
+    state["board"] = {"rows": board["rows"], "cols": board["cols"], "geometry": board.get("geometry"),
                       "terrain": [row[0] if len(set(row)) == 1 else row for row in board["terrain"]]}
 
     def columns(key, fields):
         return [[obj[field] for field in fields.split()] for obj in obs[key]]
 
     state["cards"] = columns("seed_packets", "slot seed cost_sun active cooldown_ticks")
-    state["plants"] = columns("plants", "row col type hp state asleep")
-    state["zombies"] = [[z["row"], z["x_px"], z["y_px"], z["type"], z["state"],
+    state["plants"] = []
+    for plant in obs["plants"]:
+        r, c = plant["row"], plant["col"]
+        cell = board["occupancy"][r][c]
+        layer, = (key for key, value in cell.items() if value == plant["id"])
+        state["plants"].append([r, c, layer, plant["type"], plant["hp"], plant["state"], plant["asleep"]])
+    # Archived day observations predate geometry and body centers. Never infer these from sprite x.
+    state["zombies"] = [[z["row"], z.get("body_col"), z["x_px"], z["y_px"], z["type"], z["state"], z.get("water"),
                          *(z["health"][k] for k in ("body", "helmet", "shield", "flying"))]
                         for z in obs["zombies"]]
     state["mowers"] = columns("mowers", "row type state x_px y_px")

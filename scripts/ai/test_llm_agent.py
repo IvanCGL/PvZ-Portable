@@ -13,7 +13,7 @@ from pvz_ai.llm_agent import parse_output
 from pvz_ai.llm_backend import BackendError
 from pvz_ai.runner import agent_deadline
 from pvz_ai.llm_prompt import PLAN_LIMIT, build_input
-from read_trajectory import compact_choices, read_episodes
+from read_trajectory import check_spatial_state, compact_choices, read_episodes
 
 
 ACTIONS = [{"type": "wait"}, {"type": "collect_sun", "id": "token"}]
@@ -56,6 +56,30 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(prompt["legal_actions"]["plant"]["3"], [[2, 4, 8]])
         self.assertNotIn("choices", inputs)
         self.assertEqual(compact_choices(prompt, dict(OBS, adventure_level=4, tutorial="off")), choices)
+
+    def test_pool_layers_and_unclipped_coordinates(self):
+        cells = [[dict(base=None, main=None, armor=None, overlay=None) for _ in range(9)] for _ in range(6)]
+        cells[2][3].update(base="b", main="p")
+        board = dict(rows=6, cols=9, occupancy=cells,
+                     geometry=dict(left_px=40, top_px=80, cell_width_px=80, cell_height_px=85),
+                     terrain=[["water" if r in (2, 3) else "grass"] * 9 for r in range(6)])
+        obs = dict(OBS, adventure_level=21, tutorial="off", board=board,
+                   plants=[dict(id=pid, type=seed, row=2, col=3, hp=300, state="idle", asleep=False)
+                           for pid, seed in (("p", "repeater"), ("b", "lily_pad"))],
+                   zombies=[dict(id="z", row=2, body_x_px=800, body_col=9.0, x_px=743.125, y_px=220.0,
+                                 water="dry", type="normal", state="walking",
+                                 health=dict(body=270, helmet=0, shield=0, flying=0))])
+        check_spatial_state(obs)
+        prompt = json.loads(build_input(obs, ACTIONS, 1)["prompt"])
+        self.assertEqual(compact_choices(prompt, obs), ACTIONS)
+        self.assertEqual([p[2] for p in prompt["state"]["plants"]], ["main", "base"])
+        self.assertEqual(prompt["state"]["zombies"][0][:3], [2, 9.0, 743.125])
+        prompt["state"]["plants"][0][2] = "base"
+        with self.assertRaisesRegex(ValueError, "Wrong plants"):
+            compact_choices(prompt, obs)
+        cells[2][3].update(base="p", main="b")
+        with self.assertRaisesRegex(ValueError, "Wrong occupancy"):
+            check_spatial_state(obs)
 
     def test_single_lane_token_without_source(self):
         obs = dict(OBS, collectible_sun=[dict(id="token", value_sun=25, x_px=2.0, y_px=8.5)])

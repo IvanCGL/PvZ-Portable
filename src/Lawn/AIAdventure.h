@@ -15,6 +15,7 @@ struct AIAdventure
 	uint64_t revision = 0;
 	uint64_t ticks = 0;
 
+	static void AdvancePoolIntro(LawnApp& app);
 	bool IsTerminal() const { return !finalObservation.is_null(); }
 	std::string State(const LawnApp& app) const;
 	nlohmann::json Observe(LawnApp& app) const;

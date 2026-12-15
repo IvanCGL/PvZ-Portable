@@ -1,6 +1,6 @@
 # PvZ AI JSON Lines protocol v1
 
-The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations and actions. Tasks 003–006 implement `hello`, `close`, `reset`, `observe`, `get_legal_actions` and `step` for first-time Adventure 1-1 on macOS with vcpkg. The implemented step actions are `plant`, `wait` and `collect_sun`. [Task 009](../reports/TASK_009_MULTI_LANE_ENVIRONMENT.md) adds first-time 1-4 with the same v1 commands and step actions.
+The [environment specification](ENVIRONMENT_SPEC.md) defines lifecycle, observations and actions. Tasks 003–006 implement `hello`, `close`, `reset`, `observe`, `get_legal_actions` and `step` for first-time Adventure 1-1 on macOS with vcpkg. The implemented step actions are `plant`, `wait` and `collect_sun`. [Task 009](../reports/TASK_009_MULTI_LANE_ENVIRONMENT.md) adds first-time 1-4. [Task 010](../reports/TASK_010_POOL_ENVIRONMENT.md) adds 3-1 with the same v1 commands and step actions.
 
 ## Transport and envelopes
 
@@ -15,14 +15,14 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | Command | Arguments | Successful result |
 |---|---|---|
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `adventure_levels` (integer array), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
-| `reset` | Exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1 and `adventure_multi_lane` with 4. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
+| `reset` | Exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
 | `observe` | `{}` after a successful reset. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Before reset return `WRONG_STATE`. |
 | `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection:null`. Return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID. Terminal actions are empty. |
 | `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` in Playing or Finishing. | Integer `requested_ticks` and `executed_ticks`, `stop_reason` (`budget`, `finishing` or `terminal`), `events:[]` and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun"]` and `modes:["adventure"]`. State is `ready` before reset and follows the episode phase afterward, including `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4]` advertises both levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun"]` and `modes:["adventure"]`. State is `ready` before reset and follows the episode phase afterward, including `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
 
 ### Step arguments and accounting
 
@@ -31,8 +31,8 @@ The current handshake reports `capabilities:["reset","observe","get_legal_action
 - Use `{"type":"wait"}`, `{"type":"plant","slot":0,"row":2,"col":0}` or `{"type":"collect_sun","id":"<sun ID>"}`. Plant indices are zero-based signed 32-bit integers. The sun ID must be a nonempty string copied from a current action or collectible. It is independent of the envelope request ID. Unknown action types, missing fields, extra fields and malformed values return `INVALID_ARGUMENT`.
 - Both query and step require a current episode. The worker validates and commits once, then executes complete ticks. Each success increases revision once and tick by `executed_ticks`. Observations, queries and recoverable errors consume neither.
 - `budget` consumes all requested ticks. Entry into `finishing` or a terminal phase stops after the transition tick, even if it also exhausts the budget. A boundary response has `1 <= executed_ticks <= requested_ticks`. Remaining in Finishing does not itself cause another early return.
-- In Finishing, wait advances settlement. Outstanding sun can still be collected explicitly until it expires. Planting is unavailable. The worker acknowledges only the native level award (seed packet in 1-1, shovel in 1-4), after ordinary sun is gone and the reward has landed. The original fade and settlement complete before `won`.
-- On `stop_reason:"terminal"`, `phase` and `terminal.outcome` agree on `won` or `lost` and `terminal.done` is true. Other responses have `done:false` and null outcome. The final snapshot stays readable with the same episode, tick and revision. Step returns `WRONG_STATE`. Reset can switch between 1-1 and 1-4. Each new episode starts with revision zero. A disconnected, timed-out or stopped controller must record interruption separately from game outcomes.
+- In Finishing, wait advances settlement. Outstanding sun can still be collected explicitly until it expires. Planting is unavailable. The worker acknowledges only the native level award (seed packet in 1-1 and 3-1, shovel in 1-4), after ordinary sun is gone and the reward has landed. The original fade and settlement complete before `won`.
+- On `stop_reason:"terminal"`, `phase` and `terminal.outcome` agree on `won` or `lost` and `terminal.done` is true. Other responses have `done:false` and null outcome. The final snapshot stays readable with the same episode, tick and revision. Step returns `WRONG_STATE`. Reset can switch among 1-1, 1-4 and 3-1. Each new episode starts with revision zero. A disconnected, timed-out or stopped controller must record interruption separately from game outcomes.
 
 ### Reserved extensions
 
@@ -62,7 +62,7 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-9-g5a70b3909f38","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun"],"modes":["adventure"],"adventure_levels":[1,4],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-12-ga86e5ac74335","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun"],"modes":["adventure"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
 ```
 
 The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.
@@ -76,6 +76,14 @@ Alternatively, request first-time Adventure 1-4 directly. The same reset contrac
 ```jsonl
 {"version":1,"id":"r4","command":"reset","args":{"mode":"adventure","fixture":"adventure_multi_lane","level":4}}
 ```
+
+The 3-1 fixture handles dialogue and the fixed chooser internally. Do not send a deck, seed or purchase settings. It returns Playing with `seed_selection:null`. Slots 0–5 contain Peashooter, Sunflower, Cherry Bomb, Wall-nut, Lily Pad and Repeater. Submit the complete plant action from the current legal list. In a water cell a pad ID occupies `base` and a second plant can occupy `main`. Both remain independent.
+
+```jsonl
+{"version":1,"id":"pool","command":"reset","args":{"mode":"adventure","fixture":"adventure_pool","level":21}}
+```
+
+All current levels export `board.geometry`, zombie `body_x_px`, unclipped `body_col` and `water` alongside the original sprite positions. See [coordinates and layer conventions](ENVIRONMENT_SPEC.md#observations). Wire actions still use integer row, column and slot or the original sun ID. Compact choice numbers, plan text and per-run deck metadata stay on the Python side.
 
 After consuming the reset response, the client can use observe to read the current snapshot. Episode IDs are unique within a process connection; retain a client-side worker/run ID when aggregating datasets across processes. The independent Pool Normal exchange below is **future design, not an implemented capability**, and uses an abbreviated illustrative board and loadout. On the wire the engine exports the full board and real slot count.
 

@@ -37,6 +37,9 @@ def evaluate(runner, episodes, on_result=None):
     started = time.monotonic()
     results = runner.run(episodes, on_result=on_result)
     summary = summarize(results, time.monotonic() - started)
-    return results, {"run_id": runner.run_id, "agent": runner.agent.name, "fixture": runner.env.config.get("fixture"),
+    config = runner.env.config
+    if "fixture_setup" in config:
+        summary["fixture_setup"] = config["fixture_setup"]
+    return results, {"run_id": runner.run_id, "agent": runner.agent.name, "fixture": config.get("fixture"),
                      "config": runner.agent.config, "budgets": asdict(runner.budgets),
                      "requested_episodes": episodes, **summary}

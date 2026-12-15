@@ -58,8 +58,10 @@ class RuleAgent:
         options = defaultdict(list)
         for action in plants:
             options[seeds[action["slot"]]].append(action)
-        enemies = sorted((z for z in obs["zombies"] if z["state"] in ("walking", "eating")),
-                         key=lambda z: z["x_px"])
+        enemies = sorted((z for z in obs["zombies"] if z["state"] in ("walking", "eating", "rising")),
+                         key=lambda z: z["body_col"])
+        if obs["adventure_level"] == 21:
+            return self._pool(obs, options, enemies)
         shooters = Counter(p["row"] for p in obs["plants"] if p["type"] == "peashooter")
         peas = options["peashooter"]
         exposed = next((z for z in enemies if not shooters[z["row"]]), None)
@@ -71,16 +73,16 @@ class RuleAgent:
         if flowers:
             return min(flowers, key=lambda a: a["col"])
 
-        # Rank legal cells by the nearby visible crowd on the 80-pixel day grid.
+        # Compare cell centers with body centers on the same column axis.
         def crowd(a):
-            return sum(abs(z["row"] - a["row"]) <= 1 and abs(z["x_px"] - (80 * a["col"] + 40)) < 90
+            return sum(abs(z["row"] - a["row"]) <= 1 and abs(z["body_col"] - a["col"]) < 1.125
                        for z in enemies)
 
         cherry = max(options["cherry_bomb"], key=crowd, default=None)
         if cherry and crowd(cherry) >= 2:
             return cherry
         for enemy in enemies:
-            if enemy["x_px"] < 440:
+            if 4 <= enemy["body_col"] < 5:
                 wall = next((a for a in options["wall_nut"] if a["row"] == enemy["row"]
                              and a["col"] == 4), None)
                 if wall:
@@ -88,6 +90,46 @@ class RuleAgent:
         if peas:
             pressure = Counter(z["row"] for z in enemies)
             return min(peas, key=lambda a: (shooters[a["row"]], -pressure[a["row"]], a["col"]))
+
+    def _pool(self, obs, options, enemies):
+        rows = range(obs["board"]["rows"])
+        water = {r for r in rows if obs["board"]["terrain"][r][0] == "water"}
+        strength = Counter()
+        flowers = 0
+        for p in obs["plants"]:
+            if p["type"] in ("peashooter", "repeater"):
+                strength[p["row"]] += 2 if p["type"] == "repeater" else 1
+            flowers += p["type"] == "sunflower"
+        pressure = Counter(z["row"] for z in enemies)
+
+        def defender(row):
+            # Prefer an affordable shooter on an existing support. Otherwise prepare a water cell.
+            for seed in ("repeater", "peashooter", "lily_pad"):
+                target = next((a for a in options[seed] if a["row"] == row and a["col"] <= 4), None)
+                if target is not None:
+                    return target
+
+        for z in enemies:
+            if not strength[z["row"]]:
+                return defender(z["row"])
+        if flowers < 7:
+            flower = min((a for a in options["sunflower"] if a["row"] not in water and a["col"] < 2),
+                         key=lambda a: a["col"], default=None)
+            if flower:
+                return flower
+
+        for z in enemies:
+            if z["body_col"] < 5.5:
+                wall = max((a for a in options["wall_nut"] if a["row"] == z["row"]
+                            and a["col"] <= z["body_col"]), key=lambda a: a["col"], default=None)
+                if wall:
+                    return wall
+        for row in sorted(rows, key=lambda r: (strength[r], -pressure[r], r in water, r)):
+            if strength[row] < 4:
+                target = defender(row)
+                if target:
+                    return target
+        return None
 
 
 class RandomAgent:

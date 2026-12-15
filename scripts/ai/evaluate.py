@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
-    parser.add_argument("--level", type=int, choices=(1, 4), default=1, help="First-time Adventure level")
+    parser.add_argument("--level", type=int, choices=(1, 4, 21), default=1, help="First-time Adventure level")
     parser.add_argument("--agent", choices=("rule", "random", "llm"), default="rule")
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--seed", type=int, help="Random policy base seed only (engine RNG unchanged)")

@@ -3,12 +3,13 @@
 from .transport import require
 
 
-FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane"}
+FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane", 21: "adventure_pool"}
+POOL_DECK = ("peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater")
 
 
 def fixture_for_level(level):
     if type(level) is not int or level not in FIXTURES:
-        raise ValueError("Expected Adventure level 1 or 4")
+        raise ValueError("Expected Adventure level 1, 4 or 21")
     return {"mode": "adventure", "fixture": FIXTURES[level], "level": level}
 
 
@@ -24,6 +25,7 @@ def check_hello(result, state):
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
     require(result.get("state") == state and result.get("modes") == ["adventure"]
+            and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") == ["plant", "wait", "collect_sun"]
             and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
@@ -36,6 +38,9 @@ def check_types(obs):
 
     integers(obs, "tick", "revision", "adventure_level")
     integers(obs["board"], "rows", "cols")
+    grid = obs["board"]["geometry"]
+    integers(grid, "left_px", "top_px", "cell_width_px", "cell_height_px")
+    require(grid["cell_width_px"] > 0 and grid["cell_height_px"] > 0, "Invalid board pitch")
     integers(obs["sun"], "balance", "pending")
     integers(obs["wave"], "spawned", "total")
     require(isinstance(obs["episode_id"], str) and obs["episode_id"]
@@ -57,12 +62,20 @@ def check_types(obs):
             else:
                 integers(entity, "value_sun" if key == "collectible_sun" else "row")
                 if key == "zombies":
+                    require(entity["water"] in ("dry", "entering", "in_pool", "leaving")
+                            and all(type(entity[k]) in (float, int) for k in ("body_col", "body_x_px"))
+                            and entity["body_col"] == (entity["body_x_px"] - grid["left_px"]) / grid["cell_width_px"] - 0.5,
+                            "Invalid zombie position or water state")
                     integers(entity["health"], "body", "helmet", "shield", "flying")
                     require(isinstance(entity["state"], str) and isinstance(entity["type"], str),
                             "Expected zombie state and type strings")
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
+    if obs["adventure_level"] == 21:
+        require(tuple(card["seed"] for card in obs["seed_packets"]) == POOL_DECK
+                and [card["slot"] for card in obs["seed_packets"]] == list(range(len(POOL_DECK))),
+                "Unexpected pool deck")
     phase = obs["phase"]
     terminal = phase in ("won", "lost")
     require(phase in ("playing", "finishing", "won", "lost")

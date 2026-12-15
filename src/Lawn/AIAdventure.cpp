@@ -3,6 +3,8 @@
 #include "AIAdventure.h"
 #include "Board.h"
 #include "Coin.h"
+#include "Cutscene.h"
+#include "Widget/SeedChooserScreen.h"
 #include "GridItem.h"
 #include "LawnMower.h"
 #include "Plant.h"
@@ -25,6 +27,19 @@
 namespace
 {
 using Json = nlohmann::json;
+
+constexpr std::array PoolDeck = {SEED_PEASHOOTER, SEED_SUNFLOWER, SEED_CHERRYBOMB,
+	SEED_WALLNUT, SEED_LILYPAD, SEED_REPEATER};
+
+// All supported Adventure boards are flat. Use the same native pitch for
+// exported geometry and targeting, including the shorter six-row cells.
+struct Geometry
+{
+	int left, top, width, height;
+	explicit Geometry(Board& board) :
+		left(board.GridToPixelX(0, 0)), top(board.GridToPixelY(0, 0)),
+		width(board.GridToPixelX(1, 0) - left), height(board.GridToPixelY(0, 1) - top) {}
+};
 
 const char* TutorialName(TutorialState state)
 {
@@ -51,6 +66,8 @@ const char* SeedName(SeedType type)
 	case SEED_SUNFLOWER: return "sunflower";
 	case SEED_CHERRYBOMB: return "cherry_bomb";
 	case SEED_WALLNUT: return "wall_nut";
+	case SEED_LILYPAD: return "lily_pad";
+	case SEED_REPEATER: return "repeater";
 	default: throw std::runtime_error("Unsupported Adventure seed.");
 	}
 }
@@ -59,6 +76,8 @@ const char* PlantStatus(const Plant& plant)
 {
 	switch (plant.mSeedType)
 	{
+	case SEED_LILYPAD: return plant.mState == STATE_LILYPAD_INVULNERABLE ? "invulnerable" : "idle";
+	case SEED_REPEATER:
 	case SEED_PEASHOOTER: return plant.mShootingCounter > 0 ? "shooting" : "idle";
 	case SEED_SUNFLOWER: return plant.mEatenFlashCountdown > 0 ? "flashing" : "idle";
 	case SEED_CHERRYBOMB: return "arming";
@@ -96,6 +115,7 @@ const char* ZombieState(const Zombie& zombie)
 		if (!zombie.mHasHead)
 			return "headless";
 		return zombie.mIsEating ? "eating" : "walking";
+	case PHASE_RISING_FROM_GRAVE: return "rising";
 	case PHASE_ZOMBIE_DYING: return "dying";
 	case PHASE_ZOMBIE_BURNED: return "burned";
 	case PHASE_ZOMBIE_MOWERED: return "mowered";
@@ -116,7 +136,7 @@ Board& EpisodeBoard(LawnApp& app)
 	if ((!playing && !lost && !awarded) || board.mLevelAwardSpawned != awarded ||
 		(board.mBoardFadeOutCounter >= 0 && !awarded) || (board.mLevelComplete && !awarded))
 		throw std::runtime_error("Inconsistent Adventure result or scene.");
-	if ((board.mLevel != 1 && board.mLevel != 4) || board.mPaused || board.mTimeStopCounter || !board.mSeedBank || !board.mCursorObject ||
+	if ((board.mLevel != 1 && board.mLevel != 4 && board.mLevel != 21) || board.mPaused || board.mTimeStopCounter || !board.mSeedBank || !board.mCursorObject ||
 		!board.mAdvice || app.mEasyPlantingCheat || !app.IsFirstTimeAdventureMode())
 		throw std::runtime_error("Board left the supported first Adventure fixture.");
 	TutorialName(board.mTutorialState);
@@ -126,13 +146,13 @@ Board& EpisodeBoard(LawnApp& app)
 		board.mTutorialState == TUTORIAL_MORESUN_PLANT_SUNFLOWER)
 		throw std::runtime_error("Unfinished card pickup at an AI boundary.");
 
-	if (board.mSeedBank->mNumPackets != (board.mLevel == 1 ? 1 : 4))
+	if (board.mSeedBank->mNumPackets != (board.mLevel == 21 ? 6 : board.mLevel))
 		throw std::runtime_error("Invalid Adventure seed bank.");
 	for (int slot = 0; slot < board.mSeedBank->mNumPackets; ++slot)
 	{
 		const auto& packet = board.mSeedBank->mSeedPackets[slot];
 		SeedName(packet.mPacketType);
-		if (packet.mPacketType != static_cast<SeedType>(slot) || packet.mImitaterType != SEED_NONE)
+		if (packet.mPacketType != PoolDeck[slot] || packet.mImitaterType != SEED_NONE)
 			throw std::runtime_error("Unexpected seed packet in the first Adventure fixture.");
 	}
 	for (auto* shot : board.mProjectiles)
@@ -152,7 +172,7 @@ Board& EpisodeBoard(LawnApp& app)
 		if (!item->mDead)
 			throw std::runtime_error("Unsupported Adventure grid item.");
 	for (auto* coin : board.mCoins)
-		if (!coin->mDead && ((!coin->IsSun() && !(awarded && coin->mType == LevelAward(board))) ||
+		if (!coin->mDead && ((!coin->IsSun() && !(board.mLevel == 21 && coin->IsMoney()) && !(awarded && coin->mType == LevelAward(board))) ||
 			!std::isfinite(coin->mPosX) || !std::isfinite(coin->mPosY)))
 			throw std::runtime_error("Unexpected Adventure collectible.");
 	for (auto* plant : board.mPlants)
@@ -161,7 +181,8 @@ Board& EpisodeBoard(LawnApp& app)
 			continue;
 		SeedName(plant->mSeedType);
 		if ((board.mLevel == 1 && plant->mSeedType != SEED_PEASHOOTER) ||
-			plant->mImitaterType != SEED_NONE || plant->mState != STATE_NOTREADY)
+			plant->mImitaterType != SEED_NONE || (plant->mState != STATE_NOTREADY &&
+			!(plant->mSeedType == SEED_LILYPAD && plant->mState == STATE_LILYPAD_INVULNERABLE)))
 			throw std::runtime_error("Unsupported Adventure plant type or state.");
 	}
 	return board;
@@ -259,10 +280,43 @@ const char* PlantRejection(Board& board, int slot, int row, int col)
 	{
 		PlantsOnLawn layers;
 		board.GetPlantsOnLawn(col, row, &layers);
-		return layers.mNormalPlant ? "occupied" : "terrain";
+		return layers.mNormalPlant || (layers.mUnderPlant && packet.mPacketType == SEED_LILYPAD) ? "occupied" : "terrain";
 	}
 	return nullptr;
 }
+}
+
+void AIAdventure::AdvancePoolIntro(LawnApp& app)
+{
+	auto& scene = *app.mBoard->mCutScene;
+	if (scene.IsShowingCrazyDave() && app.mCrazyDaveMessageIndex != -1)
+	{
+		scene.KeyDown(KeyCode::KEYCODE_RETURN);
+		return;
+	}
+	if (!scene.mSeedChoosing)
+		return;
+
+	auto& chooser = *app.mSeedChooserScreen;
+	if (!chooser.mMouseVisible || chooser.mChooseState != CHOOSE_NORMAL ||
+		app.mBoard->mSeedBank->mNumPackets != static_cast<int>(PoolDeck.size()))
+		throw std::runtime_error("Unexpected pool seed chooser.");
+	if (chooser.mSeedsInFlight)
+		return;
+	if (chooser.mSeedsInBank < static_cast<int>(PoolDeck.size()))
+	{
+		const auto seed = PoolDeck.at(chooser.mSeedsInBank);
+		auto& card = chooser.mChosenSeeds[seed];
+		if (!app.HasSeedType(seed) || chooser.SeedNotAllowedToPick(seed) ||
+			chooser.SeedNotAllowedDuringTrial(seed) || card.mSeedState != SEED_IN_CHOOSER)
+			throw std::runtime_error("Pool fixture seed is unavailable.");
+		chooser.ClickedSeedInChooser(card);
+		return;
+	}
+	for (int slot = 0; slot < chooser.mSeedsInBank; ++slot)
+		if (chooser.FindSeedInBank(slot) != PoolDeck.at(slot))
+			throw std::runtime_error("Pool deck order changed during selection.");
+	chooser.OnStartButton();
 }
 
 std::string AIAdventure::State(const LawnApp& app) const
@@ -311,10 +365,10 @@ const char* AIAdventure::TryPlant(LawnApp& app, int slot, int row, int col) cons
 			return reason;
 	}
 
-	// Center of a native 80 x 100 day-lawn cell, in unscaled Board coordinates.
+	const Geometry grid(board);
 	auto& packet = board.mSeedBank->mSeedPackets[slot];
-	const int x = board.GridToPixelX(col, row) + 40;
-	const int y = board.GridToPixelY(col, row) + 50;
+	const int x = board.GridToPixelX(col, row) + grid.width / 2;
+	const int y = board.GridToPixelY(col, row) + grid.height / 2;
 	if (board.PlantingPixelToGridX(x, y, packet.mPacketType) != col ||
 		board.PlantingPixelToGridY(x, y, packet.mPacketType) != row || packet.mIndex != slot)
 		throw std::runtime_error("Native planting target did not round trip.");
@@ -333,7 +387,8 @@ const char* AIAdventure::TryPlant(LawnApp& app, int slot, int row, int col) cons
 		throw std::runtime_error("Board changed during planting.");
 	PlantsOnLawn layers;
 	board.GetPlantsOnLawn(col, row, &layers);
-	if (!layers.mNormalPlant || layers.mNormalPlant->mSeedType != packet.mPacketType ||
+	Plant* placed = packet.mPacketType == SEED_LILYPAD ? layers.mUnderPlant : layers.mNormalPlant;
+	if (!placed || placed->mSeedType != packet.mPacketType ||
 		board.mPlants.mSize != count + 1 || packet.mTimesUsed != uses + 1 || packet.mActive || !packet.mRefreshing)
 		throw std::runtime_error("Native planting did not complete.");
 	return nullptr;
@@ -408,14 +463,20 @@ Json AIAdventure::Observe(LawnApp& app) const
 			{"row", plant->mRow}, {"col", plant->mPlantCol}, {"hp", plant->mPlantHealth},
 			{"state", PlantStatus(*plant)}, {"asleep", plant->mIsAsleep}});
 	}
+	const Geometry grid(board);
 	Json zombies = Json::array();
 	for (auto* zombie : board.mZombies)
 	{
 		if (zombie->mDead || !zombie->IsOnBoard())
 			continue;
+		const auto body = zombie->GetZombieRect();
+		const double center = body.mX + body.mWidth * 0.5;
+		const char* water = zombie->mZombieHeight == HEIGHT_IN_TO_POOL ? "entering" :
+			zombie->mZombieHeight == HEIGHT_OUT_OF_POOL ? "leaving" : zombie->mInPool ? "in_pool" : "dry";
 		zombies.push_back({{"id", episode + "-zombie-" + std::to_string(board.mZombies.DataArrayGetID(zombie))},
 			{"type", ZombieName(zombie->mZombieType)}, {"row", zombie->mRow}, {"x_px", zombie->mPosX}, {"y_px", zombie->mPosY},
-			{"state", ZombieState(*zombie)}, {"health", {{"body", zombie->mBodyHealth}, {"helmet", zombie->mHelmHealth},
+			{"body_x_px", center}, {"body_col", (center - grid.left) / grid.width - 0.5},
+			{"water", water}, {"state", ZombieState(*zombie)}, {"health", {{"body", zombie->mBodyHealth}, {"helmet", zombie->mHelmHealth},
 				{"shield", zombie->mShieldHealth}, {"flying", zombie->mFlyingHealth}}}});
 	}
 
@@ -452,7 +513,7 @@ Json AIAdventure::Observe(LawnApp& app) const
 	for (const auto& [id, coin] : CollectibleSuns(board, *this))
 	{
 		sun.push_back({{"id", id}, {"x_px", coin->mPosX}, {"y_px", coin->mPosY}, {"value_sun", coin->GetSunValue()}});
-		if (board.mLevel == 4)
+		if (board.mLevel != 1)
 			sun.back()["source"] = coin->mCoinMotion == COIN_MOTION_FROM_PLANT ? "plant" : "sky";
 	}
 	for (auto* mower : board.mLawnMowers)
@@ -480,7 +541,9 @@ Json AIAdventure::Observe(LawnApp& app) const
 	return {{"episode_id", episode}, {"revision", revision}, {"mode", "adventure"}, {"phase", phase}, {"tick", ticks},
 		{"adventure_level", board.mLevel}, {"survival_stage", nullptr},
 		{"tutorial", TutorialName(board.mTutorialState)},
-		{"board", {{"rows", rows}, {"cols", MAX_GRID_SIZE_X}, {"terrain", terrain}, {"occupancy", occupancy}, {"features", Json::array()}}},
+		{"board", {{"rows", rows}, {"cols", MAX_GRID_SIZE_X},
+			{"geometry", {{"left_px", grid.left}, {"top_px", grid.top}, {"cell_width_px", grid.width},
+				{"cell_height_px", grid.height}}}, {"terrain", terrain}, {"occupancy", occupancy}, {"features", Json::array()}}},
 		{"sun", {{"balance", board.mSunMoney}, {"pending", board.CountSunBeingCollected()}}},
 		{"plants", plants}, {"zombies", zombies}, {"seed_packets", packets}, {"collectible_sun", sun}, {"mowers", mowers},
 		{"wave", {{"spawned", board.mCurrentWave}, {"total", board.mNumWaves}, {"flags_completed", nullptr}}},

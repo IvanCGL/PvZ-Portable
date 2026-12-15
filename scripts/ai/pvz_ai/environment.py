@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
-from .protocol import check_hello, check_step, check_types, fixture_for_level, step_args, valid_action
+from .protocol import POOL_DECK, check_hello, check_step, check_types, fixture_for_level, step_args, valid_action
 from .transport import Game, ProtocolError, require, same_json
 
 
@@ -34,7 +34,11 @@ class Environment:
 
     @property
     def config(self):
-        return {"protocol": 1, "fixture": dict(self._fixture), "engine_seed": None}
+        config = {"protocol": 1, "fixture": dict(self._fixture), "engine_seed": None}
+        if self._fixture["level"] == 21:
+            config["fixture_setup"] = {"first_adventure": True, "fixed_deck": list(POOL_DECK),
+                                       "purchases": [], "selection": "fixture"}
+        return config
 
     def __enter__(self):
         self.start()
