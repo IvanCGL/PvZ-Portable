@@ -3,6 +3,16 @@
 import json
 
 VERSION = "adventure-spatial-v4"
+VERSIONS = {"baseline": VERSION, "roles": "pool-roles-v1", "focus": "pool-focus-v1"}
+ROLES = """Only Peashooter (slot 0) and Repeater (5) are sustained shooters.
+Sunflower (1) gives income, Cherry Bomb (2) is a single blast, Wall-nut (3) blocks
+without firing, Lily Pad (4) is only a base. A bare pad provides no firepower.
+There is no shovel or relocation action."""
+FOCUS = """Compare visible threats with actual shooters in each lane. Check whether a new
+right-firing shooter or blocker would face an approaching center or sit behind it.
+Weigh immediate defense against more income or bases. Collecting and saving sun
+for a shooter is an option even when cheaper plants are legal."""
+ADDITIONS = {"baseline": "", "roles": ROLES, "focus": FOCUS}
 ENCODING = "lawn-layers-v2"
 MIN_TICKS, MAX_TICKS = 100, 1000
 PLAN_LIMIT = 96
@@ -85,8 +95,12 @@ def compact_actions(obs, actions):
     return legal
 
 
-def build_input(observation, actions, remaining_calls, plan=None):
+def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline"):
     instructions = LEVEL_RULES[observation["adventure_level"]] + "\n" + INSTRUCTIONS
+    if variant != "baseline":
+        if observation["adventure_level"] != 21 or plan is not None:
+            raise ValueError("Pool prompt variants require level 21 and planning off")
+        instructions = ADDITIONS[variant] + "\n" + instructions
     fields = {"state": compact_state(observation), "legal_actions": compact_actions(observation, actions),
               "calls_left_including_this": remaining_calls, "n_ticks_range": [MIN_TICKS, MAX_TICKS]}
     if plan is not None:

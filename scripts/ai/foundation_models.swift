@@ -8,6 +8,7 @@ struct Request: Decodable {
     let prompt: String
     let choice_count: Int?
     let planning: Bool?
+    let pool_facts: Bool?
     let min_ticks: Int
     let max_ticks: Int
     let temperature: Double
@@ -43,6 +44,25 @@ struct Reply: Encodable {
 }
 
 func decisionSchema(_ request: Request) throws -> GenerationSchema {
+    // Snapshot probes run in their own sessions and cannot produce game actions.
+    if request.pool_facts == true {
+        let fields: [DynamicGenerationSchema.Property] = [
+            .init(name: "row", schema: .init(type: Int.self)),
+            .init(name: "passed", schema: .init(type: Bool.self)),
+            .init(name: "shooters", schema: .init(type: Int.self)),
+            .init(name: "role", schema: .init(type: String.self, guides: [
+                .anyOf(["shooter", "income", "blast", "block", "base"])
+            ])),
+            .init(name: "layers", schema: .init(type: String.self, guides: [
+                .anyOf(["bare", "pad", "stack"])
+            ])),
+            .init(name: "balance", schema: .init(type: Int.self)),
+            .init(name: "pending", schema: .init(type: Int.self)),
+            .init(name: "cooldown", schema: .init(type: Int.self)),
+            .init(name: "legal", schema: .init(type: Bool.self))
+        ]
+        return try GenerationSchema(root: .init(name: "PoolFacts", properties: fields), dependencies: [])
+    }
     let choice: DynamicGenerationSchema
     if let labels = request.choices, request.measure_only == true {
         choice = .init(type: String.self, guides: [.anyOf(labels)])

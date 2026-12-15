@@ -106,8 +106,11 @@ def check_compact_call(row, state, config, plan):
     prompt = json.loads(inputs["prompt"])
     choices = compact_choices(prompt, state)
     planning = config["planning"]
-    versions = {"day-columns-v1": "adventure-day-v3", "lawn-layers-v2": "adventure-spatial-v4"}
-    check(config["prompt_version"] == versions[config["state_encoding"]]
+    variants = ("pool-roles-v1", "pool-focus-v1")
+    versions = {"day-columns-v1": ("adventure-day-v3",), "lawn-layers-v2": ("adventure-spatial-v4", *variants)}
+    if config["prompt_version"] in variants:
+        check(state["adventure_level"] == 21 and not planning, "Invalid pool prompt configuration")
+    check(config["prompt_version"] in versions[config["state_encoding"]]
           and ("geometry" in prompt["state"]["board"]) == (config["state_encoding"] == "lawn-layers-v2"),
           "Unsupported model input version")
     check(equal(row["legal_actions"], choices) and len(choices) == inputs["choice_count"]

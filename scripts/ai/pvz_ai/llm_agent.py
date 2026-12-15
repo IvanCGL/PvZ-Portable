@@ -4,7 +4,7 @@ import time
 
 from .agents import AgentError, AgentLimit, Decision
 from .llm_backend import BackendError, Backend, strict_json
-from .llm_prompt import VERSION, ENCODING, MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
+from .llm_prompt import VERSIONS, ENCODING, MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
 from .transport import ProtocolError
 
 
@@ -37,15 +37,18 @@ def parse_output(text, actions, planning=False):
 class LLMAgent:
     name = "llm"
 
-    def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False):
+    def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline"):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
             raise ValueError("max_retries must be 0, 1 or 2")
         if type(planning) is not bool:
             raise ValueError("planning must be a boolean")
+        if variant not in VERSIONS or (variant != "baseline" and planning):
+            raise ValueError("Unknown prompt variant or unsupported planning mode")
         self.backend = backend
-        self.config = {**backend.config, "prompt_version": VERSION, "state_encoding": ENCODING,
+        self.variant = variant
+        self.config = {**backend.config, "prompt_version": VERSIONS[variant], "state_encoding": ENCODING,
                        "planning": planning, "plan_limit": PLAN_LIMIT if planning else 0,
                        "max_calls": max_calls, "max_retries": max_retries,
                        "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
@@ -76,7 +79,7 @@ class LLMAgent:
             remaining = self.config["max_calls"] - self.calls
             if remaining <= 0:
                 raise AgentLimit("call_limit")
-            inputs = build_input(observation, legal_actions, remaining, prior)
+            inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant)
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
                       "plan_before": prior, "plan_proposed": None, "budget": None,

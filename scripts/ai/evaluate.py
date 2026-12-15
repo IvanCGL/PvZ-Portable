@@ -11,6 +11,7 @@ import sys
 
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
+from pvz_ai.llm_prompt import VERSIONS
 
 
 def report(result):
@@ -30,11 +31,14 @@ def main():
     parser.add_argument("--max-seconds", type=float, help="Including reset (LLM 300, otherwise 60)")
     parser.add_argument("--llm-config", type=Path, help="Trusted API settings (default llm.example.json)")
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
+    parser.add_argument("--prompt", choices=VERSIONS, default="baseline", help="Pool LLM prompt (default baseline)")
     parser.add_argument("--max-calls", type=int, help="LLM attempts per episode including retries (default 90)")
     parser.add_argument("--max-retries", type=int, help="LLM retries per decision, 0 to 2 (default 1)")
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
+    if args.prompt != "baseline" and (not llm or args.level != 21 or args.plan):
+        parser.error("Pool prompt variants require --agent llm --level 21 without --plan")
     if args.plan and not llm:
         parser.error("--plan requires --agent llm")
     if args.agent != "random" and args.seed is not None:
@@ -53,7 +57,8 @@ def main():
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds)
         if llm:
             backend = FoundationModels.load(args.llm_config or Path(__file__).with_name("llm.example.json"))
-            agent = LLMAgent(backend, planning=args.plan, max_calls=90 if args.max_calls is None else args.max_calls,
+            agent = LLMAgent(backend, planning=args.plan, variant=args.prompt,
+                             max_calls=90 if args.max_calls is None else args.max_calls,
                              max_retries=1 if args.max_retries is None else args.max_retries)
         else:
             agent = RuleAgent() if args.agent == "rule" else RandomAgent(args.seed)
