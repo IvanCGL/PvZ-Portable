@@ -46,9 +46,25 @@ def check_spatial_state(state):
     check(not expected, "Missing plant in occupancy")
 
 
+def check_pool_facts(facts, state):
+    """Recompute the optional summary from packet prices and occupied main-layer IDs."""
+    sun = state["sun"]
+    funds = sum(sun[key] for key in ("balance", "pending"))
+    objects = [s["value_sun"] for s in state["collectible_sun"]]
+    ids = {p["id"] for p in state["plants"] if p["type"] in ("repeater", "peashooter")}
+    lanes = {str(r): len(ids.intersection(cell["main"] for cell in row))
+             for r, row in enumerate(state["board"]["occupancy"])}
+    check(equal(facts, dict(payable_sun=funds, uncollected_sun_values=objects,
+                            uncollected_sun_total=sum(objects), sustained_shooters_by_row=lanes,
+                            sun_shortfall_by_card={p["seed"]: max(p["cost_sun"] - funds, 0)
+                                                  for p in state["seed_packets"]})), "Wrong pool facts")
+
+
 def compact_choices(prompt, state):
     """Expand both compact versions from the trace without importing the encoder or game."""
     view = prompt["state"]
+    if "facts" in prompt:
+        check_pool_facts(prompt["facts"], state)
     for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave"):
         check(equal(view[key], state[key]), f"Wrong {key}")
     board = view["board"]
@@ -106,7 +122,9 @@ def check_compact_call(row, state, config, plan):
     prompt = json.loads(inputs["prompt"])
     choices = compact_choices(prompt, state)
     planning = config["planning"]
-    variants = ("pool-roles-v1", "pool-focus-v1")
+    variants = ("pool-roles-v1", "pool-focus-v1", "pool-economy-v1")
+    check(("facts" in prompt) == (config["prompt_version"] == "pool-economy-v1")
+          and "question" not in prompt, "Unexpected facts or question in game request")
     versions = {"day-columns-v1": ("adventure-day-v3",), "lawn-layers-v2": ("adventure-spatial-v4", *variants)}
     if config["prompt_version"] in variants:
         check(state["adventure_level"] == 21 and not planning, "Invalid pool prompt configuration")

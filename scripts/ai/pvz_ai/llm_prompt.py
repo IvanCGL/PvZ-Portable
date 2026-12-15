@@ -3,7 +3,8 @@
 import json
 
 VERSION = "adventure-spatial-v4"
-VERSIONS = {"baseline": VERSION, "roles": "pool-roles-v1", "focus": "pool-focus-v1"}
+VERSIONS = {"baseline": VERSION, "roles": "pool-roles-v1", "focus": "pool-focus-v1",
+            "facts": "pool-economy-v1"}
 ROLES = """Only Peashooter (slot 0) and Repeater (5) are sustained shooters.
 Sunflower (1) gives income, Cherry Bomb (2) is a single blast, Wall-nut (3) blocks
 without firing, Lily Pad (4) is only a base. A bare pad provides no firepower.
@@ -95,19 +96,40 @@ def compact_actions(obs, actions):
     return legal
 
 
+def pool_facts(obs):
+    """Summarize public state only. Packet availability still comes from legal_actions."""
+    payable = obs["sun"]["balance"] + obs["sun"]["pending"]
+    loose = [s["value_sun"] for s in obs["collectible_sun"]]
+    shooters = {str(r): 0 for r in range(obs["board"]["rows"])}
+    for plant in obs["plants"]:  # Live entities, one record per ID, including idle shooters.
+        if plant["type"] in ("peashooter", "repeater"):
+            shooters[str(plant["row"])] += 1
+    return {"payable_sun": payable, "uncollected_sun_values": loose,
+            "uncollected_sun_total": sum(loose),
+            "sun_shortfall_by_card": {c["seed"]: max(0, c["cost_sun"] - payable)
+                                      for c in obs["seed_packets"]},
+            "sustained_shooters_by_row": shooters}
+
+
+def serialize_prompt(fields):
+    # One JSON member per line for SDK component counts. Embedded newlines stay escaped.
+    return "{\n" + ",\n".join(json.dumps({key: value}, separators=(",", ":"), allow_nan=False,
+                                         ensure_ascii=False)[1:-1] for key, value in fields.items()) + "\n}"
+
+
 def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline"):
     instructions = LEVEL_RULES[observation["adventure_level"]] + "\n" + INSTRUCTIONS
+    fields = {"state": compact_state(observation), "legal_actions": compact_actions(observation, actions),
+              "calls_left_including_this": remaining_calls, "n_ticks_range": [MIN_TICKS, MAX_TICKS]}
     if variant != "baseline":
         if observation["adventure_level"] != 21 or plan is not None:
             raise ValueError("Pool prompt variants require level 21 and planning off")
-        instructions = ADDITIONS[variant] + "\n" + instructions
-    fields = {"state": compact_state(observation), "legal_actions": compact_actions(observation, actions),
-              "calls_left_including_this": remaining_calls, "n_ticks_range": [MIN_TICKS, MAX_TICKS]}
+        if variant == "facts":
+            fields["facts"] = pool_facts(observation)
+        else:
+            instructions = ADDITIONS[variant] + "\n" + instructions
     if plan is not None:
         fields["plan"] = plan
         instructions += PLAN_INSTRUCTIONS
-    # One JSON member per line for SDK component counts. Embedded newlines stay escaped.
-    prompt = "{\n" + ",\n".join(json.dumps({key: value}, separators=(",", ":"), allow_nan=False,
-                                        ensure_ascii=False)[1:-1] for key, value in fields.items()) + "\n}"
-    return {"instructions": instructions, "prompt": prompt, "choice_count": len(actions),
+    return {"instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
             "planning": plan is not None, "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}

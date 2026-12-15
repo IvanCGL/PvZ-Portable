@@ -9,6 +9,7 @@ struct Request: Decodable {
     let choice_count: Int?
     let planning: Bool?
     let pool_facts: Bool?
+    let single_fact: Bool?
     let min_ticks: Int
     let max_ticks: Int
     let temperature: Double
@@ -45,6 +46,11 @@ struct Reply: Encodable {
 
 func decisionSchema(_ request: Request) throws -> GenerationSchema {
     // Snapshot probes run in their own sessions and cannot produce game actions.
+    if request.single_fact == true {
+        return try GenerationSchema(root: .init(name: "Answer", properties: [
+            .init(name: "answer", schema: .init(type: Int.self))
+        ]), dependencies: [])
+    }
     if request.pool_facts == true {
         let fields: [DynamicGenerationSchema.Property] = [
             .init(name: "row", schema: .init(type: Int.self)),
@@ -97,7 +103,7 @@ func preflight(_ request: Request, model: SystemLanguageModel, session: Language
     result.components["schema"] = try? await model.tokenCount(for: schema)
     result.components["prompt"] = try? await model.tokenCount(for: request.prompt)
     for line in request.prompt.split(separator: "\n") {
-        for name in ["state", "legal_actions", "plan"] where line.hasPrefix("\"\(name)\":") {
+        for name in ["state", "legal_actions", "plan", "facts", "question"] where line.hasPrefix("\"\(name)\":") {
             result.components[name] = try? await model.tokenCount(for: String(line))
         }
     }
