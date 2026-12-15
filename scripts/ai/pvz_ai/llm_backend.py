@@ -20,7 +20,11 @@ class Backend(Protocol):
 
 
 class BackendError(Exception):
-    """Only stable public error codes cross the adapter boundary."""
+    """A stable public code plus optional SDK preflight diagnostics."""
+
+    def __init__(self, code, budget=None):
+        super().__init__(code)
+        self.budget = budget
 
 
 def strict_json(text):
@@ -60,7 +64,14 @@ class FoundationModels:
         return {"backend": "apple_foundation_models", **asdict(self)}
 
     def generate(self, inputs):
-        request = dict(inputs, model=self.model, temperature=self.temperature,
+        return self._request(inputs, measure_only=False)
+
+    def measure(self, inputs):
+        """Count a prospective request without invoking generation."""
+        return self._request(inputs, measure_only=True)["budget"]
+
+    def _request(self, inputs, measure_only):
+        request = dict(inputs, measure_only=measure_only, model=self.model, temperature=self.temperature,
                        max_output_tokens=self.max_output_tokens)
         try:
             process = subprocess.run(
@@ -84,10 +95,12 @@ class FoundationModels:
         if "error" in response:
             code = response["error"]
             if code not in ("unsupported_model", "model_unavailable", "invalid_request", "context_limit",
-                            "rate_limited", "refusal", "decoding_failure", "unsupported_guide",
-                            "unsupported_locale", "api_error"):
+                            "context_budget", "context_unavailable", "rate_limited", "refusal", "decoding_failure",
+                            "unsupported_guide", "unsupported_locale", "api_error"):
                 code = "api_error"
-            raise BackendError(code)
-        if not isinstance(response.get("output"), str):
+            raise BackendError(code, response.get("budget"))
+        if not isinstance(response.get("budget"), dict):
+            raise BackendError("missing_context_budget")
+        if not measure_only and not isinstance(response.get("output"), str):
             raise BackendError("api_invalid_response")
         return response

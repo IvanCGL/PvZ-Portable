@@ -17,7 +17,89 @@ def equal(a, b):
     return json.dumps(a, sort_keys=True, allow_nan=False) == json.dumps(b, sort_keys=True, allow_nan=False)
 
 
-def check_call(row, state, config):
+def compact_choices(prompt, state):
+    """Expand day-columns-v1 from the trace without importing the encoder or game."""
+    view = prompt["state"]
+    for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave"):
+        check(equal(view[key], state[key]), f"Wrong {key}")
+    board = view["board"]
+    terrain = [([row] * board["cols"] if isinstance(row, str) else row) for row in board["terrain"]]
+    check(equal(dict(board, terrain=terrain), {k: state["board"][k] for k in ("rows", "cols", "terrain")}),
+          "Wrong terrain")
+    for field, original, columns in (
+            ("cards", "seed_packets", "slot seed cost_sun active cooldown_ticks"),
+            ("plants", "plants", "row col type hp state asleep"),
+            ("zombies", "zombies", "row x_px y_px type state body helmet shield flying"),
+            ("mowers", "mowers", "row type state x_px y_px"),
+            ("tokens", "collectible_sun", "source value_sun x_px y_px")):
+        expected = [{"source": None, **obj, **obj.get("health", {})} for obj in state[original]]
+        check(equal(view[field], [[obj[k] for k in columns.split()] for obj in expected]), f"Wrong {field}")
+
+    legal = prompt["legal_actions"]
+    check(set(legal) <= {"wait", "plant", "collect_sun"}, "Unknown legal action")
+    indexed = {}
+
+    def add(index, **action):
+        check(type(index) is int and index not in indexed, "Invalid or duplicate choice")
+        indexed[index] = action
+
+    if "wait" in legal:
+        add(legal["wait"], type="wait")
+    for slot, cells in legal.get("plant", {}).items():
+        check(str(int(slot)) == slot and cells, "Invalid slot")
+        for i, row, col in cells:
+            add(i, type="plant", slot=int(slot), row=row, col=col)
+    for i, token in legal.get("collect_sun", []):
+        check(type(token) is int and 0 <= token < len(state["collectible_sun"]), "Invalid token")
+        add(i, type="collect_sun", id=state["collectible_sun"][token]["id"])
+    check(indexed and set(indexed) == set(range(len(indexed))), "Noncontiguous choices")
+    return [indexed[i] for i in range(len(indexed))]
+
+
+def check_compact_call(row, state, config, plan):
+    inputs = row["input"]
+    prompt = json.loads(inputs["prompt"])
+    choices = compact_choices(prompt, state)
+    planning = config["planning"]
+    check(config["prompt_version"] == "adventure-day-v3" and config["state_encoding"] == "day-columns-v1",
+          "Unsupported model input version")
+    check(equal(row["legal_actions"], choices) and len(choices) == inputs["choice_count"]
+          and row["elapsed_ns"] >= 0 and prompt["calls_left_including_this"] == config["max_calls"] - row["call"] + 1 > 0
+          and 1 <= row["attempt"] <= 1 + config["max_retries"]
+          and prompt["n_ticks_range"] == [inputs["min_ticks"], inputs["max_ticks"]]
+          == [config["min_ticks"], config["max_ticks"]], "Wrong compact request")
+    check(inputs["planning"] is planning and ("plan" in prompt) == planning
+          and prompt.get("plan") == plan == row["plan_before"], "Incorrect prior plan")
+    budget = row["budget"]
+    if budget is not None:
+        estimate = budget.get("estimated_input")
+        check(budget["output_reserve"] == config["max_output_tokens"] and budget["margin"] > 0
+              and budget["capacity"] > 0, "Invalid context reserve")
+        if estimate is None:
+            check(row["error"] == "context_unavailable", "Missing preflight")
+        else:
+            fits = estimate + budget["margin"] + budget["output_reserve"] <= budget["capacity"]
+            check(fits == (row["error"] != "context_budget"), "Wrong context decision")
+    elif config["backend"] == "apple_foundation_models":
+        check(row["error"] and row["error"] not in ("context_budget", "context_unavailable"), "Missing budget")
+    if row["error"]:
+        check(row["plan_proposed"] is None, "Proposal accepted on failed call")
+        return None
+    output = json.loads(row["output"])
+    proposal = output.get("plan")
+    check(set(output) == ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"})
+          and proposal == row["plan_proposed"]
+          and (not planning or isinstance(proposal, str) and proposal.isprintable()
+               and len(proposal) <= config["plan_limit"]), "Invalid proposal")
+    choice, ticks = output["choice"], output["n_ticks"]
+    check(type(choice) is int and 0 <= choice < len(choices) and type(ticks) is int
+          and inputs["min_ticks"] <= ticks <= inputs["max_ticks"], "Invalid indexed decision")
+    return choices, choices[choice], ticks
+
+
+def check_call(row, state, config, plan=None):
+    if "state_encoding" in config:
+        return check_compact_call(row, state, config, plan)
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
     visible = prompt["state"]
@@ -64,6 +146,8 @@ def read_episodes(lines):
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
             config = row["config"]
+            plan = "" if llm and config.get("planning") else None
+            proposal = None
             usage = {}
             calls = retries = attempt = 0
             errors = Counter()
@@ -76,7 +160,8 @@ def read_episodes(lines):
             retries += int(attempt > 1)
             check(llm and pending is None and accepted is None and row["call"] == calls
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
-            accepted = check_call(row, state, config)
+            accepted = check_call(row, state, config, plan)
+            proposal = row.get("plan_proposed")
             for key in ("input_tokens", "output_tokens", "total_tokens"):
                 tokens = (row["usage"] or {}).get(key)
                 check(tokens is None or type(tokens) is int and tokens >= 0, "Invalid token count")
@@ -106,6 +191,11 @@ def read_episodes(lines):
                   and after["tick"] == state["tick"] + executed, "Broken step accounting")
             check(after["terminal"]["done"] == (row["stop_reason"] == "terminal"),
                   "Unexpected step boundary")
+            if plan is not None:
+                check(equal(row["plan_commit"], {"call": calls, "plan": proposal}), "Incorrect plan commit")
+                plan = proposal
+            else:
+                check("plan_commit" not in row, "Unexpected plan commit")
             steps += 1
             ticks += executed
             state, pending = after, None
@@ -140,7 +230,7 @@ def main():
         with args.trajectory.open(encoding="utf-8") as stream:
             for result in read_episodes(stream):
                 print(json.dumps(result))
-    except (OSError, KeyError, ValueError, TypeError) as error:
+    except (OSError, KeyError, ValueError, TypeError, IndexError, AttributeError) as error:
         print(f"Invalid trajectory: {error}", file=sys.stderr)
         return 1
     return 0

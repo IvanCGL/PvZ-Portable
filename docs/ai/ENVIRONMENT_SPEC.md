@@ -10,6 +10,8 @@ Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_00
 
 [Task 009](../reports/TASK_009_MULTI_LANE_ENVIRONMENT.md) extends the same worker, agent interfaces and recorder to first-time Adventure 1-4. The CLI accepts `--level 1` (default) and `--level 4`. Python accepts `Environment(executable, resources, level=4)` and `env.reset(level=1)`. A successful explicit switch sets the selection for subsequent resets.
 
+[Task 009B](../reports/TASK_009B_LLM_CONTEXT_BUDGET.md#run) gives the LLM a compact view of those public states and all legal actions. Rebuild the Swift helper before using the updated CLI. `--agent llm` uses no memory by default. Add `--plan` or use `LLMAgent(backend, planning=True)` with the shared Runner to carry one short model-written plan across confirmed steps. Preflight checks include the output reserve. The C++ wire format is unchanged.
+
 ### Implemented Adventure episodes
 
 | Fixture | Integer level | Playable rows | Starting sun | Waves | Reset tutorial | Reward |

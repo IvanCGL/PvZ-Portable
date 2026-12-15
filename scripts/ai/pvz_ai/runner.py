@@ -204,9 +204,13 @@ class Runner:
                 result.reason = "wall_limit"
                 return
             step = self.env.step(decision.action, requested, deadline=deadline)
+            # Environment has confirmed identity, revision and executed ticks.
+            confirm = getattr(self.agent, "confirm_step", None)
+            commit = confirm() if confirm else None
             result.steps += 1
             result.ticks += step["executed_ticks"]
-            self._record("transition", result, index=result.steps, **step)
+            metadata = {"plan_commit": commit} if commit is not None else {}
+            self._record("transition", result, index=result.steps, **step, **metadata)
             if self.on_step:
                 self.on_step(obs, decision.action, step)
             obs = step["observation"]

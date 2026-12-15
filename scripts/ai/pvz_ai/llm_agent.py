@@ -1,71 +1,103 @@
-"""A stateless-per-turn language policy with bounded, observable attempts."""
+"""One indexed action per request, with an optional confirmation-bound plan."""
 
 import time
 
 from .agents import AgentError, AgentLimit, Decision
-from .llm_backend import Backend, BackendError, strict_json
-from .llm_prompt import VERSION, MIN_TICKS, MAX_TICKS, build_input
+from .llm_backend import BackendError, Backend, strict_json
+from .llm_prompt import VERSION, ENCODING, MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
 from .transport import ProtocolError
 
 
-def parse_output(text, choices, actions):
+def parse_output(text, actions, planning=False):
     try:
         answer = strict_json(text)
     except (ValueError, ProtocolError, RecursionError) as exc:
         raise AgentError("invalid_json") from exc
-    if not isinstance(answer, dict) or set(answer) != {"choice", "n_ticks"}:
+    if not isinstance(answer, dict):
         raise AgentError("invalid_shape")
-    if answer["choice"] not in choices:
+    if planning and "plan" not in answer:
+        raise AgentError("missing_plan")
+    if set(answer) != ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"}):
+        raise AgentError("invalid_shape")
+    choice = answer["choice"]
+    if type(choice) is not int or not 0 <= choice < len(actions):
         raise AgentError("invalid_choice")
     ticks = answer["n_ticks"]
     if type(ticks) is not int or not MIN_TICKS <= ticks <= MAX_TICKS:
         raise AgentError("invalid_ticks")
-    return Decision(actions[choices.index(answer["choice"])], ticks)
+    plan = answer.get("plan")
+    if planning:
+        if not isinstance(plan, str) or not plan.isprintable():
+            raise AgentError("invalid_plan")
+        if len(plan) > PLAN_LIMIT:
+            raise AgentError("plan_too_long")
+    return Decision(actions[choice], ticks), plan
 
 
 class LLMAgent:
     name = "llm"
 
-    def __init__(self, backend: Backend, max_calls=90, max_retries=1):
+    def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
             raise ValueError("max_retries must be 0, 1 or 2")
+        if type(planning) is not bool:
+            raise ValueError("planning must be a boolean")
         self.backend = backend
-        self.config = {**backend.config, "prompt_version": VERSION, "max_calls": max_calls,
-                       "max_retries": max_retries, "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
+        self.config = {**backend.config, "prompt_version": VERSION, "state_encoding": ENCODING,
+                       "planning": planning, "plan_limit": PLAN_LIMIT if planning else 0,
+                       "max_calls": max_calls, "max_retries": max_retries,
+                       "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
         self.reset(1)
 
     def reset(self, episode_index):
         self.calls = 0
         self._records = []
+        self.plan = "" if self.config["planning"] else None
+        self._pending = None
+
+    def confirm_step(self):
+        """Only the runner calls this, after a validated step. Empty text clears memory."""
+        if self._pending is None:
+            return None
+        self.plan, self._pending = self._pending, None
+        return {"call": self.calls, "plan": self.plan}
 
     def drain_calls(self):
         records, self._records = self._records, []
         return records
 
     def decide(self, observation, legal_actions):
+        self._pending = None
+        planning = self.config["planning"]
+        prior = self.plan if planning else None
         for attempt in range(1, self.config["max_retries"] + 2):
             remaining = self.config["max_calls"] - self.calls
             if remaining <= 0:
                 raise AgentLimit("call_limit")
-            inputs = build_input(observation, legal_actions, remaining)
+            inputs = build_input(observation, legal_actions, remaining, prior)
             self.calls += 1
-            record = {"call": self.calls, "attempt": attempt, "input": inputs,
+            record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
+                      "plan_before": prior, "plan_proposed": None, "budget": None,
                       "output": None, "usage": None, "error": "interrupted"}
             start = time.perf_counter_ns()
             try:
                 response = self.backend.generate(inputs)
+                record["budget"] = response.get("budget")
                 record["output"] = response["output"]
                 usage = response.get("usage")
                 if isinstance(usage, dict):
                     record["usage"] = {k: usage[k] for k in ("input_tokens", "output_tokens", "total_tokens")
                                        if type(usage.get(k)) is int and usage[k] >= 0} or None
-                decision = parse_output(response["output"], inputs["choices"], legal_actions)
+                decision, proposal = parse_output(response["output"], legal_actions, planning)
+                record["plan_proposed"] = self._pending = proposal
                 record["error"] = None
                 return decision
             except (BackendError, AgentError) as exc:
                 code = str(exc)
+                if isinstance(exc, BackendError):
+                    record["budget"] = exc.budget
                 record["error"] = code
                 retryable = isinstance(exc, AgentError) or code in (
                     "api_timeout", "api_transport", "api_error", "decoding_failure")
