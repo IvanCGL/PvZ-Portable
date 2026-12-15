@@ -1,0 +1,132 @@
+"""Offline checks only. Synthetic CLI events never enter experimental data."""
+
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from compare_backends import execute, inputs_for, jobs, review
+from pvz_ai import LLMAgent
+from pvz_ai.codex_cli import CodexCLI, classify, decode, environment, run, schema, VERSION
+from pvz_ai.llm_backend import BackendError
+from read_trajectory import compact_choices
+
+
+def events(text, item_type="agent_message"):
+    rows = [{"type": "thread.started", "thread_id": "offline"},
+            {"type": "turn.started"},
+            {"type": "item.completed", "item": {"type": item_type, "text": text}},
+            {"type": "turn.completed", "usage": {"input_tokens": 50, "output_tokens": 10,
+                                                 "cached_input_tokens": 20, "other": "ignored"}}]
+    return b"\n".join(json.dumps(r).encode() for r in rows)
+
+
+class CodexTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.case, _ = next(jobs("probe"))
+        cls.req = inputs_for(cls.case, "original")
+
+    def test_public_pairing(self):
+        pairs = list(jobs("codex"))
+        self.assertEqual(pairs, list(jobs("apple")))
+        self.assertEqual(len(pairs), 32)
+        for x, key in pairs:
+            req = inputs_for(x, key)
+            prompt = json.loads(req["prompt"])
+            self.assertEqual(compact_choices(prompt, x["observation"]), x["legal_actions"])
+            self.assertEqual(set(prompt) - {"question"},
+                             {"state", "legal_actions", "n_ticks_range", "calls_left_including_this"})
+            self.assertEqual(prompt["calls_left_including_this"], 450)
+            self.assertEqual(req, inputs_for(dict(x, labels={}, run_id="redacted"), key))
+            if key != "original":
+                self.assertEqual(schema(req)["properties"], {"answer": {"type": "integer"}})
+
+    def test_schema_and_events(self):
+        spec = schema(self.req)
+        self.assertEqual(spec["properties"]["choice"]["maximum"], len(self.case["legal_actions"]) - 1)
+        for s in ('{}', '{"choice":0,"n_ticks":true}', '{"choice":-1,"n_ticks":100}',
+                  '{"choice":0,"n_ticks":1001}', '{"choice":0,"n_ticks":99}',
+                  '{"choice":0,"choice":1,"n_ticks":100}', '{"choice":0,"n_ticks":100,"extra":2}'):
+            with self.assertRaises(BackendError):
+                decode(0, events(s), b"", spec)
+        with self.assertRaisesRegex(BackendError, "unexpected_tool"):
+            decode(0, events("irrelevant", "command_execution"), b"", spec)
+        for raw in (b"invalid", b"", events("{}") + b"\n" + events("{}")):
+            with self.assertRaisesRegex(BackendError, "cli_events"):
+                decode(0, raw, b"", spec)
+        reply = decode(0, events('{"answer":0}'), b"", schema({"single_fact": True}))
+        self.assertEqual(reply["usage"], {"input_tokens": 50, "output_tokens": 10, "cached_input_tokens": 20})
+
+    @patch("pvz_ai.codex_cli.shutil.which", return_value="/test/codex")
+    @patch("pvz_ai.codex_cli.isolated", side_effect=lambda args: args)
+    @patch("pvz_ai.codex_cli.run")
+    def test_agent_and_isolation(self, invoke, *_):
+        invoke.side_effect = [(0, f"codex-cli {VERSION}".encode(), b""),
+                              (0, b"", b"Logged in using ChatGPT\n"),
+                              (0, events('{"choice":1,"n_ticks":100}'), b"")]
+        agent = LLMAgent(CodexCLI(), max_retries=0, max_calls=450)
+        decision = agent.decide(self.case["observation"], self.case["legal_actions"])
+        self.assertEqual(decision.action, self.case["legal_actions"][1])
+        args, folder, _, payload = invoke.call_args.args
+        self.assertFalse(Path(folder).exists())
+        for flag in ("--ephemeral", "--ignore-user-config", "--no-daemon", "read-only",
+                     'forced_login_method="chatgpt"', "--output-schema"):
+            self.assertIn(flag, args)
+        self.assertNotIn("resume", args)
+        self.assertEqual(payload.decode(), self.req["instructions"] + "\n\n" + self.req["prompt"])
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "dummy", "CODEX_API_KEY": "dummy",
+                                     "CODEX_THREAD_ID": "dummy", "OPENAI_BASE_URL": "dummy"}):
+            self.assertFalse(set(environment()) & {"OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_THREAD_ID",
+                                                    "OPENAI_BASE_URL"})
+
+    @patch("pvz_ai.codex_cli.shutil.which", return_value="/test/codex")
+    @patch("pvz_ai.codex_cli.run")
+    def test_reject_other_login(self, invoke, *_):
+        invoke.side_effect = [(0, f"codex-cli {VERSION}".encode(), b""), (0, b"", b"API login")]
+        with self.assertRaisesRegex(BackendError, "chatgpt_login_required"):
+            CodexCLI().generate(self.req)
+        self.assertEqual(invoke.call_count, 2)
+
+    def test_failure_classes_and_timeout(self):
+        for text, code in (("401 unauthorized", "authentication"), ("usage limit reached", "quota"),
+                           ("429", "rate_limited"), ("403 forbidden", "permission"),
+                           ("model_not_found", "model_unavailable"), ("invalid schema", "schema_rejected")):
+            self.assertEqual(classify(text), code)
+        with TemporaryDirectory() as folder, self.assertRaisesRegex(BackendError, "api_timeout"):
+            run([sys.executable, "-c", "import time; time.sleep(5)"], folder, 0.1)
+
+    def test_blocker_ends_batch(self):
+        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=BackendError("quota")) as call:
+            path = Path(folder) / "offline"
+            with path.open("x") as stream:
+                execute("codex", CodexCLI(), stream)
+            summary = review(path, "codex")
+            self.assertEqual((call.call_count, summary["unattempted"], summary["stop"]), (1, 31, "quota"))
+            self.assertIsNone(summary["tasks"]["payable"]["correct"])
+            self.assertIsNone(summary["usage"])
+            self.assertEqual(summary["tasks"]["gap"]["attempts"], 0)
+
+    def test_deadline_prevents_generation(self):
+        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate") as call:
+            path = Path(folder) / "offline"
+            with path.open("x") as stream, patch("compare_backends.time.monotonic", side_effect=[0, 901]):
+                execute("codex", CodexCLI(), stream)
+            summary = review(path, "codex")
+            self.assertEqual((call.call_count, summary["unattempted"], summary["stop"]), (0, 32, "batch_timeout"))
+
+    def test_no_retry_on_timeout(self):
+        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate",
+                                                         side_effect=BackendError("api_timeout")) as call:
+            path = Path(folder) / "offline"
+            with path.open("x") as stream:
+                execute("codex", CodexCLI(), stream)
+            report = review(path, "codex")
+            self.assertEqual((call.call_count, report["stop"], report["valid"]), (1, "api_timeout", 0))
+
+
+if __name__ == "__main__":
+    unittest.main()
