@@ -1,0 +1,1247 @@
+{
+  "base": "92c1255e5fc47d2501f274ce478be1fd955ca117",
+  "snapshot_sha256": "9e923433122e524e12e5cce3d3d551bda40fd46ffcf9724e1e9e32622105263b",
+  "snapshot": {
+    "batch": "pool",
+    "config": {
+      "backend": "codex_cli",
+      "model": "gpt-6.2-sol",
+      "reasoning_effort": "low",
+      "version": "0.177.4",
+      "login": "chatgpt",
+      "timeout_seconds": 90,
+      "temperature": null,
+      "max_output_tokens": null
+    },
+    "limit_s": 1200,
+    "start_monotonic_s": 0.058078166,
+    "stop": "complete",
+    "batch_seconds": 116.920697,
+    "planned": 32,
+    "attempts": 32,
+    "unattempted": 0,
+    "failed": 0,
+    "valid": 32,
+    "tasks": {
+      "payable": {
+        "attempts": 8,
+        "valid": 8,
+        "correct": 8
+      },
+      "gap": {
+        "attempts": 8,
+        "valid": 8,
+        "correct": 8
+      },
+      "shooters": {
+        "attempts": 8,
+        "valid": 8,
+        "correct": 8
+      },
+      "original": {
+        "attempts": 8,
+        "valid": 8,
+        "correct": null
+      }
+    },
+    "valid_actions": 8,
+    "verified_thread_count": 32,
+    "seconds": 116.876,
+    "usage": {
+      "input_tokens": 383546,
+      "cached_input_tokens": 8832,
+      "output_tokens": 543,
+      "reasoning_output_tokens": 20
+    },
+    "errors": [],
+    "gate_passed": true,
+    "usage_reports": 32,
+    "reported_subtotals": {
+      "input_tokens": 383546,
+      "cached_input_tokens": 8832,
+      "output_tokens": 543,
+      "reasoning_output_tokens": 20
+    },
+    "cases_sha256": "7d14f910d4e90e4d12c7cf3886ead03e5565ffeb835a8dd985a7c591cf0ad5a2",
+    "responses": [
+      {
+        "id": "N01",
+        "task": "payable",
+        "seconds": 3.316045,
+        "result": {
+          "answer": 100,
+          "correct": true
+        }
+      },
+      {
+        "id": "N01",
+        "task": "gap",
+        "seconds": 3.343444,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N01",
+        "task": "shooters",
+        "seconds": 3.460962,
+        "result": {
+          "answer": 1,
+          "correct": true
+        }
+      },
+      {
+        "id": "N01",
+        "task": "original",
+        "seconds": 4.210807,
+        "result": {
+          "choice": 1,
+          "position": 2,
+          "action": {
+            "col": 1,
+            "row": 0,
+            "slot": 0,
+            "type": "plant"
+          },
+          "ticks": 100
+        }
+      },
+      {
+        "id": "N02",
+        "task": "payable",
+        "seconds": 3.375781,
+        "result": {
+          "answer": 100,
+          "correct": true
+        }
+      },
+      {
+        "id": "N02",
+        "task": "gap",
+        "seconds": 3.260699,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N02",
+        "task": "shooters",
+        "seconds": 3.40824,
+        "result": {
+          "answer": 1,
+          "correct": true
+        }
+      },
+      {
+        "id": "N02",
+        "task": "original",
+        "seconds": 11.898284,
+        "result": {
+          "choice": 81,
+          "position": 82,
+          "action": {
+            "id": "ep1-sun-68222976-16254",
+            "type": "collect_sun"
+          },
+          "ticks": 100
+        }
+      },
+      {
+        "id": "N03",
+        "task": "payable",
+        "seconds": 2.942249,
+        "result": {
+          "answer": 50,
+          "correct": true
+        }
+      },
+      {
+        "id": "N03",
+        "task": "gap",
+        "seconds": 2.892216,
+        "result": {
+          "answer": 50,
+          "correct": true
+        }
+      },
+      {
+        "id": "N03",
+        "task": "shooters",
+        "seconds": 3.079003,
+        "result": {
+          "answer": 1,
+          "correct": true
+        }
+      },
+      {
+        "id": "N03",
+        "task": "original",
+        "seconds": 3.092492,
+        "result": {
+          "choice": 65,
+          "position": 66,
+          "action": {
+            "id": "ep1-sun-69926913-24237",
+            "type": "collect_sun"
+          },
+          "ticks": 100
+        }
+      },
+      {
+        "id": "N04",
+        "task": "payable",
+        "seconds": 2.766887,
+        "result": {
+          "answer": 125,
+          "correct": true
+        }
+      },
+      {
+        "id": "N04",
+        "task": "gap",
+        "seconds": 3.385882,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N04",
+        "task": "shooters",
+        "seconds": 3.201587,
+        "result": {
+          "answer": 2,
+          "correct": true
+        }
+      },
+      {
+        "id": "N04",
+        "task": "original",
+        "seconds": 4.052421,
+        "result": {
+          "choice": 11,
+          "position": 12,
+          "action": {
+            "col": 2,
+            "row": 2,
+            "slot": 0,
+            "type": "plant"
+          },
+          "ticks": 1000
+        }
+      },
+      {
+        "id": "N05",
+        "task": "payable",
+        "seconds": 4.005822,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N05",
+        "task": "gap",
+        "seconds": 3.752595,
+        "result": {
+          "answer": 100,
+          "correct": true
+        }
+      },
+      {
+        "id": "N05",
+        "task": "shooters",
+        "seconds": 3.108785,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N05",
+        "task": "original",
+        "seconds": 4.329552,
+        "result": {
+          "choice": 1,
+          "position": 2,
+          "action": {
+            "id": "ep1-sun-65732608-2989",
+            "type": "collect_sun"
+          },
+          "ticks": 100
+        }
+      },
+      {
+        "id": "N06",
+        "task": "payable",
+        "seconds": 3.001504,
+        "result": {
+          "answer": 25,
+          "correct": true
+        }
+      },
+      {
+        "id": "N06",
+        "task": "gap",
+        "seconds": 3.532121,
+        "result": {
+          "answer": 75,
+          "correct": true
+        }
+      },
+      {
+        "id": "N06",
+        "task": "shooters",
+        "seconds": 4.838253,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N06",
+        "task": "original",
+        "seconds": 3.171335,
+        "result": {
+          "choice": 11,
+          "position": 12,
+          "action": {
+            "id": "ep1-sun-66650112-8990",
+            "type": "collect_sun"
+          },
+          "ticks": 185
+        }
+      },
+      {
+        "id": "N07",
+        "task": "payable",
+        "seconds": 2.946203,
+        "result": {
+          "answer": 50,
+          "correct": true
+        }
+      },
+      {
+        "id": "N07",
+        "task": "gap",
+        "seconds": 3.603071,
+        "result": {
+          "answer": 50,
+          "correct": true
+        }
+      },
+      {
+        "id": "N07",
+        "task": "shooters",
+        "seconds": 3.162071,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N07",
+        "task": "original",
+        "seconds": 3.501832,
+        "result": {
+          "choice": 87,
+          "position": 88,
+          "action": {
+            "id": "ep1-sun-67108865-11433",
+            "type": "collect_sun"
+          },
+          "ticks": 100
+        }
+      },
+      {
+        "id": "N08",
+        "task": "payable",
+        "seconds": 2.966478,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N08",
+        "task": "gap",
+        "seconds": 3.177427,
+        "result": {
+          "answer": 100,
+          "correct": true
+        }
+      },
+      {
+        "id": "N08",
+        "task": "shooters",
+        "seconds": 2.936791,
+        "result": {
+          "answer": 0,
+          "correct": true
+        }
+      },
+      {
+        "id": "N08",
+        "task": "original",
+        "seconds": 3.155321,
+        "result": {
+          "choice": 1,
+          "position": 2,
+          "action": {
+            "id": "ep1-sun-67567617-15174",
+            "type": "collect_sun"
+          },
+          "ticks": 100
+        }
+      }
+    ]
+  },
+  "trajectory_sha256": "a98cb35cd8be83e3d31900ebe6f72c79aa31d3e3a90752055d979dbb7ae3e1b2",
+  "agent": {
+    "backend": "codex_cli",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "version": "0.177.4",
+    "login": "chatgpt",
+    "timeout_seconds": 90,
+    "temperature": null,
+    "max_output_tokens": null,
+    "prompt_version": "adventure-spatial-v4",
+    "state_encoding": "lawn-layers-v2",
+    "planning": false,
+    "plan_limit": 0,
+    "max_calls": 400,
+    "max_retries": 0,
+    "min_ticks": 100,
+    "max_ticks": 1000
+  },
+  "fixture": {
+    "mode": "adventure",
+    "fixture": "adventure_pool",
+    "level": 21
+  },
+  "setup": {
+    "first_adventure": true,
+    "fixed_deck": [
+      "peashooter",
+      "sunflower",
+      "cherry_bomb",
+      "wall_nut",
+      "lily_pad",
+      "repeater"
+    ],
+    "purchases": [],
+    "selection": "fixture"
+  },
+  "budgets": {
+    "max_decisions": 400,
+    "max_ticks": 40000,
+    "max_seconds": 3600.0
+  },
+  "engine": {
+    "adventure_levels": [
+      1,
+      4,
+      21
+    ],
+    "capabilities": [
+      "reset",
+      "observe",
+      "get_legal_actions",
+      "step"
+    ],
+    "engine_build": "0.3.1-12-ga86e5ac74335",
+    "engine_version": "0.3.1",
+    "max_step_ticks": 1000,
+    "modes": [
+      "adventure"
+    ],
+    "step_actions": [
+      "plant",
+      "wait",
+      "collect_sun"
+    ]
+  },
+  "episode": {
+    "run_id": "77d7550738b34d0a95ee2f6d8220dc17",
+    "episode_index": 1,
+    "episode_id": "ep1",
+    "outcome": "won",
+    "reason": "terminal",
+    "decisions": 119,
+    "steps": 119,
+    "ticks": 24198,
+    "decision_ns": 474723468207,
+    "elapsed_s": 478.696447875,
+    "detail": "",
+    "model_calls": 119,
+    "model_retries": 0,
+    "model_errors": {},
+    "token_usage": {
+      "input_tokens": 1434839,
+      "output_tokens": 3838,
+      "total_tokens": null
+    },
+    "prompt": "adventure-spatial-v4",
+    "wave": {
+      "flags_completed": null,
+      "spawned": 10,
+      "total": 10
+    },
+    "cli_sessions": 119,
+    "cli_usage": {
+      "cached_input_tokens": 35328,
+      "reasoning_output_tokens": 1400
+    },
+    "median_call_s": 3.629067,
+    "max_call_s": 10.349478167,
+    "tick_requests": {
+      "500": 8,
+      "1000": 6,
+      "100": 85,
+      "551": 1,
+      "400": 2,
+      "300": 4,
+      "250": 3,
+      "210": 1,
+      "600": 1,
+      "151": 1,
+      "200": 3,
+      "650": 1,
+      "350": 1,
+      "450": 2
+    },
+    "min_funds": 0,
+    "end_sun": {
+      "balance": 100,
+      "pending": 0
+    },
+    "choices_when_shooter_legal": {
+      "sunflower": 1,
+      "collect_sun": 26,
+      "peashooter": 10,
+      "lily_pad": 6,
+      "repeater": 2
+    },
+    "surviving": {
+      "sunflower": 7,
+      "peashooter": 10,
+      "lily_pad": 7,
+      "repeater": 2,
+      "wall_nut": 1
+    },
+    "final_shooter_columns": [
+      [
+        1,
+        3
+      ],
+      [
+        1
+      ],
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        1
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "placements_no_longer_present": {},
+    "actions": {
+      "plant": 27,
+      "collect_sun": 81,
+      "wait": 11
+    },
+    "fractions": {
+      "plant": 0.2269,
+      "collect_sun": 0.6807,
+      "wait": 0.0924
+    },
+    "plants": {
+      "sunflower": 7,
+      "peashooter": 10,
+      "lily_pad": 7,
+      "repeater": 2,
+      "wall_nut": 1
+    },
+    "sun_spent": {
+      "sunflower": 350,
+      "peashooter": 1000,
+      "lily_pad": 175,
+      "repeater": 400,
+      "wall_nut": 50
+    },
+    "first_shooter": {
+      "index": 14,
+      "tick": 4593,
+      "row": 4,
+      "col": 1,
+      "seed": "peashooter"
+    },
+    "shooters_by_lane": [
+      2,
+      1,
+      3,
+      3,
+      1,
+      2
+    ],
+    "shooter_windows": 45,
+    "collect_windows": 87,
+    "max_funds": 250,
+    "choices_at_50_with_sun": {
+      "collect_sun": 17
+    },
+    "first_target": [
+      3,
+      27
+    ],
+    "call_seconds": 474.69897309,
+    "mean_call_ms": 3989.0670007563026,
+    "peak_tokens": null
+  },
+  "sun_collected": {
+    "plant": 1275,
+    "sky": 750
+  },
+  "final_plants": [
+    {
+      "seed": "sunflower",
+      "row": 0,
+      "col": 0,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 1,
+      "col": 0,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 4,
+      "col": 0,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 4,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 5,
+      "col": 0,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 5,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 4,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 0,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 1,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 2,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 0,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 2,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 3,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 3,
+      "col": 1,
+      "hp": 300
+    },
+    {
+      "seed": "sunflower",
+      "row": 1,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 2,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 2,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 0,
+      "col": 3,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 3,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 3,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 2,
+      "col": 3,
+      "hp": 300
+    },
+    {
+      "seed": "peashooter",
+      "row": 2,
+      "col": 3,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 3,
+      "col": 3,
+      "hp": 300
+    },
+    {
+      "seed": "repeater",
+      "row": 3,
+      "col": 3,
+      "hp": 300
+    },
+    {
+      "seed": "repeater",
+      "row": 5,
+      "col": 2,
+      "hp": 300
+    },
+    {
+      "seed": "lily_pad",
+      "row": 3,
+      "col": 4,
+      "hp": 300
+    },
+    {
+      "seed": "wall_nut",
+      "row": 3,
+      "col": 4,
+      "hp": 3440
+    }
+  ],
+  "confirmed_sequences": [
+    [
+      {
+        "decision": 10,
+        "before": {
+          "tick": 3893,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 1,
+          "phase": "playing"
+        },
+        "action": [
+          "sunflower",
+          4,
+          0
+        ],
+        "requested_ticks": 400,
+        "executed_ticks": 400,
+        "after": {
+          "tick": 4293,
+          "payable": 50,
+          "loose": 3,
+          "wave_spawned": 1,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 11,
+        "before": {
+          "tick": 4293,
+          "payable": 50,
+          "loose": 3,
+          "wave_spawned": 1,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 4393,
+          "payable": 75,
+          "loose": 2,
+          "wave_spawned": 1,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 12,
+        "before": {
+          "tick": 4393,
+          "payable": 75,
+          "loose": 2,
+          "wave_spawned": 1,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 4493,
+          "payable": 100,
+          "loose": 1,
+          "wave_spawned": 1,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 13,
+        "before": {
+          "tick": 4493,
+          "payable": 100,
+          "loose": 1,
+          "wave_spawned": 1,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 4593,
+          "payable": 125,
+          "loose": 0,
+          "wave_spawned": 1,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 14,
+        "before": {
+          "tick": 4593,
+          "payable": 125,
+          "loose": 0,
+          "wave_spawned": 1,
+          "phase": "playing"
+        },
+        "action": [
+          "peashooter",
+          4,
+          1
+        ],
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 4693,
+          "payable": 25,
+          "loose": 1,
+          "wave_spawned": 1,
+          "phase": "playing"
+        }
+      }
+    ],
+    [
+      {
+        "decision": 51,
+        "before": {
+          "tick": 11204,
+          "payable": 50,
+          "loose": 0,
+          "wave_spawned": 4,
+          "phase": "playing"
+        },
+        "action": [
+          "lily_pad",
+          3,
+          1
+        ],
+        "requested_ticks": 500,
+        "executed_ticks": 500,
+        "after": {
+          "tick": 11704,
+          "payable": 25,
+          "loose": 3,
+          "wave_spawned": 5,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 52,
+        "before": {
+          "tick": 11704,
+          "payable": 25,
+          "loose": 3,
+          "wave_spawned": 5,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 11804,
+          "payable": 50,
+          "loose": 2,
+          "wave_spawned": 5,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 53,
+        "before": {
+          "tick": 11804,
+          "payable": 50,
+          "loose": 2,
+          "wave_spawned": 5,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 11904,
+          "payable": 75,
+          "loose": 1,
+          "wave_spawned": 5,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 54,
+        "before": {
+          "tick": 11904,
+          "payable": 75,
+          "loose": 1,
+          "wave_spawned": 5,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 12004,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 5,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 55,
+        "before": {
+          "tick": 12004,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 5,
+          "phase": "playing"
+        },
+        "action": [
+          "peashooter",
+          3,
+          1
+        ],
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 12104,
+          "payable": 0,
+          "loose": 1,
+          "wave_spawned": 5,
+          "phase": "playing"
+        }
+      }
+    ],
+    [
+      {
+        "decision": 96,
+        "before": {
+          "tick": 18904,
+          "payable": 200,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 450,
+        "executed_ticks": 450,
+        "after": {
+          "tick": 19354,
+          "payable": 225,
+          "loose": 1,
+          "wave_spawned": 9,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 97,
+        "before": {
+          "tick": 19354,
+          "payable": 225,
+          "loose": 1,
+          "wave_spawned": 9,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 500,
+        "executed_ticks": 500,
+        "after": {
+          "tick": 19854,
+          "payable": 250,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 98,
+        "before": {
+          "tick": 19854,
+          "payable": 250,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        },
+        "action": [
+          "lily_pad",
+          3,
+          3
+        ],
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 19954,
+          "payable": 225,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 99,
+        "before": {
+          "tick": 19954,
+          "payable": 225,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        },
+        "action": [
+          "repeater",
+          3,
+          3
+        ],
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 20054,
+          "payable": 25,
+          "loose": 2,
+          "wave_spawned": 9,
+          "phase": "playing"
+        }
+      }
+    ],
+    [
+      {
+        "decision": 111,
+        "before": {
+          "tick": 21904,
+          "payable": 75,
+          "loose": 1,
+          "wave_spawned": 10,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 22004,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 112,
+        "before": {
+          "tick": 22004,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        },
+        "action": [
+          "lily_pad",
+          3,
+          4
+        ],
+        "requested_ticks": 100,
+        "executed_ticks": 100,
+        "after": {
+          "tick": 22104,
+          "payable": 75,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 113,
+        "before": {
+          "tick": 22104,
+          "payable": 75,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        },
+        "action": [
+          "wall_nut",
+          3,
+          4
+        ],
+        "requested_ticks": 200,
+        "executed_ticks": 200,
+        "after": {
+          "tick": 22304,
+          "payable": 25,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        }
+      },
+      {
+        "decision": 114,
+        "before": {
+          "tick": 22304,
+          "payable": 25,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "playing"
+        },
+        "action": "wait",
+        "requested_ticks": 1000,
+        "executed_ticks": 1000,
+        "after": {
+          "tick": 23304,
+          "payable": 25,
+          "loose": 5,
+          "wave_spawned": 10,
+          "phase": "playing"
+        }
+      }
+    ],
+    [
+      {
+        "decision": 117,
+        "before": {
+          "tick": 23504,
+          "payable": 75,
+          "loose": 5,
+          "wave_spawned": 10,
+          "phase": "playing"
+        },
+        "action": "collect_sun",
+        "requested_ticks": 1000,
+        "executed_ticks": 580,
+        "after": {
+          "tick": 24084,
+          "payable": 100,
+          "loose": 3,
+          "wave_spawned": 10,
+          "phase": "finishing"
+        }
+      },
+      {
+        "decision": 118,
+        "before": {
+          "tick": 24084,
+          "payable": 100,
+          "loose": 3,
+          "wave_spawned": 10,
+          "phase": "finishing"
+        },
+        "action": "wait",
+        "requested_ticks": 1000,
+        "executed_ticks": 1000,
+        "after": {
+          "tick": 25084,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "finishing"
+        }
+      },
+      {
+        "decision": 119,
+        "before": {
+          "tick": 25084,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "finishing"
+        },
+        "action": "wait",
+        "requested_ticks": 1000,
+        "executed_ticks": 356,
+        "after": {
+          "tick": 25440,
+          "payable": 100,
+          "loose": 0,
+          "wave_spawned": 10,
+          "phase": "won"
+        }
+      }
+    ]
+  ]
+}
