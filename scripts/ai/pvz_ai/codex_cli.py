@@ -1,10 +1,11 @@
 """macOS Codex CLI backend. New ChatGPT-only, project-blind process per request."""
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import selectors
 import shutil
 import signal
@@ -21,7 +22,12 @@ from .transport import ProtocolError
 PROJECT = Path(__file__).resolve().parents[3]
 MODEL = "gpt-6.2-sol"
 EFFORT = "low"
-VERSION = "0.177.4"
+MIN_CORE = (0, 177, 0)
+MIN_VERSION = ".".join(map(str, MIN_CORE))
+VERSION_PATTERN = re.compile(
+    r"([0-9]+)\.([0-9]+)\.([0-9]+)(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?"
+    r"(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?"
+)
 DISABLE = ("shell_tool", "unified_exec", "view_image", "apps", "plugins", "hooks", "memories",
            "browser_use", "computer_use", "image_generation", "multi_agent", "multi_agent_v2",
            "unbounded_connection_retries")
@@ -287,19 +293,75 @@ def decode(status, stdout, stderr, spec):
                 session_hash=sha256(threads[0].encode()).hexdigest())
 
 
+def supported_version(version):
+    match = VERSION_PATTERN.fullmatch(version) if isinstance(version, str) and len(version) <= 256 else None
+    return bool(match and tuple(map(int, match.groups())) >= MIN_CORE)
+
+
 @dataclass(frozen=True)
+class Runtime:
+    executable: str
+    version: str
+
+
+def check_runtime(timeout, deadline):
+    """Local operations only. No prompt, session or inference request."""
+    trace = CallTrace(min(timeout, 30), deadline)
+    executable = shutil.which("codex")
+    if not executable:
+        raise BackendError("cli_missing")
+    executable = os.path.abspath(executable)
+    with TemporaryDirectory(prefix="codex-check-") as folder:
+        if PROJECT in Path(folder).resolve().parents:
+            raise BackendError("isolation_unavailable")
+        status, out, _ = run([executable, "--version"], folder, trace)
+        raw = out.strip().decode("ascii", errors="replace")
+        prefix = "codex-cli "
+        version = raw[len(prefix):] if raw.startswith(prefix) else ""
+        try:
+            if status or not supported_version(version):
+                raise BackendError("cli_version")
+            login(executable, folder, trace)
+            # Parse the actual exec options under the same OS restrictions.
+            # Replace the stdin prompt marker with --help. Never send payload.
+            path = Path(folder) / "response.json"
+            path.write_text(json.dumps(schema({"choice_count": 1, "min_ticks": 100, "max_ticks": 1000})))
+            argv = command(executable, path)
+            status, out, err = run([*argv[:-1], "--help"], folder, trace)
+            help_text = out + err
+            if status or not all(k in help_text for k in (b"--output-schema", b"--ephemeral", b"--json",
+                                                           b"--sandbox", b"--model", b"--skip-git-repo-check")):
+                raise BackendError("cli_options_or_isolation")
+        except BackendError as exc:
+            # Only expose the parsed version, never raw diagnostic text.
+            exc.cli_version = version if len(version) <= 256 and VERSION_PATTERN.fullmatch(version) else None
+            raise
+    return Runtime(executable, version)
+
+
+@dataclass
 class CodexCLI:
     timeout_seconds: float = 45
     batch_deadline: float = float("inf")
     on_trace: Optional[Callable[[CallTrace], None]] = None
 
+    _runtime: Optional[Runtime] = field(default=None, compare=False, repr=False)
+
+    def preflight(self):
+        if self._runtime is None:
+            self._runtime = check_runtime(self.timeout_seconds, self.batch_deadline)
+        return self
+
     @property
     def config(self):
-        return dict(backend="codex_cli", model=MODEL, reasoning_effort=EFFORT, version=VERSION,
+        return dict(backend="codex_cli", model=MODEL, reasoning_effort=EFFORT,
+                    cli_min_version=MIN_VERSION, cli_version=self._runtime.version if self._runtime else None,
                     login="chatgpt", timeout_seconds=self.timeout_seconds, temperature=None,
                     max_output_tokens=None)
 
     def generate(self, inputs):
+        if self._runtime is None:
+            self.preflight()
         trace = CallTrace(self.timeout_seconds, self.batch_deadline)
         try:
             response = self._generate(inputs, trace)
@@ -320,19 +382,12 @@ class CodexCLI:
                 self.on_trace(trace)
 
     def _generate(self, inputs, trace):
-        executable = shutil.which("codex")
-        if not executable:
-            raise BackendError("cli_missing")
+        executable = self._runtime.executable
         spec = schema(inputs)
         with TemporaryDirectory(prefix="snapshot-") as folder:
             try:
                 if PROJECT in Path(folder).resolve().parents:
                     raise BackendError("isolation_unavailable")
-                status, out, _ = run([executable, "--version"], folder, trace)
-                trace.mark("version_end")
-                if status or out.strip() != f"codex-cli {VERSION}".encode():
-                    raise BackendError("cli_version")
-                login(executable, folder, trace)
                 path = Path(folder) / "response.json"
                 path.write_text(json.dumps(spec), encoding="utf-8")
                 payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
@@ -346,7 +401,9 @@ class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
     def __init__(self, max_calls):
-        super().__init__(CodexCLI(timeout_seconds=90, on_trace=self._capture), max_calls, max_retries=0)
+        # A failed preflight must precede Environment.start and all episode accounting.
+        backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
+        super().__init__(backend, max_calls, max_retries=0)
 
     def reset(self, episode_index):
         super().reset(episode_index)

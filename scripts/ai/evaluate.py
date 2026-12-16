@@ -12,7 +12,8 @@ import sys
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
 from pvz_ai.llm_prompt import VERSIONS
-from pvz_ai.codex_cli import CodexAgent
+from pvz_ai.codex_cli import CodexAgent, MIN_VERSION
+from pvz_ai.llm_backend import BackendError
 
 
 def report(result):
@@ -69,6 +70,8 @@ def main():
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds)
         if args.backend == "codex":
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls)
+            print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],
+                                  cli_version=agent.config["cli_version"])), file=sys.stderr, flush=True)
         elif llm:
             backend = FoundationModels.load(args.llm_config or Path(__file__).with_name("llm.example.json"))
             agent = LLMAgent(backend, planning=args.plan, variant=args.prompt,
@@ -76,6 +79,11 @@ def main():
                              max_retries=1 if args.max_retries is None else args.max_retries)
         else:
             agent = RuleAgent() if args.agent == "rule" else RandomAgent(args.seed)
+    except BackendError as error:
+        print(json.dumps(dict(kind="preflight_error", reason=str(error), episodes=0, model_calls=0,
+                              cli_min_version=MIN_VERSION, cli_version=getattr(error, "cli_version", None))),
+              file=sys.stderr)
+        return 3
     except (ValueError, OSError) as error:
         parser.error(str(error))
 

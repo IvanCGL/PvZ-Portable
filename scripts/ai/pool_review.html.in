@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>泳池生存 · 轨迹快照复盘</title>
+<style>
+:root{color-scheme:light;--ink:#183c35;--soft:#5c706a;--line:#dae2d9;--green:#21644e;--paper:#f4f5f0;--dark:#163d37}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button{padding:0;background:none;border:0}
+button:disabled,input:disabled{opacity:.38;cursor:default}
+:focus-visible{outline:3px solid #ea963c;outline-offset:2px}
+h1,h2,h3,p{margin:0}
+small,.muted{color:var(--soft)}
+small{font-size:12px}
+.shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+aside{background:var(--dark);color:#f6fffa;display:flex;flex-direction:column;gap:26px;padding:32px 16px 22px}
+.brand{display:flex;align-items:center;gap:11px;padding:0 7px}
+.brand strong{font-size:19px;letter-spacing:.04em}
+.brand p{font-size:12px;color:#c0d9ce}
+.brand svg{width:37px;height:40px;color:#dcf697}
+nav{display:grid;gap:7px}
+.navTitle{padding:0 10px;margin-bottom:10px;font-size:12px;color:#a9cdbc;letter-spacing:.1em}
+.run{text-align:left;display:grid;gap:5px;width:100%;padding:13px 12px 14px;border-radius:11px;border:1px solid transparent}
+.run:hover{background:#245149}
+.run[aria-current=true]{background:#ddf2bf;color:#163d37}
+.run>span:first-child{font-size:12px;font-weight:550;display:flex;justify-content:space-between;opacity:.82}
+.run strong{font-size:14px;font-weight:650}
+.run>span:last-child{font-size:12px;opacity:.8}
+.asideFoot{margin-top:auto;border-top:1px solid #45655d;font-size:12px;padding:16px 8px 0;color:#c2d7cb;line-height:1.85}
+main{width:100%;max-width:1440px;margin:auto;padding:24px clamp(18px,2.6vw,44px);align-self:start;margin-top:0}
+.flex,.head,.controls,.meta,.legend,.summary,.deckHead{display:flex;align-items:center;gap:12px}
+.head,.controls,.meta,.deckHead{justify-content:space-between}
+h1{font-size:clamp(21px,2vw,29px);letter-spacing:.02em;line-height:1.3}
+h2{font-size:16px}h3{font-size:14px}
+.overline{font-size:12px;color:var(--green);font-weight:650;letter-spacing:.06em;margin-bottom:4px}
+.head .muted{font-size:12px;margin-top:5px}
+.end{text-align:right}
+.pill{display:inline-block;padding:6px 12px;font-size:13px;border-radius:50px;font-weight:600;background:#dcebe1;color:#19543f}
+.lost,.error{color:#8c392c;background:#f9e3d7}
+.interrupted{color:#73551c;background:#f5eac8}
+.controls{margin:22px 0 16px;padding:11px 14px;border:1px solid var(--line);background:#fff;border-radius:13px}
+select{font-weight:600;font-size:14px;border:none;background:#fff;max-width:100%;min-width:206px}
+.step{min-width:31px;height:31px;border-radius:8px;border:1px solid var(--line);font-size:20px;line-height:1}
+.step:enabled:hover,.jump:enabled:hover{color:var(--green);background:#eaf4ea}
+.jump{font-size:12px;padding:5px;white-space:nowrap}
+.scrub{flex:1;min-width:0;gap:5px}
+input[type=range]{min-width:56px;flex:1;width:100%;accent-color:var(--green)}
+.mono,code{font:12px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace}
+#position{color:var(--green);font-weight:600;white-space:nowrap}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 255px;gap:16px}
+.box{background:white;border:1px solid var(--line);border-radius:15px;padding:18px}
+.field{min-width:0;display:flex;flex-direction:column}
+.meta{margin-bottom:14px;flex-wrap:wrap;gap:6px}
+.summary{font-size:12px;color:var(--soft);gap:15px;flex-wrap:wrap}
+.summary b{color:var(--ink);font-size:16px;margin-right:3px}
+#board{display:grid;grid-template-columns:20px repeat(9,minmax(0,1fr));grid-template-rows:18px repeat(6,minmax(50px,1fr));gap:3px;flex:1;min-height:clamp(336px,42vh,450px)}
+.axis{display:grid;place-items:center;font-weight:600;font-size:12px;color:var(--soft)}
+.cell{isolation:isolate;position:relative;display:flex;justify-content:center;align-items:center;border-radius:6px;background:#dcebcf}
+.cell.alt{background:#d1e6c2}
+.cell.water{background:#c7e6e9}
+.cell.water.alt{background:#b8dee3}
+.cell.water:before{content:"";position:absolute;z-index:-1;width:40%;height:14%;border-bottom:2px solid #84c2cb;border-radius:50%;bottom:19%;opacity:.65}
+.cell:hover{filter:brightness(.965)}
+.cell[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
+.cell:focus-visible{outline:3px solid #995702;z-index:1}
+.marker{font-size:clamp(11px,1.05vw,15px);font-weight:650;line-height:1.4;padding:3px 6px;border-radius:7px;white-space:nowrap;background:#246749;color:white;box-shadow:0 2px 0 #0002}
+.gold{background:#f6cc59;color:#553a0d}.brown{background:#946638;color:white}.red{background:#b84630;color:white}
+.blue{background:#226493;color:white}.aqua{background:#007777;color:white}.purple{background:#875d9b;color:white}
+.hasBase .marker{transform:translateY(-6px)}
+.base{font-size:10px;line-height:14px;font-weight:600;color:#f3fff5;background:#147763;border-radius:8px 8px 5px 5px;padding:0 6px;position:absolute;bottom:4px;z-index:1}
+.armor{position:absolute;inset:3px;border:3px solid #ec8d2d;border-radius:12px;pointer-events:none}
+.armor:after{content:"甲";position:absolute;right:-3px;top:-4px;font-size:10px;line-height:14px;border-radius:4px;padding:0 2px;color:#fff;background:#ac510c}
+.overlay{position:absolute;top:2px;left:3px;font-size:10px;background:#77539a;color:white}
+.legend{font-size:12px;gap:14px;flex-wrap:wrap;margin-top:14px;color:var(--soft)}
+.legend span{display:flex;gap:5px;align-items:center}
+.dot{display:inline-block;height:11px;width:11px;border-radius:3px;background:#d1e6c2}
+.dot.pool{background:#b8dee3}.dot.pad{background:#147763}.dot.plant{background:#246749}.dot.shield{background:none;border:2px solid #ec8d2d}
+.inspect{display:flex;flex-direction:column;gap:15px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{border-radius:10px;background:#f4f7f0;padding:10px}
+.metric strong{display:block;font-size:23px;font-weight:650;margin-top:3px}
+.metric:first-child{background:#fff4d6;color:#705118}
+.metric:first-child small{color:#805c16}
+.metaLine{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.divider{height:1px;background:var(--line)}
+.layers{display:grid;gap:6px}
+.layer{display:flex;justify-content:space-between;align-items:center;gap:5px;padding:9px 8px;border-radius:7px;background:var(--paper);font-size:12px}
+.layer b{font-size:13px}
+.layer .hp{font-size:11px;color:var(--green);font-weight:650}
+.layer[data-layer=armor]{background:#fff0dc}.layer[data-layer=base]{background:#e0f2ef}
+.layer.empty{background:#f7f8f6;color:#819087}
+.hint{font-size:12px;line-height:1.65;color:var(--soft)}
+#deckWrap{margin-top:16px}
+.deckHead{flex-wrap:wrap;gap:6px}
+.cards{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px;margin:12px 0}
+.card{display:grid;padding:8px 8px 10px;gap:5px;background:#f6f8f4;border:1px solid #e3e9df;border-radius:9px}
+.card b{white-space:nowrap;font-size:clamp(12px,1vw,15px)}
+.card small{display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.card.fresh{background:#e8f4de;border-color:#acd193}
+.card small strong{color:#196244;font-size:11px}
+.changes{font-size:13px;color:var(--soft);line-height:1.8;display:flex;flex-wrap:wrap;gap:3px 18px}
+.changes b{font-weight:600;color:var(--ink)}
+.emptyChoice{background:#faf3e8;border-radius:10px;padding:16px;color:#815622;margin:12px 0 0;grid-column:1/-1}
+footer{color:var(--soft);font-size:12px;overflow-wrap:anywhere;margin-top:15px}
+details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5px 0}
+@media(max-width:1180px){.shell{grid-template-columns:196px minmax(0,1fr)}aside{padding:24px 10px}main{padding:20px 16px}.work{grid-template-columns:minmax(0,1fr) 218px;gap:12px}.box{padding:13px}.cards{gap:4px}.card{padding:7px 4px}.controls{gap:8px}.marker{padding:3px}.summary{gap:6px}.inspect{gap:12px}.metric{padding:8px}}
+@media(max-width:1000px){.shell{display:block}aside{padding:12px 16px;gap:10px}.brand svg{height:28px}.brand strong{font-size:16px}.brand>div{display:flex;align-items:center;gap:12px}.navTitle,.asideFoot{display:none}nav{display:flex;overflow:auto}.run{min-width:160px;padding:7px 11px;gap:2px}.run>span:last-child{display:none}main{padding-top:14px}.cards{grid-template-columns:repeat(5,1fr)}.card{padding:6px 9px}.card b{font-size:13px}.controls{margin-top:14px}}
+@media(max-width:760px){.work{grid-template-columns:1fr}.inspect{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}.inspect>.divider{display:none}.metaLine{font-size:12px}.inspect .metric{padding:7px}.inspect .metric strong{font-size:18px}.layer{padding:7px 5px;flex-wrap:wrap}.controls{flex-wrap:wrap}.scrub{flex-basis:100%;order:3}.marker{font-size:11px}.legend{gap:8px}.head{align-items:start}.summary{font-size:11px}.end{min-width:110px}.end .muted{overflow-wrap:anywhere}.jump{font-size:13px}}
+@media(max-width:535px){main{padding:14px 9px}.box{padding:10px}.controls{padding:9px}.head{flex-wrap:wrap;gap:8px}.end{display:flex;align-items:center;gap:10px;text-align:left}h1{font-size:20px}.pill{font-size:12px}.step{min-width:26px}select{min-width:0;font-size:12px;flex:1}.flex{gap:6px}.selector{flex:1;min-width:0}#board{grid-template-columns:13px repeat(9,minmax(0,1fr));gap:2px;min-height:300px;grid-template-rows:16px repeat(6,46px)}.marker{padding:2px;font-size:10px}.base{padding:0 3px;bottom:3px;font-size:9px;line-height:12px}.armor{border-width:2px;inset:1px}.armor:after{right:-1px;top:-2px;font-size:8px;line-height:10px}.card{padding:6px 3px}.card b{font-size:11px}.card small,.card small strong{font-size:10px}.inspect{display:flex}.inspect>div{width:100%}.meta{margin-bottom:9px}.layer{flex-wrap:nowrap}.changes{gap:2px 10px}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside>
+  <div class="brand"><svg viewBox="0 0 42 42" fill="none" aria-hidden="true"><path d="M3 21C3 10 10 3 21 3s18 7 18 18M3 28q4-4 9 0t9 0t9 0t9 0M3 35q4-4 9 0t9 0t9 0t9 0" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path fill="currentColor" d="M20 23c-7 0-10-4-10-10 6 0 10 2 10 10Zm2 0c0-8 4-13 12-14-1 10-5 13-12 14Z"/></svg>
+  <div><strong>泳池生存</strong><p>普通五旗 · 轨迹快照复盘</p></div></div>
+  <div><div class="navTitle">选择记录</div><nav id="runs" aria-label="对局记录"></nav></div>
+  <div class="asideFoot">离线复盘 · 仅展示确认状态<br>切换记录可对照卡组和布阵。<br>数据来自本地 JSONL 轨迹。</div>
+</aside>
+<main>
+  <header class="head">
+    <div><div id="task" class="overline"></div><h1 id="heading"></h1><p class="muted" id="config"></p></div>
+    <div class="end"><span id="outcome" class="pill"></span><p id="reason" class="muted"></p></div>
+  </header>
+  <div class="controls">
+    <div class="flex selector"><button class="step" id="prev" aria-label="上一快照">‹</button><select id="snapshot" aria-label="选择快照"></select><button class="step" id="next" aria-label="下一快照">›</button></div>
+    <div class="flex scrub"><button class="jump" id="first">初始</button><input type="range" id="timeline" aria-label="快照进度" min="0" step="1"><button class="jump" id="last">最后确认</button></div>
+    <span id="position" class="mono"></span>
+  </div>
+  <div class="work">
+    <section class="box field">
+      <div class="meta"><h2>泳池布阵</h2><div class="summary" id="progress"></div></div>
+      <div id="board" aria-label="六行九列棋盘"></div>
+      <div class="legend"><span><i class="dot"></i>草地</span><span><i class="dot pool"></i>水路</span><span><i class="dot pad"></i>底座</span><span><i class="dot plant"></i>主植物</span><span><i class="dot shield"></i>南瓜护甲</span></div>
+    </section>
+    <section class="box inspect">
+      <div style="display:grid;gap:10px"><div class="metaLine"><h2>当前快照</h2><small id="phase"></small></div>
+        <div class="stats"><div class="metric"><small>可支付阳光</small><strong id="funds"></strong></div><div class="metric"><small>在场植物</small><strong id="count"></strong></div></div>
+        <div class="metaLine muted"><span id="balance"></span><span id="pending"></span></div>
+        <div class="metaLine mono muted"><span id="tick"></span><span id="revision"></span></div>
+      </div>
+      <div class="divider"></div>
+      <div style="display:grid;gap:10px"><div class="metaLine"><h2>格子详情</h2><small id="coords"></small></div>
+        <div class="layers" id="layers" aria-live="polite"></div>
+        <p class="hint">点击格子或悬停查看各层及 HP。行列从 0 起算，左侧为房屋方向。</p>
+      </div>
+    </section>
+  </div>
+  <section class="box" id="deckWrap">
+    <div class="deckHead"><h2 id="deckTitle"></h2><small id="deckNote"></small></div>
+    <div class="cards" id="cards"></div><div class="changes" id="changes"></div>
+  </section>
+  <footer><details><summary>查看数据来源与计数说明</summary><div id="source" class="mono"></div>
+    <p>只截取已确认的轨迹节点。阶段、行、列、卡槽从 0 开始。波数记录本阶段已生成的波，完成旗数来自引擎。可支付阳光为余额加在途，未点击的阳光不计入。卡片上的次数汇总该阶段全部确认种植。该页面不支持恢复存档或连续播放。</p></details>
+  </footer>
+</main>
+</div>
+<script type="application/json" id="review-data">__POOL_DATA__</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const runs = JSON.parse($("review-data").textContent).runs;
+const roles = {model:"模型自主选卡",rule:"工程规则控制器",fixed:"环境固定卡组"};
+const outcome = {won:"原生胜利",lost:"原生战败",error:"技术错误",interrupted:"运行中断"};
+const reasons = {cli_version:"版本错误",terminal:"原生终局",winter_verified:"冰西瓜验证完成",wall_limit:"时间上限",tick_limit:"推进上限",decision_limit:"决策上限",call_limit:"调用上限"};
+const tags = {initial:"初始",selection:"选卡",starting:"确认卡组",entry:"首次入场",before:"交接前",handoff:"交接开始",after:"交接后",plant:"本阶段首次种植",stack:"三层共存",winter:"冰西瓜入场",settling:"结算",last:"最后确认状态"};
+const phases = {seed_selection:"选卡中",starting:"入场中",playing:"战斗中",stage_transition:"阶段交接",finishing:"结算中",won:"胜利",lost:"战败"};
+const layers = {base:"底座",main:"主植物",armor:"护甲",overlay:"覆盖层"};
+const seeds = {
+  sunflower:["向日葵","葵","gold"],twin_sunflower:["双子向日葵","双葵","gold"],
+  peashooter:["豌豆射手","豌豆",""],repeater:["双发射手","双发",""],gatling_pea:["机枪射手","机枪",""],
+  melon_pult:["西瓜投手","西瓜",""],winter_melon:["冰西瓜","冰瓜","blue"],snow_pea:["寒冰射手","寒冰","blue"],
+  wall_nut:["坚果","坚果","brown"],tall_nut:["高坚果","高坚","brown"],torchwood:["火炬树桩","火炬","red"],
+  jalapeno:["火爆辣椒","辣椒","red"],cherry_bomb:["樱桃炸弹","樱桃","red"],pumpkin:["南瓜","南瓜","brown"],
+  lily_pad:["荷叶","荷叶","aqua"],cattail:["香蒲","香蒲","purple"]
+};
+const nameOf = id => seeds[id]?.[0] || id;
+const pretty = n => n.toLocaleString("zh-CN");
+const txt = (id,text) => $(id).textContent=text;
+function node(parent, tag, text="", css=""){
+  const n=document.createElement(tag);n.className=css;n.textContent=text;parent.append(n);return n;
+}
+function caption(f){
+  const a=f.plant_action;
+  return "阶段 "+f.stage+"　"+f.labels.map(t=>tags[t]).join(" · ")+(a?" · "+nameOf(a.seed)+" ("+a.row+","+a.col+")":"");
+}
+let run, index=0, activeCell=null;
+function chooseRun(i){
+  run=runs[i];
+  [...$("runs").children].forEach((b,k)=>b.setAttribute("aria-current",String(i===k)));
+  const result=run.result;
+  txt("heading", run.result.reason==="cli_version"?"自主选卡尝试":roles[run.controller]);
+  txt("task","TASK "+run.task+"　/　"+(run.agent==="llm"?"CODEX":"RULE"));
+  const details = run.agent==="llm" ?
+    [run.model,run.effort,run.cli_version?"CLI "+run.cli_version:"原配置要求 CLI "+run.legacy_version, result.model_calls+" 次调用尝试"] :
+    ["非模型工程验证", "按预设卡组切换"];
+  txt("config",details.concat([pretty(result.steps)+" 步",pretty(result.ticks)+" ticks"]).join("  ·  "));
+  $("outcome").className="pill "+result.outcome;
+  txt("outcome",outcome[result.outcome]+"　"+run.frames.at(-1).wave.flags_completed+" / 5 旗");
+  txt("reason",(reasons[result.reason]||"停止原因")+" · "+result.reason);
+  $("snapshot").replaceChildren();
+  run.frames.forEach((f,j)=>{ node($("snapshot"),"option",caption(f)).value=j });
+  $("timeline").max=run.frames.length-1;
+  $("snapshot").disabled=$("timeline").disabled=run.frames.length===1;
+  activeCell=null;
+  show(run.frames.length-1);
+}
+function show(j){
+  index=Math.max(0,Math.min(+j,run.frames.length-1));
+  const f=run.frames[index];
+  $("snapshot").value=$("timeline").value=index;
+  $("prev").disabled=$("first").disabled=index===0;
+  $("next").disabled=$("last").disabled=index===run.frames.length-1;
+  txt("position",(index+1)+" / "+run.frames.length);
+  txt("phase",phases[f.phase]);
+  txt("balance","余额 "+pretty(f.sun.balance));
+  txt("pending","在途 "+pretty(f.sun.pending));
+  txt("funds",pretty(f.sun.balance+f.sun.pending));
+  txt("count",f.plants.length);
+  txt("tick","Tick "+pretty(f.tick));
+  txt("revision","Rev "+f.revision);
+  const meta=$("progress");meta.replaceChildren();
+  for(const [label,value] of [["阶段",f.stage],["已守",f.wave.flags_completed+" / 5 旗"],["已生成",f.wave.spawned+" / "+f.wave.total+" 波"]]){
+    const item=node(meta,"span",label+"　");node(item,"b",value);
+  }
+  if(f.plant_action)activeCell=f.plant_action.row*9+f.plant_action.col;
+  drawBoard(f);
+  const d=run.decks[f.choice_index ?? f.deck_index];
+  drawDeck(f,d);
+  const origin=$("source");origin.replaceChildren();
+  node(origin,"code",run.source+"　快照行 "+f.line+(d?"　卡组行 "+d.line+"　确认行 "+d.confirmed_line:""));
+  if(f.plant_action)node(origin,"code","种植动作行 "+f.plant_action.line+" · 槽 "+f.plant_action.slot);
+  node(origin,"code","Run "+run.run_id+" · "+run.episode_id+" · "+f.phase);
+  if(run.cli_min_version)node(origin,"code","CLI 最低版本 "+run.cli_min_version+" · 实际版本 "+run.cli_version);
+  node(origin,"code","SHA-256 "+run.sha256);
+}
+function drawBoard(f){
+  const board=$("board");board.replaceChildren();
+  node(board,"span");
+  for(let c=0;c<9;c++)node(board,"span",c,"axis");
+  const byCell=Array.from({length:54},()=>({}));
+  for(const [r,c,l,type,hp,id] of f.plants)byCell[r*9+c][l]={type,hp,id};
+  const cells=[];
+  function inspect(i){
+    const r=Math.floor(i/9),c=i%9;
+    txt("coords",r+" 行 "+c+" 列 · "+(run.terrain[r]==="water"?"水路":"草地"));
+    $("layers").replaceChildren();
+    cells.forEach((b,k)=>b.setAttribute("aria-pressed",String(k===i)));
+    for(const [key,title] of Object.entries(layers)){
+      const p=byCell[i][key];
+      const el=node($("layers"),"div","","layer"+(p?"":" empty"));
+      if(p){el.dataset.layer=key;el.title=p.id}
+      node(el,"span",title);node(el,"b",p?nameOf(p.type):"空");
+      node(el,"span",p?pretty(p.hp)+" HP":"—","hp");
+    }
+  }
+  for(let r=0;r<6;r++){
+    node(board,"span",r,"axis");
+    for(let c=0;c<9;c++){
+      const i=9*r+c,parts=byCell[i],water=run.terrain[r]==="water";
+      const cell=node(board,"button","","cell "+(water?"water":"grass")+((r+c)%2?" alt":"")+(parts.base?" hasBase":""));
+      cells.push(cell);cell.dataset.row=r;cell.dataset.col=c;
+      const desc=[r+" 行 "+c+" 列",water?"水路":"草地"];
+      for(const [layer,p] of Object.entries(parts)){
+        const [,short,color]=seeds[p.type]||[p.type,p.type,""];
+        const m=node(cell,"span",layer==="armor"?"":short,layer==="main"?"marker "+color:layer);
+        m.dataset.layer=layer;m.dataset.id=p.id;
+        desc.push(layers[layer]+" "+nameOf(p.type)+" "+p.hp+" HP");
+      }
+      cell.title=desc.join(" · ");cell.setAttribute("aria-label",cell.title);
+      cell.onclick=()=>{activeCell=i;inspect(i)};
+      cell.onfocus=cell.onmouseenter=()=>inspect(i);
+    }
+  }
+  const richest=byCell.reduce((best,p,k)=>Object.keys(p).length>Object.keys(byCell[best]).length?k:best,0);
+  if(activeCell===null)activeCell=richest;
+  inspect(activeCell);
+  board.onmouseleave=()=>inspect(activeCell);
+}
+function drawDeck(f,d){
+  const cards=$("cards"),ch=$("changes");
+  cards.replaceChildren();ch.replaceChildren();
+  const choosing=f.phase==="seed_selection";
+  txt("deckTitle",choosing?(d?"随后确认的十卡":"选卡节点"):run.controller==="fixed"?"环境固定卡组":"十卡顺序");
+  txt("deckNote",choosing?"此刻原生卡槽为空"+(d?" · 次数为随后整阶段合计":""):"零基槽位 · 次数为本阶段已确认种植合计");
+  if(!d){
+    const failed=run.result.reason==="cli_version";
+    node(cards,"div",failed?"版本错误 · 未产生模型选择":run.agent==="llm"?"未产生已确认的模型选择":"此节点没有已确认的卡组","emptyChoice");
+    return;
+  }
+  d.order.forEach((seed,i)=>{
+    const fresh=d.previous.length && d.added.includes(seed);
+    const el=node(cards,"div","","card"+(fresh?" fresh":""));
+    el.title=seed;el.dataset.seed=seed;
+    const label=node(el,"small",String(i).padStart(2,"0"));
+    if(fresh)node(label,"strong","换入");
+    else if(d.moved[seed])node(label,"strong","原 "+d.moved[seed][0]);
+    node(el,"b",nameOf(seed));
+    node(el,"small","种植 "+(d.planted[seed]||0)+" 次");
+  });
+  function note(k,v){ const el=node(ch,"span");node(el,"b",k+"　");node(el,"span",v) }
+  if(!d.previous.length)note("初选",run.controller==="fixed"?"环境指定顺序":"已确认 10 张卡");
+  else if(!d.added.length&&!Object.keys(d.moved).length)note("沿用","十张卡及槽位不变");
+  else{
+    note("换入",d.added.map(nameOf).join("、")||"无");
+    note("换出",d.removed.map(nameOf).join("、")||"无");
+    note("调序",Object.entries(d.moved).map(([s,m])=>nameOf(s)+" "+m.join("→")).join("、")||"无");
+  }
+}
+runs.forEach((r,i)=>{
+  const button=node($("runs"),"button","","run");
+  const top=node(button,"span","Task "+r.task);
+  node(top,"span",r.frames.at(-1).wave.flags_completed+" / 5 旗");
+  node(button,"strong",r.result.reason==="cli_version"?"自主选卡尝试":roles[r.controller]);
+  node(button,"span",r.result.reason==="cli_version"?"版本错误 · 未产生模型选择":
+    (r.result.reason==="winter_verified"?"冰西瓜升级验证":outcome[r.result.outcome])+" · "+r.frames.length+" 个节点");
+  button.onclick=()=>chooseRun(i);
+});
+$("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
+$("first").onclick=()=>show(0);$("last").onclick=()=>show(run.frames.length-1);
+$("snapshot").onchange=e=>show(e.target.value);$("timeline").oninput=e=>show(e.target.value);
+chooseRun(0);
+</script>
+</body>
+</html>

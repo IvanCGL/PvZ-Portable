@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from compare_backends import FOLLOWUP, execute, inputs_for, jobs, review
 from pvz_ai import Budgets, Environment, Runner
 from pvz_ai.agents import AgentError
-from pvz_ai.codex_cli import CodexAgent, CodexCLI
+from pvz_ai.codex_cli import CodexAgent, CodexCLI, Runtime
 from pvz_ai.llm_backend import BackendError
 from read_trajectory import compact_choices, read_episodes
 from summarize_pool import summarize
@@ -21,6 +21,11 @@ class PoolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.schedule = list(jobs("pool"))
+
+    def setUp(self):
+        runtime = patch("pvz_ai.codex_cli.check_runtime", return_value=Runtime("/test/codex", "0.177.0-rc.2"))
+        runtime.start()
+        self.addCleanup(runtime.stop)
 
     def test_frozen_inputs(self):
         self.assertEqual(len(self.schedule), 32)

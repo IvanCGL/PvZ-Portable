@@ -3,15 +3,17 @@
 import json
 import os
 from pathlib import Path
+from io import StringIO
 import sys
 from tempfile import TemporaryDirectory
 import time
 import unittest
 from unittest.mock import patch
 
-from compare_backends import FOLLOWUP, execute, inputs_for, jobs, review
+import evaluate
+from compare_backends import FOLLOWUP, compatible_config, execute, inputs_for, jobs, review
 from pvz_ai import LLMAgent
-from pvz_ai.codex_cli import CallTrace, CodexCLI, classify, decode, environment, run, schema, VERSION
+from pvz_ai.codex_cli import CallTrace, CodexCLI, classify, decode, environment, run, schema, Runtime, supported_version
 from pvz_ai.llm_backend import BackendError
 from read_trajectory import compact_choices
 
@@ -23,6 +25,74 @@ def events(text, item_type="agent_message"):
             {"type": "turn.completed", "usage": {"input_tokens": 50, "output_tokens": 10,
                                                  "cached_input_tokens": 20, "other": "ignored"}}]
     return b"\n".join(json.dumps(r).encode() for r in rows)
+
+
+HELP = b"--output-schema --ephemeral --json --sandbox --model --skip-git-repo-check"
+OFFLINE = Runtime("/test/codex", "0.178.0-alpha.5")
+
+
+class PreflightTests(unittest.TestCase):
+    def test_core_only(self):
+        for value in ("0.177.0", "0.177.0-beta.3", "0.177.4", "0.178.0-alpha.5",
+                      "0.177.12-rc.1+apple.2", "0.1000.0", "1.0.0+mac"):
+            self.assertTrue(supported_version(value), value)
+        for value in ("0.176.999", "0.99.10000-alpha", "0.177", "0.177.x", "1.0.0-",
+                      "0.177.0+build extra", "", None):
+            self.assertFalse(supported_version(value), value)
+
+    def test_read_legacy_config_without_cli(self):
+        legacy = dict(FOLLOWUP.config, version="0.177.4")
+        del legacy["cli_min_version"], legacy["cli_version"]
+        with patch("pvz_ai.codex_cli.check_runtime") as preflight:
+            self.assertTrue(compatible_config(legacy, FOLLOWUP))
+            self.assertNotIn("cli_version", legacy)
+            current = dict(FOLLOWUP.config, cli_version=OFFLINE.version)
+            self.assertTrue(compatible_config(current, FOLLOWUP))
+            self.assertFalse(compatible_config(dict(current, reasoning_effort="high"), FOLLOWUP))
+            self.assertFalse(compatible_config(dict(current, cli_version="0.17.1"), FOLLOWUP))
+            preflight.assert_not_called()
+
+    @patch("pvz_ai.codex_cli.shutil.which", return_value=OFFLINE.executable)
+    @patch("pvz_ai.codex_cli.isolated", side_effect=lambda args: args)
+    @patch("pvz_ai.codex_cli.run")
+    def test_local_once(self, invoke, *_):
+        from pvz_ai.codex_cli import CodexAgent
+        invoke.side_effect = [(0, b"codex-cli 0.178.0-alpha.5", b""), (0, b"", b"Logged in using ChatGPT"),
+                              (0, HELP, b""), (0, events('{"answer":1}'), b""), (0, events('{"answer":2}'), b"")]
+        agent = CodexAgent(2)
+        self.assertEqual(agent.config["cli_min_version"], "0.177.0")
+        self.assertEqual(agent.config["cli_version"], OFFLINE.version)
+        self.assertEqual((agent.config["model"], agent.config["reasoning_effort"]), ("gpt-6.2-sol", "low"))
+        self.assertEqual(invoke.call_count, 3)
+        self.assertEqual(invoke.call_args.args[0][-1], "--help")
+        self.assertTrue(all(len(call.args) == 3 for call in invoke.call_args_list))
+        for index in (1, 2):
+            agent.reset(index)
+            agent.set_deadline(time.monotonic() + 10)
+            agent.backend.generate({"single_fact": True, "instructions": "test", "prompt": "test"})
+        self.assertEqual(invoke.call_count, 5)
+        self.assertEqual(sum(c.args[0][-1] == "--version" for c in invoke.call_args_list), 1)
+
+    @patch("pvz_ai.codex_cli.shutil.which", return_value=OFFLINE.executable)
+    @patch("pvz_ai.codex_cli.isolated", side_effect=lambda args: args)
+    @patch("pvz_ai.codex_cli.run")
+    def test_reject_before_game(self, invoke, _, which):
+        ok = (0, b"codex-cli 0.177.0", b"")
+        login = (0, b"", b"Logged in using ChatGPT")
+        for calls, reason in [([], "cli_missing"), ([(0, b"codex-cli 0.99.99", b"")], "cli_version"),
+                              ([ok, (1, b"", b"offline")], "chatgpt_login_required"),
+                              ([ok, login, (1, b"", b"denied")], "cli_options_or_isolation")]:
+            which.return_value = OFFLINE.executable if calls else None
+            invoke.side_effect = calls
+            argv = ["evaluate", "-", "-", "--agent", "llm", "--backend", "codex"]
+            with patch.object(sys, "argv", argv), patch("evaluate.Environment") as env, \
+                    patch("evaluate.evaluate") as start, patch("sys.stderr", new_callable=StringIO) as errors:
+                self.assertEqual(evaluate.main(), 3)
+                env.assert_not_called()
+                start.assert_not_called()
+                outcome = json.loads(errors.getvalue())
+                self.assertEqual((outcome["reason"], outcome["episodes"], outcome["model_calls"]), (reason, 0, 0))
+                self.assertEqual(outcome["cli_version"], calls[0][1].split()[1].decode() if calls else None)
 
 
 class CodexTests(unittest.TestCase):
@@ -66,8 +136,8 @@ class CodexTests(unittest.TestCase):
     @patch("pvz_ai.codex_cli.isolated", side_effect=lambda args: args)
     @patch("pvz_ai.codex_cli.run")
     def test_agent_and_isolation(self, invoke, *_):
-        invoke.side_effect = [(0, f"codex-cli {VERSION}".encode(), b""),
-                              (0, b"", b"Logged in using ChatGPT\n"),
+        invoke.side_effect = [(0, b"codex-cli 0.177.4", b""),
+                              (0, b"", b"Logged in using ChatGPT\n"), (0, HELP, b""),
                               (0, events('{"choice":1,"n_ticks":100}'), b"")]
         agent = LLMAgent(CodexCLI(), max_retries=0, max_calls=450)
         decision = agent.decide(self.case["observation"], self.case["legal_actions"])
@@ -87,7 +157,7 @@ class CodexTests(unittest.TestCase):
     @patch("pvz_ai.codex_cli.shutil.which", return_value="/test/codex")
     @patch("pvz_ai.codex_cli.run")
     def test_reject_other_login(self, invoke, *_):
-        invoke.side_effect = [(0, f"codex-cli {VERSION}".encode(), b""), (0, b"", b"API login")]
+        invoke.side_effect = [(0, b"codex-cli 0.177.4", b""), (0, b"", b"API login")]
         with self.assertRaisesRegex(BackendError, "chatgpt_login_required"):
             CodexCLI().generate(self.req)
         self.assertEqual(invoke.call_count, 2)
@@ -135,7 +205,8 @@ class CodexTests(unittest.TestCase):
             trace.event(b'{"type":"item.started","item":{"type":"command_execution"}}')
 
     def followup(self, replies, truncated=False):
-        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=replies) as call:
+        with patch("pvz_ai.codex_cli.check_runtime", return_value=OFFLINE), \
+                TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=replies) as call:
             path = Path(folder) / "offline"
             with path.open("x") as stream:
                 execute("followup", FOLLOWUP, stream)
@@ -177,7 +248,8 @@ class CodexTests(unittest.TestCase):
         self.assertEqual((result["stop"], result["attempts"]), ("batch_timeout", 1))
 
     def test_blocker_ends_batch(self):
-        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=BackendError("quota")) as call:
+        with patch("pvz_ai.codex_cli.check_runtime", return_value=OFFLINE), \
+                TemporaryDirectory() as folder, patch.object(CodexCLI, "generate", side_effect=BackendError("quota")) as call:
             path = Path(folder) / "offline"
             with path.open("x") as stream:
                 execute("codex", CodexCLI(), stream)
@@ -188,7 +260,8 @@ class CodexTests(unittest.TestCase):
             self.assertEqual(summary["tasks"]["gap"]["attempts"], 0)
 
     def test_deadline_prevents_generation(self):
-        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate") as call:
+        with patch("pvz_ai.codex_cli.check_runtime", return_value=OFFLINE), \
+                TemporaryDirectory() as folder, patch.object(CodexCLI, "generate") as call:
             path = Path(folder) / "offline"
             with path.open("x") as stream, patch("compare_backends.time.monotonic", side_effect=[0, 901]):
                 execute("codex", CodexCLI(), stream)
@@ -196,7 +269,8 @@ class CodexTests(unittest.TestCase):
             self.assertEqual((call.call_count, summary["unattempted"], summary["stop"]), (0, 32, "batch_timeout"))
 
     def test_no_retry_on_timeout(self):
-        with TemporaryDirectory() as folder, patch.object(CodexCLI, "generate",
+        with patch("pvz_ai.codex_cli.check_runtime", return_value=OFFLINE), \
+                TemporaryDirectory() as folder, patch.object(CodexCLI, "generate",
                                                          side_effect=BackendError("api_timeout")) as call:
             path = Path(folder) / "offline"
             with path.open("x") as stream:

@@ -12,7 +12,7 @@ import time
 from diagnose_representation import (CONFIG, LOCK, QUESTIONS, design, evaluate_one, request, samples)
 from pool_snapshots import FROZEN, fingerprint, labels
 from pvz_ai import FoundationModels
-from pvz_ai.codex_cli import CodexCLI
+from pvz_ai.codex_cli import CodexCLI, supported_version
 from pvz_ai.llm_backend import BackendError, strict_json
 from read_trajectory import check
 
@@ -84,12 +84,26 @@ def valid(result):
     return "answer" in result or "action" in result
 
 
+def compatible_config(recorded, backend):
+    """Understand original version-only logs without consulting the installed CLI."""
+    config = dict(recorded)
+    expected = backend.config
+    if "version" in config:
+        config["cli_version"] = config.pop("version")
+        config["cli_min_version"] = expected["cli_min_version"]
+    version = config.pop("cli_version", None)
+    expected.pop("cli_version")
+    return supported_version(version) and config == expected
+
+
 def execute(name, backend, file):
     timed = name in ("followup", "pool")
     schedule = list(jobs(name))
     if timed:
         check(backend == FOLLOWUP and len(schedule) == (34 if name == "followup" else 32),
               "Unexpected Codex batch configuration")
+    if isinstance(backend, CodexCLI):
+        backend = replace(backend).preflight()
     start = time.monotonic()
     deadline = start + LIMITS[name]
     print(json.dumps(dict(batch=name, config=backend.config, limit_s=LIMITS[name], start_monotonic_s=start)),
@@ -142,7 +156,7 @@ def review(path, name):
     expected = list(jobs(name))
     sessions = set()
     if name in ("followup", "pool"):
-        check(header["config"] == FOLLOWUP.config, "Unexpected Codex batch configuration")
+        check(compatible_config(header["config"], FOLLOWUP), "Unexpected Codex batch configuration")
         begins, rows = rows[::2], rows[1::2]
         if len(rows) < len(begins):
             check(footer["stop"] == "incomplete", "Missing attempt result")
@@ -227,7 +241,7 @@ def main():
         if args.batch not in ("probe", "followup", "pool"):
             probe = review(args.directory / "probe.jsonl", "probe")
             check(probe["stop"] == "complete" and probe["valid_actions"] == 1
-                  and probe["config"] == CodexCLI().config, "Successful Codex probe required")
+                  and compatible_config(probe["config"], CodexCLI()), "Successful Codex probe required")
         if args.batch in ("followup", "pool"):
             backend = FOLLOWUP
         else:

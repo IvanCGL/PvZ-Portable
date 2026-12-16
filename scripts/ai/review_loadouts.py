@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Build a self-contained Pool Normal review from local traces or the small published JSON."""
+
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from read_trajectory import SURVIVAL, check, read_episodes
+
+
+# These are labels for the source files. Controller, result and cards come from each trace.
+SOURCES = (
+    ("016B", "task016b/game.jsonl"),
+    ("016", "task016/game.jsonl"),
+    ("016 · 01", "task016/engineering-1.jsonl"),
+    ("016 · 02", "task016/engineering-2.jsonl"),
+    ("015", "task015/game.jsonl"),
+)
+FORMAT = "pool-review-v1"
+COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
+TEMPLATE = Path(__file__).with_name("pool_review.html.in")
+
+
+def packet_order(obs):
+    return [p["seed"] for p in obs["seed_packets"]]
+
+
+def frame(obs, line, label, deck_index):
+    """Only take coordinates from the native occupancy grid. Cross-check the matching entity."""
+    entities = {p["id"]: p for p in obs["plants"]}
+    plants = []
+    for r, row in enumerate(obs["board"]["occupancy"]):
+        for c, cell in enumerate(row):
+            for layer in ("base", "main", "armor", "overlay"):
+                uid = cell[layer]
+                if uid is not None:
+                    plant = entities.pop(uid)
+                    check((r, c) == (plant["row"], plant["col"]), "Plant location mismatch")
+                    plants.append([r, c, layer, plant["type"], plant["hp"], uid])
+    check(not entities, "Unplaced plant")
+    return dict(line=line, labels=[label], tick=obs["tick"], revision=obs["revision"],
+                phase=obs["phase"], stage=obs["survival_stage"], wave=obs["wave"], sun=obs["sun"],
+                slots=packet_order(obs), deck_index=deck_index, plants=plants)
+
+
+def loadout(obs, order, previous, source_line, confirmed_line):
+    check(len(set(order)) == len(order) == 10, "Expected ten distinct seeds")
+    return dict(stage=obs["survival_stage"], line=source_line, confirmed_line=confirmed_line,
+                order=order, previous=previous, added=[s for s in order if s not in previous],
+                removed=[s for s in previous if s not in order],
+                moved={s: [previous.index(s), i] for i, s in enumerate(order)
+                       if s in previous and previous.index(s) != i}, planted={})
+
+
+def extract(path, task):
+    """Read one complete trajectory. An unconfirmed decision never supplies a deck or plant."""
+    with path.open(encoding="utf-8") as stream:
+        result, = read_episodes(stream)
+    digest = sha256()
+    frames, decks = [], []
+    deck_index = None
+    seen = set()
+    first_plant = set()
+
+    def save(label):
+        if frames and frames[-1]["line"] == line:
+            frames[-1]["labels"].append(label)
+        else:
+            frames.append(frame(obs, line, label, deck_index))
+
+    with path.open("rb") as stream:
+        for number, raw in enumerate(stream, 1):
+            digest.update(raw)
+            row = json.loads(raw)
+            if row["kind"] == "episode_start":
+                start = row
+                obs, line = start["initial"], number
+                check(obs and obs["mode"] == SURVIVAL, "A confirmed Pool Normal reset is required")
+                fixed = start["fixture_setup"]["selection"] == "fixture"
+                if fixed:
+                    decks.append(loadout(obs, packet_order(obs), [], line, line))
+                    deck_index = 0
+                save("initial")
+                if obs["phase"] == "seed_selection":
+                    save("selection")
+            elif row["kind"] == "decision":
+                action, action_line = row["action"], number
+            elif row["kind"] == "transition":
+                new = row["observation"]
+                if row["stop_reason"] == "stage_transition":
+                    save("before")
+                if action["type"] == "select_seeds":
+                    previous = obs["seed_selection"]["previous"]
+                    order = [c["seed"] for c in action["seeds"]]
+                    check(order == packet_order(new) and frames[-1]["line"] == line, "Unconfirmed loadout")
+                    deck_index = len(decks)
+                    decks.append(loadout(obs, order, previous, action_line, number))
+                    # At this instant the native slots were empty. Link the subsequent choice
+                    # separately, leaving both the observation and its source line intact.
+                    frames[-1]["choice_index"] = deck_index
+                if action["type"] == "plant":
+                    seed = packet_order(obs)[action["slot"]]
+                    used = decks[deck_index]["planted"]
+                    used[seed] = used.get(seed, 0) + 1
+                obs, line = new, number
+                reason = row["stop_reason"]
+                if reason == "stage_transition":
+                    save("handoff")
+                elif reason == "seed_selection":
+                    deck_index = None
+                    save("selection")
+                elif reason == "stage_started":
+                    if fixed:
+                        decks.append(loadout(obs, packet_order(obs), decks[-1]["order"], line, line))
+                        deck_index = len(decks) - 1
+                    save("after" if obs["survival_stage"] else "entry")
+                elif reason == "finishing":
+                    save("settling")
+                elif action["type"] == "select_seeds":
+                    save("starting")
+                if action["type"] == "plant" and deck_index not in first_plant:
+                    first_plant.add(deck_index)
+                    save("plant")
+                    frames[-1]["plant_action"] = dict(seed=seed, line=action_line, row=action["row"],
+                                                       col=action["col"], slot=action["slot"])
+                # A few illustrative states between flags, taken only when actually present.
+                for key, present in (
+                        ("stack", any(c["base"] and c["main"] and c["armor"]
+                                      for cells in obs["board"]["occupancy"] for c in cells)),
+                        ("winter", any(p["type"] == "winter_melon" for p in obs["plants"]))):
+                    if key not in seen and present:
+                        seen.add(key)
+                        save(key)
+        save("last")
+    cfg = start["config"]
+    return dict(task=task, source=f"logs/{path.parent.name}/{path.name}", sha256=digest.hexdigest(),
+                run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
+                controller="fixed" if fixed else "rule" if start["agent"] == "rule" else "model",
+                cli_version=cfg.get("cli_version", cfg.get("version") if result["reason"] != "cli_version" else None),
+                cli_min_version=cfg.get("cli_min_version"), legacy_version=cfg.get("version"),
+                model=cfg.get("model"), effort=cfg.get("reasoning_effort"),
+                terrain=[row[0] for row in start["initial"]["board"]["terrain"]],
+                result={k: result[k] for k in ("outcome", "reason", "steps", "decisions", "ticks",
+                                                "elapsed_s", "model_calls", "model_retries", "token_usage")},
+                decks=decks, frames=frames)
+
+
+def collect(root, sources=SOURCES):
+    return dict(format=FORMAT, plant_columns=COLUMNS,
+                runs=[extract(root / name, task) for task, name in sources])
+
+
+def dump(data):
+    """Keep each source record, deck and frame on a separate line for small diffs."""
+    def compact(obj):
+        return json.dumps(obj, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    lines = ["{", '  "format": ' + compact(data["format"]) + ',',
+             '  "plant_columns": ' + compact(data["plant_columns"]) + ',', '  "runs": [']
+    for i, run in enumerate(data["runs"]):
+        lines.append("    {")
+        for key, value in run.items():
+            if key not in ("frames", "decks"):
+                lines.append(f'      "{key}": {compact(value)},')
+        for key in ("decks", "frames"):
+            lines.append(f'      "{key}": [')
+            for j, item in enumerate(run[key]):
+                lines.append("        " + compact(item) + ("," if j + 1 < len(run[key]) else ""))
+            lines.append("      ]" + ("," if key == "decks" else ""))
+        lines.append("    }" + ("," if i + 1 < len(data["runs"]) else ""))
+    return "\n".join([*lines, "  ]", "}", ""])
+
+
+def render(data):
+    check(data["format"] == FORMAT and data["plant_columns"] == COLUMNS and data["runs"],
+          "Unexpected review format")
+    # No fetch needed on file://. Never interpolate trace strings as HTML.
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return TEMPLATE.read_text(encoding="utf-8").replace("__POOL_DATA__", payload.replace("<", "\\u003c"))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--logs", type=Path, default=Path("logs"))
+    parser.add_argument("--from-json", type=Path, help="Use published snapshots without local game logs")
+    parser.add_argument("--export", type=Path, help="Write a compact review JSON alongside the HTML")
+    parser.add_argument("--html", type=Path, default=Path("logs/review/pvz_review.html"))
+    args = parser.parse_args()
+    if args.from_json:
+        data = json.loads(args.from_json.read_text(encoding="utf-8"))
+    else:
+        data = collect(args.logs)
+    page = render(data)
+    if args.html.suffix != ".html" or args.export and args.export.suffix != ".json":
+        parser.error("Expected .html and .json output files")
+    if args.export:
+        args.export.parent.mkdir(parents=True, exist_ok=True)
+        args.export.write_text(dump(data), encoding="utf-8")
+    args.html.parent.mkdir(parents=True, exist_ok=True)
+    args.html.write_text(page, encoding="utf-8")
+    print(args.html, [(r["task"], len(r["frames"])) for r in data["runs"]])
+
+
+if __name__ == "__main__":
+    main()
