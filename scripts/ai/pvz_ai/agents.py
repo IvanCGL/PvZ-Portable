@@ -50,7 +50,7 @@ class RuleAgent:
             choice = plants[0] if observation["adventure_level"] == 1 else self._defend(observation, plants)
             if choice:
                 return Decision(choice, 1)
-        key = "finishing_ticks" if observation["phase"] == "finishing" else "wait_ticks"
+        key = "finishing_ticks" if observation["phase"] in ("finishing", "stage_transition") else "wait_ticks"
         return Decision(next(a for a in legal_actions if a["type"] == "wait"), self.config[key])
 
     def _defend(self, obs, plants):
@@ -60,7 +60,7 @@ class RuleAgent:
             options[seeds[action["slot"]]].append(action)
         enemies = sorted((z for z in obs["zombies"] if z["state"] in ("walking", "eating", "rising")),
                          key=lambda z: z["body_col"])
-        if obs["adventure_level"] == 21:
+        if obs["adventure_level"] == 21 or obs.get("mode") == "pool_survival_normal":
             return self._pool(obs, options, enemies)
         shooters = Counter(p["row"] for p in obs["plants"] if p["type"] == "peashooter")
         peas = options["peashooter"]
@@ -97,8 +97,8 @@ class RuleAgent:
         strength = Counter()
         flowers = 0
         for p in obs["plants"]:
-            if p["type"] in ("peashooter", "repeater"):
-                strength[p["row"]] += 2 if p["type"] == "repeater" else 1
+            if p["type"] in ("peashooter", "repeater", "gatling_pea"):
+                strength[p["row"]] += {"peashooter": 1, "repeater": 2, "gatling_pea": 4}[p["type"]]
             flowers += p["type"] == "sunflower"
         pressure = Counter(z["row"] for z in enemies)
 
@@ -112,6 +112,11 @@ class RuleAgent:
         for z in enemies:
             if not strength[z["row"]]:
                 return defender(z["row"])
+        if obs.get("mode") == "pool_survival_normal" and flowers >= 5:
+            # Exercise both native upgrade paths when offered by the bank.
+            for seed in ("cattail", "gatling_pea"):
+                if options[seed]:
+                    return options[seed][0]
         if flowers < 7:
             flower = min((a for a in options["sunflower"] if a["row"] not in water and a["col"] < 2),
                          key=lambda a: a["col"], default=None)

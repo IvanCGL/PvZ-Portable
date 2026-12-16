@@ -5,6 +5,11 @@ from .transport import require
 
 FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane", 21: "adventure_pool"}
 POOL_DECK = ("peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater")
+SURVIVAL = "pool_survival_normal"
+SURVIVAL_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_fixed_10"}
+SURVIVAL_DECK = POOL_DECK + ("cattail", "gatling_pea", "tall_nut", "jalapeno")
+SHOP_SEEDS = ("gatling_pea", "twin_sunflower", "gloom_shroom", "cattail", "winter_melon",
+              "gold_magnet", "spikerock", "cob_cannon", "imitater")
 
 
 def fixture_for_level(level):
@@ -24,7 +29,7 @@ def step_args(obs, action, ticks):
 def check_hello(result, state):
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
-    require(result.get("state") == state and result.get("modes") == ["adventure"]
+    require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL])
             and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") == ["plant", "wait", "collect_sun"]
@@ -36,7 +41,24 @@ def check_types(obs):
     def integers(obj, *fields):
         require(all(type(obj[key]) is int for key in fields), f"Expected integer fields {fields}")
 
-    integers(obs, "tick", "revision", "adventure_level")
+    integers(obs, "tick", "revision")
+    survival = obs["mode"] == SURVIVAL
+    if survival:
+        integers(obs, "survival_stage")
+        integers(obs["wave"], "flags_completed")
+        stage, wave, phase = obs["survival_stage"], obs["wave"], obs["phase"]
+        flags = wave["flags_completed"]
+        require(obs["adventure_level"] is None and 0 <= stage < 5
+                and wave["total"] == 10 and 0 <= wave["spawned"] <= 10
+                and flags in (stage, stage + 1)
+                and (flags == stage or wave["spawned"] == 10)
+                and (phase != "playing" or flags == stage)
+                and (phase != "stage_transition" or 1 <= flags <= 4)
+                and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == 10)
+                and (phase != "won" or flags == 5), "Invalid Survival progress")
+    else:
+        integers(obs, "adventure_level")
+        require(obs["mode"] == "adventure" and obs["adventure_level"] in FIXTURES, "Invalid Adventure level")
     integers(obs["board"], "rows", "cols")
     grid = obs["board"]["geometry"]
     integers(grid, "left_px", "top_px", "cell_width_px", "cell_height_px")
@@ -72,14 +94,14 @@ def check_types(obs):
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
-    if obs["adventure_level"] == 21:
-        require(tuple(card["seed"] for card in obs["seed_packets"]) == POOL_DECK
-                and [card["slot"] for card in obs["seed_packets"]] == list(range(len(POOL_DECK))),
+    if survival or obs["adventure_level"] == 21:
+        deck = SURVIVAL_DECK if survival else POOL_DECK
+        require(tuple(card["seed"] for card in obs["seed_packets"]) == deck
+                and [card["slot"] for card in obs["seed_packets"]] == list(range(len(deck))),
                 "Unexpected pool deck")
     phase = obs["phase"]
     terminal = phase in ("won", "lost")
-    require(phase in ("playing", "finishing", "won", "lost")
-            and obs["mode"] == "adventure" and obs["adventure_level"] in FIXTURES
+    require((phase in ("playing", "finishing", "won", "lost") or survival and phase == "stage_transition")
             and obs["revision"] >= 0 and obs["tick"] >= 0
             and obs["terminal"]["done"] is terminal
             and obs["terminal"]["outcome"] == (phase if terminal else None),
@@ -109,8 +131,25 @@ def check_step(old, result, ticks):
             and new["tick"] - old["tick"] == executed and new["revision"] == old["revision"] + 1
             and new["episode_id"] == old["episode_id"] and result["events"] == [],
             "Invalid step accounting")
+    survival = old["mode"] == SURVIVAL
+    if survival:
+        change = new["survival_stage"] - old["survival_stage"]
+        flags = old["wave"]["flags_completed"]
+        require(new["mode"] == SURVIVAL and change in (0, 1)
+                and (not change or old["phase"] == "stage_transition")
+                and flags <= new["wave"]["flags_completed"] <= flags + 1
+                and (change or old["wave"]["spawned"] <= new["wave"]["spawned"]),
+                "Survival stage skipped or progress regressed")
     if new["terminal"]["done"]:
+        require(not survival or new["phase"] != "won" or old["phase"] == "finishing",
+                "Missing Survival settlement")
         stop = "terminal"
+    elif survival and old["phase"] == "playing" and new["phase"] == "stage_transition":
+        require(new["wave"]["flags_completed"] == old["survival_stage"] + 1, "Missing defended flag")
+        stop = "stage_transition"
+    elif survival and old["phase"] == "stage_transition" and new["phase"] == "playing":
+        require(new["survival_stage"] == flags, "Wrong stage after repick")
+        stop = "stage_started"
     elif new["phase"] == "finishing" and old["phase"] == "playing":
         stop = "finishing"
     else:

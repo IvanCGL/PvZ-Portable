@@ -1,0 +1,60 @@
+{
+  "rule": {
+    "sha256": "41aba8764fd619a44dc041716ef7f69ea316222a1a8de13b04f6a9395ff54186",
+    "result": {"run_id": "809dfb4be8d64062bcaa93569741e65c", "episode_index": 1, "episode_id": "ep1", "outcome": "lost", "reason": "terminal", "decisions": 1550, "steps": 1550, "ticks": 99660, "decision_ns": 24606819, "elapsed_s": 7.218932375, "detail": "", "model_calls": 0, "model_retries": 0, "model_errors": {}, "token_usage": {}},
+    "stages": [
+      {"stage": 0, "calls": 0, "valid": 0, "decisions": 436, "steps": 436, "ticks": 27274, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 0, "actions": {"plant": 33, "wait": 323, "collect_sun": 80}, "planted": {"sunflower": 5, "lily_pad": 11, "peashooter": 13, "wall_nut": 4}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 1088, "wall_s": 2.4726, "end_sun": {"balance": 25, "pending": 0}, "end_tick": 28362, "wave": {"flags_completed": 1, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 5, "lily_pad": 8, "peashooter": 13, "wall_nut": 3}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 1, "calls": 0, "valid": 0, "decisions": 268, "steps": 268, "ticks": 17804, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 0, "actions": {"plant": 13, "wait": 205, "collect_sun": 50}, "planted": {"lily_pad": 2, "peashooter": 9, "wall_nut": 2}, "start_sun": {"balance": 25, "pending": 0}, "start_tick": 28362, "wall_s": 1.0681, "end_sun": {"balance": 225, "pending": 0}, "end_tick": 46166, "wave": {"flags_completed": 2, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 5, "lily_pad": 9, "peashooter": 22, "wall_nut": 5}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 2, "calls": 0, "valid": 0, "decisions": 339, "steps": 339, "ticks": 22409, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 0, "actions": {"wait": 263, "collect_sun": 62, "plant": 14}, "planted": {"wall_nut": 2, "repeater": 3, "gatling_pea": 1, "peashooter": 6, "sunflower": 2}, "start_sun": {"balance": 225, "pending": 0}, "start_tick": 46166, "wall_s": 1.5214, "end_sun": {"balance": 125, "pending": 0}, "end_tick": 68575, "wave": {"flags_completed": 3, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 5, "lily_pad": 9, "peashooter": 21, "wall_nut": 5, "repeater": 1}, "mowers": [0, 2, 3, 4, 5]},
+      {"stage": 3, "calls": 0, "valid": 0, "decisions": 441, "steps": 441, "ticks": 28386, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 0, "actions": {"wait": 337, "collect_sun": 81, "plant": 23}, "planted": {"gatling_pea": 2, "wall_nut": 5, "repeater": 2, "peashooter": 7, "sunflower": 4, "lily_pad": 3}, "start_sun": {"balance": 125, "pending": 0}, "start_tick": 68575, "wall_s": 1.9233, "end_sun": {"balance": 25, "pending": 0}, "end_tick": 96961, "wave": {"flags_completed": 4, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 7, "lily_pad": 6, "peashooter": 10}, "mowers": [0, 2, 3]},
+      {"stage": 4, "calls": 0, "valid": 0, "decisions": 66, "steps": 66, "ticks": 3787, "transition_ticks": 0, "finishing_ticks": 0, "call_s": 0, "actions": {"wait": 48, "plant": 5, "collect_sun": 13}, "planted": {"lily_pad": 2, "peashooter": 3}, "start_sun": {"balance": 25, "pending": 0}, "start_tick": 96961, "wall_s": 0.2335, "end_sun": {"balance": 0, "pending": 0}, "end_tick": 100748, "wave": {"flags_completed": 4, "spawned": 2, "total": 10}, "phase": "lost", "remaining": {"lily_pad": 6, "peashooter": 6, "sunflower": 4}, "mowers": [3]}
+    ],
+    "repicks": [
+      {"stage": 0, "ticks": 1531, "before_tick": 26831, "after_tick": 28362, "same_plants": true, "same_mowers": true},
+      {"stage": 1, "ticks": 1531, "before_tick": 44635, "after_tick": 46166, "same_plants": true, "same_mowers": true},
+      {"stage": 2, "ticks": 1531, "before_tick": 67044, "after_tick": 68575, "same_plants": true, "same_mowers": true},
+      {"stage": 3, "ticks": 1531, "before_tick": 95430, "after_tick": 96961, "same_plants": false, "same_mowers": true}
+    ],
+    "agent": "rule",
+    "config": {"wait_ticks": 80, "finishing_ticks": 1000, "sunflower_columns": 1},
+    "budgets": {"max_decisions": 3000, "max_ticks": 200000, "max_seconds": 300.0},
+    "engine_build": "0.3.1-19-g6810e41adff0",
+    "setup": {"finished_adventure": 1, "fixed_deck": ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"], "selection": "fixture", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}},
+    "intro_ticks": 1088,
+    "last_stage": 4,
+    "flags": 4,
+    "valid": 0,
+    "sessions": 0,
+    "first_handoff": {"initial": 29, "retained": 6, "upgraded": {}, "other_absent": {"peashooter": 11, "wall_nut": 3, "sunflower": 5, "lily_pad": 4}}
+  },
+  "game": {
+    "sha256": "ed0a911304426e631eab5a338ad4308d18e0eacb30831d0b0de28809e1b45cd8",
+    "result": {"run_id": "63bc87bc7978405c90cfc36ce3172c17", "episode_index": 1, "episode_id": "ep1", "outcome": "won", "reason": "terminal", "decisions": 443, "steps": 443, "ticks": 84784, "decision_ns": 1770446524518, "elapsed_s": 1783.478553541, "detail": "", "model_calls": 443, "model_retries": 0, "model_errors": {}, "token_usage": {"input_tokens": 5604459, "output_tokens": 14586, "total_tokens": null}},
+    "stages": [
+      {"stage": 0, "calls": 121, "valid": 121, "decisions": 121, "steps": 121, "ticks": 22610, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 489.9255, "actions": {"plant": 23, "collect_sun": 93, "wait": 5}, "planted": {"sunflower": 10, "peashooter": 4, "lily_pad": 3, "cattail": 3, "repeater": 3}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 1088, "wall_s": 493.8843, "end_sun": {"balance": 125, "pending": 0}, "end_tick": 23698, "wave": {"flags_completed": 1, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 10, "peashooter": 4, "cattail": 3, "repeater": 3}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 1, "calls": 85, "valid": 85, "decisions": 85, "steps": 85, "ticks": 15994, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 342.8088, "actions": {"plant": 12, "collect_sun": 72, "wait": 1}, "planted": {"lily_pad": 4, "cattail": 3, "repeater": 2, "gatling_pea": 1, "tall_nut": 1, "jalapeno": 1}, "start_sun": {"balance": 125, "pending": 0}, "start_tick": 23698, "wall_s": 345.0844, "end_sun": {"balance": 250, "pending": 0}, "end_tick": 39692, "wave": {"flags_completed": 2, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 10, "peashooter": 4, "cattail": 6, "repeater": 4, "gatling_pea": 1, "tall_nut": 1, "lily_pad": 1}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 2, "calls": 94, "valid": 94, "decisions": 94, "steps": 94, "ticks": 15856, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 348.3964, "actions": {"plant": 12, "collect_sun": 79, "wait": 3}, "planted": {"sunflower": 2, "gatling_pea": 3, "cattail": 3, "repeater": 1, "lily_pad": 2, "cherry_bomb": 1}, "start_sun": {"balance": 250, "pending": 0}, "start_tick": 39692, "wall_s": 350.9033, "end_sun": {"balance": 300, "pending": 0}, "end_tick": 55548, "wave": {"flags_completed": 3, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 12, "peashooter": 4, "cattail": 9, "gatling_pea": 4, "tall_nut": 1, "repeater": 2}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 3, "calls": 90, "valid": 90, "decisions": 90, "steps": 90, "ticks": 15270, "transition_ticks": 1531, "finishing_ticks": 0, "call_s": 365.215, "actions": {"plant": 11, "collect_sun": 77, "wait": 2}, "planted": {"repeater": 1, "lily_pad": 3, "gatling_pea": 3, "cattail": 2, "tall_nut": 1, "cherry_bomb": 1}, "start_sun": {"balance": 300, "pending": 0}, "start_tick": 55548, "wall_s": 367.7138, "end_sun": {"balance": 475, "pending": 0}, "end_tick": 70818, "wave": {"flags_completed": 4, "spawned": 0, "total": 10}, "phase": "playing", "remaining": {"sunflower": 12, "peashooter": 4, "cattail": 10, "gatling_pea": 7, "tall_nut": 2, "lily_pad": 1}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 4, "calls": 53, "valid": 53, "decisions": 53, "steps": 53, "ticks": 15054, "transition_ticks": 0, "finishing_ticks": 980, "call_s": 223.9892, "actions": {"plant": 10, "collect_sun": 42, "wait": 1}, "planted": {"repeater": 2, "cattail": 2, "lily_pad": 3, "gatling_pea": 1, "jalapeno": 1, "cherry_bomb": 1}, "start_sun": {"balance": 475, "pending": 0}, "start_tick": 70818, "wall_s": 225.8928, "end_sun": {"balance": 75, "pending": 0}, "end_tick": 85872, "wave": {"flags_completed": 5, "spawned": 10, "total": 10}, "phase": "won", "remaining": {"sunflower": 12, "peashooter": 4, "cattail": 10, "gatling_pea": 8, "tall_nut": 2, "lily_pad": 1}, "mowers": []}
+    ],
+    "repicks": [
+      {"stage": 0, "ticks": 1531, "before_tick": 22167, "after_tick": 23698, "same_plants": true, "same_mowers": true},
+      {"stage": 1, "ticks": 1531, "before_tick": 38161, "after_tick": 39692, "same_plants": true, "same_mowers": true},
+      {"stage": 2, "ticks": 1531, "before_tick": 54017, "after_tick": 55548, "same_plants": true, "same_mowers": true},
+      {"stage": 3, "ticks": 1531, "before_tick": 69287, "after_tick": 70818, "same_plants": true, "same_mowers": true}
+    ],
+    "agent": "llm",
+    "config": {"backend": "codex_cli", "model": "gpt-6.2-sol", "reasoning_effort": "low", "version": "0.177.4", "login": "chatgpt", "timeout_seconds": 90, "temperature": null, "max_output_tokens": null, "prompt_version": "adventure-spatial-v4", "state_encoding": "lawn-layers-v2", "planning": false, "plan_limit": 0, "max_calls": 1000, "max_retries": 0, "min_ticks": 100, "max_ticks": 1000},
+    "budgets": {"max_decisions": 1000, "max_ticks": 180000, "max_seconds": 7200.0},
+    "engine_build": "0.3.1-19-g6810e41adff0",
+    "setup": {"finished_adventure": 1, "fixed_deck": ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"], "selection": "fixture", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}},
+    "intro_ticks": 1088,
+    "last_stage": 4,
+    "flags": 5,
+    "valid": 443,
+    "sessions": 443,
+    "first_handoff": {"initial": 20, "retained": 17, "upgraded": {"repeater": 3}, "other_absent": {}},
+    "usage_subcounts": {"cached_input_tokens": 141312, "reasoning_output_tokens": 5495},
+    "latency_s": {"mean": 3.996241510255077, "median": 3.685669958, "maximum": 8.868343541}
+  }
+}

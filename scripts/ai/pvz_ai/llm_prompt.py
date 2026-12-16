@@ -17,6 +17,14 @@ ADDITIONS = {"baseline": "", "roles": ROLES, "focus": FOCUS}
 ENCODING = "lawn-layers-v2"
 MIN_TICKS, MAX_TICKS = 100, 1000
 PLAN_LIMIT = 96
+SURVIVAL_RULES = """Pool Survival Normal, five flags. survival_stage is zero-based (0..4).
+wave.spawned counts waves in this stage. flags_completed counts defended flags.
+stage_transition includes the countdown and automatic reselection of the same ten cards.
+The board carries over. Finishing settles the last flag. Water rows 2 and 3 need Lily Pads
+for ordinary plants. Cattail replaces a bare Lily Pad and fires across lanes including air.
+Gatling Pea upgrades Repeater. Sunflowers produce sun, Repeaters fire pairs to the right.
+Wall-nuts and Tall-nuts block. Cherry Bomb blasts nearby, Jalapeno clears a row.
+Ordinary mowers sink on water entry. No pool cleaners. Zombies can rise from water."""
 LEVEL_RULES = {
     1: "Adventure 1-1 has one playable lane. Its tutorial requires two plants before waves begin.",
     4: """Adventure 1-4 has five lanes. Waves advance with time. Sunflowers produce collectible
@@ -55,6 +63,8 @@ override old plans. Choice numbers are temporary. No reasoning or action sequenc
 def compact_state(obs):
     board = obs["board"]
     state = {key: obs[key] for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave")}
+    if obs.get("mode") == "pool_survival_normal":
+        state.update(mode=obs["mode"], survival_stage=obs["survival_stage"])
     state["board"] = {"rows": board["rows"], "cols": board["cols"], "geometry": board.get("geometry"),
                       "terrain": [row[0] if len(set(row)) == 1 else row for row in board["terrain"]]}
 
@@ -118,7 +128,9 @@ def serialize_prompt(fields):
 
 
 def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline"):
-    instructions = LEVEL_RULES[observation["adventure_level"]] + "\n" + INSTRUCTIONS
+    rules = (SURVIVAL_RULES if observation.get("mode") == "pool_survival_normal"
+             else LEVEL_RULES[observation["adventure_level"]])
+    instructions = rules + "\n" + INSTRUCTIONS
     fields = {"state": compact_state(observation), "legal_actions": compact_actions(observation, actions),
               "calls_left_including_this": remaining_calls, "n_ticks_range": [MIN_TICKS, MAX_TICKS]}
     if variant != "baseline":

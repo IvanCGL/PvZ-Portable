@@ -2,7 +2,7 @@
 
 This is a proposed v1 contract for PvZ-Portable v0.3.1 at engine baseline `c2dfd82`. Python owns a standalone C++ subprocess. The game main thread owns engine state, actions, and simulation. LLM, RL, and hybrid agents use the same environment. See the [wire protocol](PROTOCOL_SPEC.md), [implementation and acceptance plan](../reports/TASK_002_INTERFACE_DESIGN.md), and [engine evidence](../reports/TASK_001_ENGINE_EXPLORATION.md).
 
-Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. Additional actions, survival, seed control, checkpoints and headless execution remain planned.
+Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. Additional actions, hard and endless survival, seed control, checkpoints and headless execution remain planned.
 
 [Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
 
@@ -14,6 +14,29 @@ Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_00
 
 [Task 010](../reports/TASK_010_POOL_ENVIRONMENT.md) adds the first pool level. Use `Environment(executable, resources, level=21)` or `env.reset(level=21)` to load it. The same three actions apply. The LLM prompt is `adventure-spatial-v4` with `lawn-layers-v2` encoding. Planning remains opt-in.
 
+### Pool Survival Normal
+
+[Task 015](../reports/TASK_015_POOL_SURVIVAL_NORMAL.md) adds `--mode pool_survival_normal`
+and `Environment(executable, resources, mode="pool_survival_normal")`. Omit the Adventure level.
+Reset uses `pool_survival_fixed_10` on a new isolated profile with one Adventure completion,
+zero challenge records, all 49 chooser seeds including the eight shop upgrades and Imitater,
+and four packet upgrades for ten slots. No pool cleaner or other purchases. Six rows,
+water in rows 2 and 3, 50 initial sun. The fixture selects the six Adventure 3-1 cards below
+followed by `cattail`, `gatling_pea`, `tall_nut`, `jalapeno` each time. The fixed order and
+purchases are part of the trajectory metadata. Autonomous loadouts remain unsupported.
+
+The original chooser restores cooldowns by seed. During repick the bank temporarily holds
+empty packets. At that point the snapshot shows the fixed destination slots with native
+chooser cooldowns and active false. A populated packet reports its native activity, which
+alone does not establish legality. Cattail replaces a bare Lily Pad in water and occupies
+the main layer with no pad below it. Gatling Pea replaces Repeater and leaves any supporting
+pad intact. Upgrade entities have their own IDs. Both shooters report idle or shooting.
+Tall-nut uses the Wall-nut damage states. Jalapeno uses arming. The normal mode zombie
+mapping also covers pole vaulters, bucketheads, newspapers, screen doors, football,
+dancers, backup dancers, ducky tubes and snorkels. Special phases use the native phase
+name in lowercase without the `PHASE_` prefix. The public state excludes loot, projectiles,
+chooser previews and future waves.
+
 ### Implemented Adventure episodes
 
 | Fixture | Integer level | Playable rows | Starting sun | Waves | Reset tutorial | Reward |
@@ -22,7 +45,7 @@ Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_00
 | `adventure_multi_lane` | 4 | 0–4 | 50 | 10 | `off` | Shovel |
 | `adventure_pool` | 21 | 0–5, water in 2–3 | 50 | 10 | `off` | Seed packet (Squash) |
 
-Reset accepts exactly `mode` equal to `adventure`, `fixture` and its matching integer `level`. Missing, extra or mismatched fields, including any `seed` value (even null), fail before discarding the current episode. The worker keeps its isolated AI Session identity. It calls `PlayerInfo::Reset`, sets the requested profile level, clears the per-player tutorial latch via `BoardInitForPlayer` and creates a new Board through `PreNewGame(GAMEMODE_ADVENTURE, false)`. It never loads a human profile or resumes a saved game.
+Adventure reset accepts exactly `mode` equal to `adventure`, `fixture` and its matching integer `level`. Missing, extra or mismatched fields, including any `seed` value (even null), fail before discarding the current episode. The worker keeps its isolated AI Session identity. It calls `PlayerInfo::Reset`, sets the requested profile level, clears the per-player tutorial latch via `BoardInitForPlayer` and creates a new Board through `PreNewGame(GAMEMODE_ADVENTURE, false)`. It never loads a human profile or resumes a saved game.
 
 The independent menu opening movie is skipped. The native level intro and tutorial remain enabled. After every complete `LawnApp::UpdateFrames` tick, reset checks for `SCENE_PLAYING`, the requested level and its reset tutorial state, an unpaused Board and no dialogs. It stops at the first such boundary, with a hard limit of 3,000 ticks. Failures after mutation are fatal `ENGINE_ERROR` and retire the worker. Success returns a new connection-scoped episode ID, revision 0, seed null, and a tick count that includes the intro. It does not set the phase, sun or card cost manually.
 
@@ -34,9 +57,9 @@ First-time 3-1 uses an empty purchase history and six native slots. The AI reset
 
 [`AIAdventure::Observe`](../../src/Lawn/AIAdventure.cpp) exports live plants, four-layer occupancy from `Board::GetPlantsOnLawn`, on-board zombies, packets, sun, mowers and wave progress. Street previews and dead objects are excluded. Peas run through native updates. The v1 observation has no projectile array. Unsupported entity types, uncleared card cursors and inconsistent native results are fatal `ENGINE_ERROR` conditions.
 
-The implemented phases are `playing`, `finishing`, `won` and `lost`. The native level reward marks entry into Finishing. Collecting the shovel reward does not enable a shovel action. The controller may wait or explicitly collect remaining sun. The worker acknowledges the landed reward only after all ordinary sun has expired or reached the bank. This avoids the automatic sweep in [`Board::FadeOutLevel`](../../src/Lawn/Board.cpp). The fade and native profile settlement run on the isolated profile. At level completion the worker snapshots the Board before disposal and suppresses the award screen and next level. Defeat is latched on the complete tick reporting `BOARDRESULT_LOST` and `SCENE_ZOMBIES_WON`.
+The implemented Adventure phases are `playing`, `finishing`, `won` and `lost`. The native level reward marks entry into Finishing. Collecting the shovel reward does not enable a shovel action. The controller may wait or explicitly collect remaining sun. The worker acknowledges the landed reward only after all ordinary sun has expired or reached the bank. This avoids the automatic sweep in [`Board::FadeOutLevel`](../../src/Lawn/Board.cpp). The fade and native profile settlement run on the isolated profile. At level completion the worker snapshots the Board before disposal and suppresses the award screen and next level. Defeat is latched on the complete tick reporting `BOARDRESULT_LOST` and `SCENE_ZOMBIES_WON`.
 
-The final snapshot survives Board teardown. It preserves the last tick's entities, including any uncollected sun on defeat. Terminal observe returns that snapshot, legal queries return no actions, and step returns `WRONG_STATE`. A valid reset clears the latch and starts any supported first-time level. An interrupted or failed worker supplies no synthetic outcome.
+The final snapshot survives Board teardown. It preserves the last tick's entities, including any uncollected sun on defeat. Terminal observe returns that snapshot, legal queries return no actions, and step returns `WRONG_STATE`. A valid reset clears the latch and starts a new supported episode. An interrupted or failed worker supplies no synthetic outcome.
 
 Repeated `observe` and `get_legal_actions` read the frozen state without ticking or incrementing revision. Waiting pumps bounded SDL events and repaints. AI mode blocks gameplay input and focus-triggered pauses, disables vertical sync, and permits commanded Widget updates while minimized. Normal mode retains its existing focus, timing, input and vertical-sync behavior.
 
@@ -49,7 +72,7 @@ Repeated `observe` and `get_legal_actions` read the frozen state without ticking
 | Resetting | Validate the requested mode, level, and fixture before discarding the old episode. Start a fresh Board through the normal level initialization and advance the intro as needed. Return at an actionable Seed selection or Playing boundary. Reset can also replace a nonterminal or terminal episode. Limit automatic intro advancement to 3,000 ticks. If the expected boundary cannot be reached, respond with a fatal engine error instead of hanging or skipping game logic. |
 | Seed selection (future agent control) | Initial selection or a survival repick. Accept a complete ordered loadout. Commit through chooser rules and continue the intro on subsequent ticks. Once submitted, the phase becomes `starting`; only wait is legal until Playing. |
 | Playing | Apply one supported action and advance the simulation. Return control when a decision boundary is reached or the tick budget is exhausted. |
-| Survival stage transition | Enter `stage_transition` when the existing nonfinal round-end sequence starts. Report a stage completion event when the stage actually advances. Use wait to drive the original transition until the chooser is actionable. Keep the same episode and Board. Preserve plants, sun, and any carried cooldowns according to engine rules. |
+| Survival stage transition | Enter `stage_transition` when the existing nonfinal round-end sequence starts. Further steps drive the countdown and native fixed repick. The stage index can advance before play resumes. Return to Playing with stop reason `stage_started`. Keep the same episode and Board. Preserve plants, sun, and any carried cooldowns according to engine rules. |
 | Finishing | Final Adventure or finite survival award/fade sequence. Wait drives the remaining updates. In AI mode acknowledge only the game-generated level-ending reward through the original collection path, after it is ready to collect. No general auto-collection. |
 | Won / Lost | A final-level win completes at the application’s terminal transition. A loss latches when the engine marks defeat, before loss UI can recycle the Board. Latch the final snapshot and score before teardown or replacement. Terminal observations remain readable. Reset or close can follow. |
 | Shutting down | `close`, stdin EOF, or a window close ends the session. Stop accepting new work, finish cleanup on the game thread, release SDL, and exit. |
@@ -59,7 +82,7 @@ Health, scoring, and termination are separate concepts. In survival, a round can
 
 ### Profile and resource ownership
 
-Python creates a private, unique, empty writable session directory. All three Adventure fixtures are constructed in memory by the engine. Future fixtures must also be AI-owned. Resolve canonical paths before launch and again in the environment startup path. Require an explicitly prepared session save directory and a distinct resource root. Reject missing paths, unsafe symlink traversal in the writable tree, or overlap with the resource tree or human saves. Install the save root before framework registry and profile reads. Never implicitly fall back to the user's save location or import a human profile. Treat resources as read-only and keep profile data, autosaves, settings, and any other writes under the session root. Check platform preferences and shutdown paths as part of implementation.
+Python creates a private, unique, empty writable session directory. All Adventure and Survival fixtures are constructed in memory by the engine. Future fixtures must also be AI-owned. Resolve canonical paths before launch and again in the environment startup path. Require an explicitly prepared session save directory and a distinct resource root. Reject missing paths, unsafe symlink traversal in the writable tree, or overlap with the resource tree or human saves. Install the save root before framework registry and profile reads. Never implicitly fall back to the user's save location or import a human profile. Treat resources as read-only and keep profile data, autosaves, settings, and any other writes under the session root. Check platform preferences and shutdown paths as part of implementation.
 
 Fixture IDs name configured AI profiles and their unlocks. They cannot resolve arbitrary paths from JSON. Start each episode from the same selected fixture state, including profile ID and progress, with no carried-over records or resumable saves. Reset must restore the fixture through controlled profile reinitialization in the session root. A failed restoration retires the worker. Delete only the launcher-owned session directory after process exit. The first Adventure fixture targets first-time Adventure 1-1 with its original tutorial, 150 initial sun and a 100-sun Peashooter, and the first survival fixture unlocks Pool Normal and a usable seed lineup. Select paths in the launcher, with no environment fallback to a human profile. Engine path hooks already exist as `-resdir` and `-savedir`; isolation across all write paths remains an acceptance gate. [Directory options](../../src/SexyAppFramework/SexyAppBase.cpp#L3161) · [Initialization](../../src/SexyAppFramework/SexyAppBase.cpp#L3281) · [Profile load/save](../../src/Lawn/System/PlayerInfo.cpp#L217)
 
@@ -75,7 +98,7 @@ Every snapshot is taken on the main thread. Fields below are required. Arrays ca
 
 | Field | Type and meaning |
 |---|---|
-| `episode_id`, `revision`, `mode`, `phase`, `tick` | String, nonnegative integer, mode string, phase string, nonnegative integer. Phases exposed in observations are `seed_selection`, `starting`, `playing`, `stage_transition`, `finishing`, `won`, `lost`. Tick is completed application updates since Board initialization, including reset-driven intro updates. |
+| `episode_id`, `revision`, `mode`, `phase`, `tick` | String, nonnegative integer, mode string, phase string, nonnegative integer. Implemented phases are `playing`, `stage_transition`, `finishing`, `won`, `lost`. Agent-directed selection and starting remain planned. Tick is completed application updates since Board initialization, including reset-driven intro updates. |
 | `adventure_level`, `survival_stage` | Nullable integers. One-based Adventure level and zero-based survival stage respectively. |
 | `tutorial` | Initial `level_1_pick_up_peashooter` changes through transient `level_1_plant_peashooter` during commit to `level_1_refresh_peashooter`. With an active affordable packet, the prompt returns to pickup. The second plant sets `level_1_completed` and releases native wave spawning in 1-1. In 1-4 and 3-1 the initial state is `off`. The reminder uses `more_sun_pick_up_sunflower`, transient `more_sun_plant_sunflower`, `more_sun_refresh_sunflower` and `more_sun_completed`. |
 | `board` | `rows`, `cols` positive integers, `geometry` as above, `terrain` matrix of strings (`grass`, `water`, `roof`, `blocked`), and `occupancy` matrix of objects with nullable entity IDs `base`, `main`, `armor`, `overlay` corresponding to under-plant, normal, pumpkin and flying layers. `features` array of visible transient obstacles as `{row,col,type}`, such as grave or crater. |
@@ -111,12 +134,12 @@ Query legal actions at a stable revision without changing state. Share validatio
 
 ## Exact tick contract
 
-Reset and step share [`LawnApp::UpdateAITick`](../../src/LawnApp.cpp). Each tick pumps window events, runs the full application update, processes safe deletions and checks Board identity and one Board update. Drawing can be batched. A step stops on first entry into Finishing or a terminal phase, otherwise it consumes the full budget. Tick increases by actual updates, revision by one and `events` stays empty in Adventure. Seed selection and survival transitions in the general rules below are future work.
+Reset and step share [`LawnApp::UpdateAITick`](../../src/LawnApp.cpp). Each tick pumps window events, runs the full application update, processes safe deletions and checks Board identity and one Board update. Drawing can be batched. A step stops on first entry into Finishing, a terminal phase or a stage transition, and on re-entry into Playing. Otherwise it consumes the full budget. Tick increases by actual updates, revision by one and `events` stays empty. Phase, stop reason, stage and flag count identify each boundary. The initial reset intro is accounted separately. The 3,000 tick guard for each transition or settlement spans requests and provides no extra ticks. Agent-directed seed selection in the general rules below is future work.
 
 1. When waiting for Python, pump platform events and repaint the last state as needed. Stop wall-clock simulation, catch-up, and fractional updates. Do not use `Board::Pause` as the idle mechanism. During AI mode consume human gameplay input, pause shortcuts and debug shortcuts without applying them. Handle quit and window lifecycle events on the main thread. Idle focus and drawing must not alter simulation state.
 2. At a stable boundary, validate the action and `n_ticks`; commit once before the first tick. `n_ticks` requests 1 to 1000 application updates. A state change due to `select_seeds` starts the intro immediately, and the same request can advance it. An invalid request advances zero ticks.
 3. Each executed tick follows one normal `LawnApp::UpdateFrames` iteration, including application counter, Board and effect deletion queues, superclass Widget and system updates, Board/cutscene/effect/gameplay updates in existing order, music, and `CheckForGameEnd`. Preserve transition data before Board teardown. One tick nominally represents 10 ms of engine time. SDL rendering can happen between ticks or batches, without adding simulation updates. Bypass user speed toggles in this mode.
-4. Stop after the update that reaches an actionable chooser, returns to Playing from an intro, first enters a stage transition or final finishing sequence, or latches a terminal outcome. If a lifecycle event and budget exhaustion coincide, the event takes priority. Return requested and executed ticks, stop reason, snapshot, and any stage completion events. Terminal steps are rejected.
+4. Stop after the update that reaches an actionable chooser, returns to Playing from an intro, first enters a stage transition or final finishing sequence, or latches a terminal outcome. If a lifecycle event and budget exhaustion coincide, the event takes priority. Return requested and executed ticks, stop reason, snapshot, and the events array. Terminal steps are rejected.
 5. Minimized windows suppress drawing. Commanded AI ticks still run Widget updates. Task 005 verified tick and cooldown behavior with SDL minimization on macOS ARM64 in a temporary instrumented build. Honor SDL quit between requests or at tick boundaries. Retire the process on quit, including during an in-flight request, and let Python mark the rollout truncated. Never leave a half-applied action available for retry.
 
 Full application updates and repeatable tick accounting are part of the design. Cross-run determinism is an empirical requirement for future benchmark qualification. [Application update loop](../../src/LawnApp.cpp#L1557) · [Minimization guard](../../src/SexyAppFramework/SexyAppBase.cpp#L1588) · [Board update](../../src/Lawn/Board.cpp#L5711)

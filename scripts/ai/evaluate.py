@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate an agent in an isolated first-time Adventure worker."""
+"""Evaluate an agent in an isolated Adventure or Pool Survival worker."""
 
 import argparse
 from contextlib import nullcontext
@@ -23,7 +23,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
-    parser.add_argument("--level", type=int, choices=(1, 4, 21), default=1, help="First-time Adventure level")
+    parser.add_argument("--mode", choices=("adventure", "pool_survival_normal"), default="adventure")
+    parser.add_argument("--level", type=int, choices=(1, 4, 21), help="First-time Adventure level")
     parser.add_argument("--agent", choices=("rule", "random", "llm"), default="rule")
     parser.add_argument("--backend", choices=("apple", "codex"), help="LLM backend (default apple)")
     parser.add_argument("--episodes", type=int, default=1)
@@ -39,6 +40,8 @@ def main():
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
+    if args.mode == "pool_survival_normal" and (args.level is not None or args.plan or args.prompt != "baseline"):
+        parser.error("Survival uses a fixed deck, baseline, no --level and no plan")
     if args.prompt != "baseline" and (not llm or args.level != 21 or args.plan):
         parser.error("Pool prompt variants require --agent llm --level 21 without --plan")
     if args.plan and not llm:
@@ -72,7 +75,7 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
-    env = Environment(args.executable, args.resources, level=args.level)
+    env = Environment(args.executable, args.resources, level=args.level, mode=args.mode)
     try:
         stream = nullcontext()
         if args.trajectory:

@@ -17,10 +17,53 @@ def equal(a, b):
     return json.dumps(a, sort_keys=True, allow_nan=False) == json.dumps(b, sort_keys=True, allow_nan=False)
 
 
+SURVIVAL = "pool_survival_normal"
+DECK = ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad",
+        "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"]
+
+
+def check_survival_boundary(before, after, step):
+    """A step can stop at either edge of the countdown + chooser, including mid-repick budgets."""
+    a, b = before["phase"], after["phase"]
+    stage, next_stage = before["survival_stage"], after["survival_stage"]
+    flags, held = before["wave"]["flags_completed"], after["wave"]["flags_completed"]
+    check(after["mode"] == SURVIVAL and next_stage in (stage, stage + 1)
+          and (next_stage == stage or a == "stage_transition")
+          and flags <= held <= flags + 1, "Invalid Survival continuation")
+    if b == "lost" or (a, b) == ("finishing", "won"):
+        reason = "terminal"
+    elif (a, b) == ("playing", "stage_transition"):
+        check(held == stage + 1, "Missing intermediate flag")
+        reason = "stage_transition"
+    elif (a, b) == ("stage_transition", "playing"):
+        check(next_stage == flags, "Wrong stage after chooser")
+        reason = "stage_started"
+    elif (a, b) == ("playing", "finishing"):
+        reason = "finishing"
+    else:
+        check(a == b and step["executed_ticks"] == step["requested_ticks"], "Unexpected short step")
+        reason = "budget"
+    check(step["stop_reason"] == reason, "Wrong Survival boundary")
+
+
 def check_spatial_state(state):
     """Validate native geometry and the one-to-one occupancy links in a live-format snapshot."""
     board = state["board"]
-    pool = state["adventure_level"] == 21
+    survival = state.get("mode") == SURVIVAL
+    pool = state["adventure_level"] == 21 or survival
+    if survival:
+        stage, wave, phase = state["survival_stage"], state["wave"], state["phase"]
+        flags = wave["flags_completed"]
+        check(state["adventure_level"] is None and 0 <= stage <= 4
+              and wave["total"] == 10 and 0 <= wave["spawned"] <= 10
+              and flags in (stage, stage + 1) and (flags == stage or wave["spawned"] == 10)
+              and (phase != "playing" or flags == stage)
+              and (phase != "stage_transition" or 1 <= flags <= 4)
+              and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == 10)
+              and (phase != "won" or flags == 5)
+              and state["terminal"]["done"] == (phase in ("won", "lost"))
+              and [(s["slot"], s["seed"]) for s in state["seed_packets"]] == list(enumerate(DECK)),
+              "Wrong Survival progress or deck")
     if "geometry" not in board and not pool:
         return  # Older day fixtures did not expose body centers.
     grid = board["geometry"]
@@ -67,6 +110,9 @@ def compact_choices(prompt, state):
         check_pool_facts(prompt["facts"], state)
     for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave"):
         check(equal(view[key], state[key]), f"Wrong {key}")
+    if state.get("mode") == SURVIVAL:
+        check(view["mode"] == SURVIVAL and view["survival_stage"] == state["survival_stage"],
+              "Wrong Survival model input")
     board = view["board"]
     terrain = [([row] * board["cols"] if isinstance(row, str) else row) for row in board["terrain"]]
     original_board = state["board"]
@@ -217,6 +263,16 @@ def read_episodes(lines):
                           and row["fixture"] == dict(mode="adventure", fixture="adventure_pool", level=21)
                           and row["fixture_setup"] == dict(first_adventure=True, fixed_deck=deck,
                                                            purchases=[], selection="fixture"), "Wrong pool fixture")
+                if state.get("mode") == SURVIVAL:
+                    setup = row["fixture_setup"]
+                    check(state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
+                          and state["sun"] == dict(balance=50, pending=0)
+                          and row["fixture"] == dict(mode=SURVIVAL, fixture="pool_survival_fixed_10")
+                          and setup["fixed_deck"] == DECK and setup["selection"] == "fixture"
+                          and setup["slots"] == 10 and setup["unlocked_seeds"] == 49
+                          and setup["finished_adventure"] == 1 and setup["purchases"]["packet_upgrade"] == 4
+                          and setup["purchases"]["imitater"] == 1 and not setup["purchases"].get("pool_cleaner"),
+                          "Wrong Survival fixture")
                 seen.add(identity[2])
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
@@ -267,6 +323,8 @@ def read_episodes(lines):
                   and after["tick"] == state["tick"] + executed, "Broken step accounting")
             check(after["terminal"]["done"] == (row["stop_reason"] == "terminal"),
                   "Unexpected step boundary")
+            if state.get("mode") == SURVIVAL:
+                check_survival_boundary(state, after, row)
             if plan is not None:
                 check(equal(row["plan_commit"], {"call": calls, "plan": proposal}), "Incorrect plan commit")
                 plan = proposal

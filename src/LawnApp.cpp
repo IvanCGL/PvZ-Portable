@@ -1334,20 +1334,34 @@ void LawnApp::UpdateAITick(bool draw)
 		throw std::runtime_error("AI tick did not complete on the same Board.");
 }
 
-int LawnApp::ResetAIAdventure(int level)
+int LawnApp::ResetAIEpisode(GameMode mode, int level)
 {
 	KillGameSelector();
 	KillBoard();
 	ProcessSafeDeleteList();
 	mPlayerInfo->Reset();
-	mPlayerInfo->SetLevel(level);
+	const bool survival = mode == GAMEMODE_SURVIVAL_NORMAL_STAGE_3;
+	if (survival)
+	{
+		// PlayerInfo::Reset left level 1, zero records and no other purchases.
+		mPlayerInfo->mFinishedAdventure = 1;
+		mPlayerInfo->mHasUnlockedSurvivalMode = true;
+		for (int item = STORE_ITEM_PLANT_GATLINGPEA; item <= STORE_ITEM_PLANT_IMITATER; ++item)
+			mPlayerInfo->mPurchases[item] = 1;
+		mPlayerInfo->mPurchases[STORE_ITEM_PACKET_UPGRADE] = 4;
+		for (int seed = 0; seed < NUM_SEEDS_IN_CHOOSER; ++seed)
+			if (!HasSeedType(static_cast<SeedType>(seed)))
+				throw std::runtime_error("Incomplete Survival plant pool.");
+	}
+	else
+		mPlayerInfo->SetLevel(level);
 	BoardInitForPlayer(); // Clear the per-player "more sun" tutorial latch.
 	mBoardResult = BoardResult::BOARDRESULT_NONE;
-	PreNewGame(GameMode::GAMEMODE_ADVENTURE, false);
-	if (level == 21)
+	PreNewGame(mode, false);
+	if (survival || level == 21)
 	{
 		if (!mSeedChooserScreen || mPlayerInfo->mPurchases[STORE_ITEM_POOL_CLEANER] ||
-			mPlayerInfo->mPurchases[STORE_ITEM_PACKET_UPGRADE])
+			mPlayerInfo->mPurchases[STORE_ITEM_PACKET_UPGRADE] != (survival ? 4 : 0))
 			throw std::runtime_error("Unexpected pool fixture or store purchases.");
 		// The chooser constructor leaves its animation clock uninitialized.
 		mSeedChooserScreen->mSeedChooserAge = 0;
@@ -1356,7 +1370,7 @@ int LawnApp::ResetAIAdventure(int level)
 	for (int aTicks = 1; aTicks <= 3000; ++aTicks)
 	{
 		UpdateAITick(true);
-		if (level == 21 && mGameScene == GameScenes::SCENE_LEVEL_INTRO)
+		if ((survival || level == 21) && mGameScene == GameScenes::SCENE_LEVEL_INTRO)
 			AIAdventure::AdvancePoolIntro(*this);
 		const auto tutorial = level == 1 ? TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER : TutorialState::TUTORIAL_OFF;
 		if (mGameScene == GameScenes::SCENE_PLAYING && mBoard->mLevel == level &&
@@ -1364,7 +1378,7 @@ int LawnApp::ResetAIAdventure(int level)
 			!mBoard->mPaused && mDialogList.empty())
 			return aTicks;
 	}
-	throw std::runtime_error("Adventure intro did not reach the tutorial boundary within 3000 ticks.");
+	throw std::runtime_error("AI intro did not reach the tutorial boundary within 3000 ticks.");
 }
 #endif
 
@@ -1512,8 +1526,8 @@ void LawnApp::CheckForGameEnd()
 
 #ifdef PVZP_AI_PROCESS
 	// The worker snapshots this completed tick before retiring the Board.
-	// Keep native settlement, but leave award UI and progression to desktop play.
-	if (mAIProcess)
+	// Only a nonfinal Survival stage must continue through the native repick below.
+	if (mAIProcess && !mBoard->IsSurvivalStageWithRepick())
 		return;
 #endif
 
@@ -1574,6 +1588,10 @@ void LawnApp::CheckForGameEnd()
 			mBoard->mChallenge->mSurvivalStage++;
 			KillGameSelector();
 			mBoard->InitSurvivalStage();
+#ifdef PVZP_AI_PROCESS
+			if (mAIProcess)
+				mSeedChooserScreen->mSeedChooserAge = 0;
+#endif
 		}
 	}
 	else if (IsPuzzleMode())

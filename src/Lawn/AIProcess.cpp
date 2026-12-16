@@ -224,10 +224,12 @@ public:
 		{
 			const auto fixture = args.value("fixture", Json());
 			const auto level = args.value("level", Json());
-			if (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
+			const bool pool = args.size() == 2 && args.value("mode", Json()) == "pool_survival_normal" &&
+				fixture == "pool_survival_fixed_10";
+			if (!pool && (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
 				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane") ||
-					(level == 21 && fixture == "adventure_pool")))
-				return Error(id, "INVALID_ARGUMENT", "Expected adventure_smoke (1), adventure_multi_lane (4) or adventure_pool (21) in adventure mode, with no extra fields.");
+					(level == 21 && fixture == "adventure_pool"))))
+				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure level and fixture or pool_survival_normal with pool_survival_fixed_10.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -251,7 +253,9 @@ public:
 				if (command == "reset")
 				{
 					mAdventure = {};
-					mAdventure.ticks = mApp->ResetAIAdventure(args["level"].get<int>());
+					mAdventure.ticks = args["mode"] == "adventure" ?
+						mApp->ResetAIEpisode(GAMEMODE_ADVENTURE, args["level"].get<int>()) :
+						mApp->ResetAIEpisode(GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0);
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
@@ -287,7 +291,7 @@ public:
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
-			{"modes", Json::array({"adventure"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"modes", Json::array({"adventure", "pool_survival_normal"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
 			{"step_actions", Json::array({"plant", "wait", "collect_sun"})}, {"max_step_ticks", MaxStepTicks}});
 	}
 

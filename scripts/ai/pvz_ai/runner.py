@@ -216,6 +216,8 @@ class Runner:
             result.steps += 1
             result.ticks += step["executed_ticks"]
             metadata = {"plan_commit": commit} if commit is not None else {}
+            if obs.get("mode") == "pool_survival_normal":
+                metadata["episode_elapsed_s"] = time.monotonic() - (deadline - self.budgets.max_seconds)
             self._record("transition", result, index=result.steps, **step, **metadata)
             if self.on_step:
                 self.on_step(obs, decision.action, step)

@@ -26,6 +26,7 @@ struct AIAdventure
 	const char* Advance(LawnApp& app, int count);
 
 private:
+	int boundaryTicks = 0;
 	nlohmann::json finalObservation;
 };
 
