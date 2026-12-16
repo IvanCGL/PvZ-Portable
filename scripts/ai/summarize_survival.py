@@ -36,6 +36,27 @@ def stage_end(stage, obs, duration):
                  mowers=sorted(m["row"] for m in obs["mowers"]))
 
 
+UPGRADES = {"cattail": ("base", "lily_pad"), "gatling_pea": ("main", "repeater"),
+            "twin_sunflower": ("main", "sunflower"), "winter_melon": ("main", "melon_pult")}
+
+
+def selection_at(obs):
+    spec = obs["seed_selection"]
+    return dict(stage=obs["survival_stage"], tick=obs["tick"], revision=obs["revision"], sun=obs["sun"],
+                plants=Counter(p["type"] for p in obs["plants"]), previous=spec["previous"],
+                carry={c["seed"]: c["carried_ticks"] for c in spec["candidates"] if c["carried_ticks"]},
+                chosen=None, warnings=[])
+
+
+def confirm_deck(entry, action):
+    previous = entry["previous"]
+    deck = [c["seed"] for c in action["seeds"]]
+    entry.update(chosen=deck, added=[n for n in deck if n not in previous],
+                 removed=[n for n in previous if n not in deck],
+                 moved={n: [previous.index(n), i] for i, n in enumerate(deck)
+                        if n in previous and previous.index(n) != i})
+
+
 def summarize(path, details=False):
     with path.open(encoding="utf-8") as stream:
         result, = read_episodes(stream)
@@ -57,6 +78,9 @@ def summarize(path, details=False):
         report.update(agent=start["agent"], config=config, budgets=start["budgets"],
                       engine_build=start["engine"]["engine_build"], setup=start["fixture_setup"])
         report["intro_ticks"] = obs["tick"]
+        autonomous = obs.get("loadout_control") == "agent"
+        if autonomous:
+            report["loadouts"] = [selection_at(obs)]
         segment_start = 0
         stage = stage_start(obs)
         stages.append(stage)
@@ -83,12 +107,17 @@ def summarize(path, details=False):
             elif row["kind"] == "transition":
                 stage["steps"] += 1
                 stage["actions"][action["type"]] += 1
+                if autonomous:
+                    entry = report["loadouts"][-1]
+                    entry["warnings"].extend(row["events"])
+                    if action["type"] == "select_seeds":
+                        confirm_deck(entry, action)
                 if action["type"] == "plant":
                     seed = obs["seed_packets"][action["slot"]]["seed"]
                     stage["planted"][seed] += 1
-                    if seed in ("cattail", "gatling_pea"):
+                    if seed in UPGRADES:
                         cell = obs["board"]["occupancy"][action["row"]][action["col"]]
-                        layer, parent = ("base", "lily_pad") if seed == "cattail" else ("main", "repeater")
+                        layer, parent = UPGRADES[seed]
                         check(any(p["id"] == cell[layer] and p["type"] == parent for p in obs["plants"])
                               and all(p["id"] != cell[layer] for p in row["observation"]["plants"]),
                               "Missing upgrade prerequisite or old entity survived")
@@ -96,17 +125,36 @@ def summarize(path, details=False):
                 stage["ticks"] += row["executed_ticks"]
                 if obs["phase"] == "stage_transition":
                     stage["transition_ticks"] += row["executed_ticks"]
+                elif obs["phase"] in ("seed_selection", "starting"):
+                    stage["entry_ticks"] = stage.get("entry_ticks", 0) + row["executed_ticks"]
                 elif obs["phase"] == "finishing":
                     stage["finishing_ticks"] += row["executed_ticks"]
                 obs = row["observation"]
                 if row["stop_reason"] == "stage_transition":
                     before = snapshot(obs)
+                elif row["stop_reason"] == "seed_selection":
+                    report["loadouts"].append(selection_at(obs))
                 elif row["stop_reason"] == "stage_started":
                     after = snapshot(obs)
+                    duration = stage["transition_ticks"]
+                    if autonomous:
+                        check(entry["chosen"] == [p["seed"] for p in obs["seed_packets"]], "Bank order changed")
+                        entry.update(playing_tick=obs["tick"], entry_ticks=stage["entry_ticks"],
+                                     cooldowns={p["seed"]: p["cooldown_ticks"] for p in obs["seed_packets"]
+                                                if p["cooldown_ticks"]})
+                        check(obs["tick"] - entry["tick"] == stage["entry_ticks"], "Unaccounted entry ticks")
+                        if not before:
+                            check(entry["stage"] == 0, "Missing prior flag")
+                            continue
+                        duration = stages[-2]["transition_ticks"] + stage["entry_ticks"]
+                        carried = {p[-1] for p in before["plants"]}
+                        kept = [p for p in obs["plants"] if p["id"] in carried]
+                        entry.update(retained=len(kept), off_deck=Counter(p["type"] for p in kept
+                                                                       if p["type"] not in entry["chosen"]))
                     check(before and before["stage"] + 1 == after["stage"]
-                          and after["tick"] - before["tick"] == stage["transition_ticks"],
+                          and after["tick"] - before["tick"] == duration,
                           "Missing transition or unaccounted ticks")
-                    boundary = dict(stage=before["stage"], ticks=stage["transition_ticks"],
+                    boundary = dict(stage=before["stage"], ticks=duration,
                                     before_tick=before["tick"], after_tick=after["tick"],
                                     same_plants=before["plants"] == after["plants"],
                                     same_mowers=before["mowers"] == after["mowers"])
@@ -116,7 +164,8 @@ def summarize(path, details=False):
                     if len(boundaries) == 1:
                         first_lineup = {p["id"]: p["type"] for p in obs["plants"]}
                     before = None
-                    # Attribute all repick work to the stage that just finished.
+                # Charge the agent's selection and entry to the stage it configures.
+                if row["stop_reason"] == ("seed_selection" if autonomous else "stage_started"):
                     end = row["episode_elapsed_s"]
                     stage_end(stage, obs, end - segment_start)
                     segment_start = end

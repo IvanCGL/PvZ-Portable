@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
-from .protocol import (POOL_DECK, SHOP_SEEDS, SURVIVAL, SURVIVAL_DECK, SURVIVAL_FIXTURE,
+from .protocol import (AGENT_FIXTURE, CANDIDATES, POOL_DECK, SHOP_SEEDS, SURVIVAL, SURVIVAL_DECK, SURVIVAL_FIXTURE,
                        check_hello, check_step, check_types, fixture_for_level, step_args, valid_action)
 from .transport import Game, ProtocolError, require, same_json
 
@@ -22,9 +22,11 @@ class CommandError(Exception):
 
 
 class Environment:
-    def __init__(self, executable, resources, *, level=None, mode="adventure"):
+    def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed"):
+        if loadout not in ("fixed", "agent") or loadout == "agent" and mode != SURVIVAL:
+            raise ValueError("Agent selection requires Pool Survival Normal")
         if mode == SURVIVAL and level is None:
-            self._fixture = dict(SURVIVAL_FIXTURE)
+            self._fixture = dict(AGENT_FIXTURE if loadout == "agent" else SURVIVAL_FIXTURE)
         elif mode == "adventure":
             self._fixture = fixture_for_level(1 if level is None else level)
         else:
@@ -45,6 +47,8 @@ class Environment:
             config["fixture_setup"] = dict(finished_adventure=1, fixed_deck=list(SURVIVAL_DECK),
                                            selection="fixture", slots=10, unlocked_seeds=49,
                                            purchases={**dict.fromkeys(SHOP_SEEDS, 1), "packet_upgrade": 4})
+            if self._fixture == AGENT_FIXTURE:
+                config["fixture_setup"].update(fixed_deck=None, selection="agent", candidates=list(CANDIDATES))
         elif self._fixture["level"] == 21:
             config["fixture_setup"] = {"first_adventure": True, "fixed_deck": list(POOL_DECK),
                                        "purchases": [], "selection": "fixture"}
@@ -123,11 +127,15 @@ class Environment:
         if command == "hello":
             check_hello(result, old["phase"] if old else "ready")
             require(self._fixture["mode"] in result["modes"], "Worker lacks requested mode")
+            if self._fixture == AGENT_FIXTURE:
+                require(self._fixture["fixture"] in result.get("survival_fixtures", [])
+                        and "select_seeds" in result["step_actions"], "Worker lacks agent loadouts")
         elif command == "get_legal_actions":
             require(old is not None and result["episode_id"] == old["episode_id"]
                     and type(result["revision"]) is int and result["revision"] == old["revision"]
-                    and result["selection"] is None and isinstance(result["actions"], list)
-                    and bool(result["actions"]) != old["terminal"]["done"]
+                    and same_json(result["selection"], old["seed_selection"]) and isinstance(result["actions"], list)
+                    and bool(result["actions"]) != (old["terminal"]["done"] or old["phase"] == "seed_selection")
+                    and (old["phase"] != "starting" or result["actions"] == [{"type": "wait"}])
                     and all(valid_action(a) for a in result["actions"]), "Invalid legal action response")
         elif command in ("reset", "observe", "step"):
             obs = result["observation"]
@@ -135,8 +143,10 @@ class Environment:
             expected = args if command == "reset" else self._fixture
             require(obs["mode"] == expected["mode"] and obs["adventure_level"] == expected.get("level"),
                     "Unexpected fixture")
+            require((obs.get("loadout_control") == "agent") == (expected == AGENT_FIXTURE), "Loadout mismatch")
             if command == "reset":
-                require(result["seed"] is None and obs["revision"] == 0 and obs["phase"] == "playing"
+                require(result["seed"] is None and obs["revision"] == 0 and obs["phase"] == (
+                        "seed_selection" if expected == AGENT_FIXTURE else "playing")
                         and (not old or old["episode_id"] != obs["episode_id"]), "Invalid reset")
                 if expected["mode"] == SURVIVAL:
                     require(obs["survival_stage"] == 0 and obs["wave"]["spawned"] == 0
@@ -146,7 +156,7 @@ class Environment:
             elif command == "observe":
                 require(same_json(obs, old), "Observation changed between steps")
             else:
-                check_step(old, result, args["n_ticks"])
+                check_step(old, result, args["n_ticks"], args["action"])
             self._snapshot = deepcopy(obs)
 
     def hello(self):

@@ -555,6 +555,13 @@ void SeedChooserScreen::Update()
 
 bool SeedChooserScreen::DisplayRepickWarningDialog(const char* theMessage)
 {
+#ifdef PVZP_AI_PROCESS
+	if (mAcceptAIWarnings && mApp->mAIProcess)
+	{
+		mAIWarnings.emplace_back(theMessage);
+		return true;
+	}
+#endif
 	return mApp->LawnMessageBox(
 		Dialogs::DIALOG_CHOOSER_WARNING,
 		"[DIALOG_WARNING]",

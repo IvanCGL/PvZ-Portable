@@ -1334,7 +1334,7 @@ void LawnApp::UpdateAITick(bool draw)
 		throw std::runtime_error("AI tick did not complete on the same Board.");
 }
 
-int LawnApp::ResetAIEpisode(GameMode mode, int level)
+int LawnApp::ResetAIEpisode(GameMode mode, int level, bool autonomous)
 {
 	KillGameSelector();
 	KillBoard();
@@ -1371,7 +1371,11 @@ int LawnApp::ResetAIEpisode(GameMode mode, int level)
 	{
 		UpdateAITick(true);
 		if ((survival || level == 21) && mGameScene == GameScenes::SCENE_LEVEL_INTRO)
+		{
+			if (autonomous && mBoard->mCutScene->mSeedChoosing)
+				return aTicks;
 			AIAdventure::AdvancePoolIntro(*this);
+		}
 		const auto tutorial = level == 1 ? TutorialState::TUTORIAL_LEVEL_1_PICK_UP_PEASHOOTER : TutorialState::TUTORIAL_OFF;
 		if (mGameScene == GameScenes::SCENE_PLAYING && mBoard->mLevel == level &&
 			mBoard->mTutorialState == tutorial &&

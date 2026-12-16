@@ -1,6 +1,6 @@
 """Supported protocol v1 fixtures, request shapes and response invariants."""
 
-from .transport import require
+from .transport import require, same_json
 
 
 FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane", 21: "adventure_pool"}
@@ -8,6 +8,9 @@ POOL_DECK = ("peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "
 SURVIVAL = "pool_survival_normal"
 SURVIVAL_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_fixed_10"}
 SURVIVAL_DECK = POOL_DECK + ("cattail", "gatling_pea", "tall_nut", "jalapeno")
+AGENT_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_agent_10"}
+CANDIDATES = tuple(sorted(SURVIVAL_DECK + ("twin_sunflower", "torchwood", "snow_pea", "melon_pult",
+                                           "winter_melon", "pumpkin")))
 SHOP_SEEDS = ("gatling_pea", "twin_sunflower", "gloom_shroom", "cattail", "winter_melon",
               "gold_magnet", "spikerock", "cob_cannon", "imitater")
 
@@ -32,7 +35,8 @@ def check_hello(result, state):
     require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL])
             and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
-            and result.get("step_actions") == ["plant", "wait", "collect_sun"]
+            and result.get("step_actions") in (["plant", "wait", "collect_sun"],
+                                               ["plant", "wait", "collect_sun", "select_seeds"])
             and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
             f"Unexpected handshake capabilities: {result!r}")
 
@@ -94,24 +98,71 @@ def check_types(obs):
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
-    if survival or obs["adventure_level"] == 21:
+    autonomous = survival and obs.get("loadout_control") == "agent"
+    if autonomous:
+        selection = obs["seed_selection"]
+        deck = [card["seed"] for card in obs["seed_packets"]]
+        if phase == "seed_selection":
+            require(not deck and selection["count"] == 10 and selection["distinct"] is True
+                    and selection["ordered"] is True and selection["imitater"] is False
+                    and selection["enemy_preview"] is None and flags == stage
+                    and (valid_deck(selection["previous"]) if stage else selection["previous"] == [])
+                    and tuple(c["seed"] for c in selection["candidates"]) == CANDIDATES,
+                    "Invalid selection boundary")
+            for card in selection["candidates"]:
+                integers(card, "cost_sun", "recharge_ticks", "carried_ticks", "on_install_ticks")
+                require(type(card["available"]) is bool and card["cost_sun"] >= 0
+                        and 0 <= card["carried_ticks"] <= card["on_install_ticks"]
+                        and (not stage or card["carried_ticks"] == card["on_install_ticks"])
+                        and (card["seed"] in selection["previous"] or card["carried_ticks"] == 0),
+                        "Invalid candidate or carried recharge")
+        else:
+            require(selection is None and valid_deck(deck)
+                    and [p["slot"] for p in obs["seed_packets"]] == list(range(10)), "Invalid chosen deck")
+    elif survival or obs["adventure_level"] == 21:
         deck = SURVIVAL_DECK if survival else POOL_DECK
         require(tuple(card["seed"] for card in obs["seed_packets"]) == deck
                 and [card["slot"] for card in obs["seed_packets"]] == list(range(len(deck))),
                 "Unexpected pool deck")
     phase = obs["phase"]
     terminal = phase in ("won", "lost")
-    require((phase in ("playing", "finishing", "won", "lost") or survival and phase == "stage_transition")
+    require((phase in ("playing", "finishing", "won", "lost") or survival and phase == "stage_transition"
+             or autonomous and phase in ("seed_selection", "starting"))
             and obs["revision"] >= 0 and obs["tick"] >= 0
             and obs["terminal"]["done"] is terminal
             and obs["terminal"]["outcome"] == (phase if terminal else None),
             "Unexpected lifecycle or result")
 
 
+def valid_deck(names):
+    return (isinstance(names, list) and len(names) == 10
+            and all(name in CANDIDATES for name in names) and len(set(names)) == 10)
+
+
+def select_action(names):
+    return dict(type="select_seeds", seeds=[dict(seed=name, imitates=None) for name in names],
+                accept_warnings=True)
+
+
+def allowed(obs, actions, action):
+    if obs["phase"] != "seed_selection":
+        return any(same_json(action, a) for a in actions)
+    if actions or not valid_action(action) or action["type"] != "select_seeds":
+        return False
+    names = [c["seed"] for c in action["seeds"]]
+    available = {c["seed"] for c in obs["seed_selection"]["candidates"] if c["available"]}
+    return valid_deck(names) and set(names) <= available and all(c["imitates"] is None for c in action["seeds"])
+
+
 def valid_action(action):
     if not isinstance(action, dict):
         return False
     kind = action.get("type")
+    if kind == "select_seeds":
+        return (set(action) == {"type", "seeds", "accept_warnings"} and type(action["accept_warnings"]) is bool
+                and isinstance(action["seeds"], list)
+                and all(isinstance(c, dict) and set(c) == {"seed", "imitates"} and isinstance(c["seed"], str)
+                        and (c["imitates"] is None or isinstance(c["imitates"], str)) for c in action["seeds"]))
     if kind == "wait":
         return set(action) == {"type"}
     if kind == "plant":
@@ -123,13 +174,15 @@ def valid_action(action):
     return False
 
 
-def check_step(old, result, ticks):
+def check_step(old, result, ticks, action=None):
     new = result["observation"]
     executed = result["executed_ticks"]
     require(type(result["requested_ticks"]) is int and result["requested_ticks"] == ticks
             and type(executed) is int and 0 < executed <= ticks
             and new["tick"] - old["tick"] == executed and new["revision"] == old["revision"] + 1
-            and new["episode_id"] == old["episode_id"] and result["events"] == [],
+            and new["episode_id"] == old["episode_id"] and isinstance(result["events"], list)
+            and all(old["phase"] in ("seed_selection", "starting") and e["type"] == "warning_accepted"
+                    and isinstance(e["key"], str) for e in result["events"]),
             "Invalid step accounting")
     survival = old["mode"] == SURVIVAL
     if survival:
@@ -140,6 +193,13 @@ def check_step(old, result, ticks):
                 and flags <= new["wave"]["flags_completed"] <= flags + 1
                 and (change or old["wave"]["spawned"] <= new["wave"]["spawned"]),
                 "Survival stage skipped or progress regressed")
+    autonomous = old.get("loadout_control") == "agent"
+    if autonomous:
+        names = ([p["seed"] for p in action["seeds"]] if old["phase"] == "seed_selection"
+                 else [p["seed"] for p in old["seed_packets"]])
+        actual = (new["seed_selection"]["previous"] if new["phase"] == "seed_selection"
+                  else [p["seed"] for p in new["seed_packets"]])
+        require(new.get("loadout_control") == "agent" and names == actual, "Loadout continuity broken")
     if new["terminal"]["done"]:
         require(not survival or new["phase"] != "won" or old["phase"] == "finishing",
                 "Missing Survival settlement")
@@ -147,7 +207,14 @@ def check_step(old, result, ticks):
     elif survival and old["phase"] == "playing" and new["phase"] == "stage_transition":
         require(new["wave"]["flags_completed"] == old["survival_stage"] + 1, "Missing defended flag")
         stop = "stage_transition"
-    elif survival and old["phase"] == "stage_transition" and new["phase"] == "playing":
+    elif autonomous and old["phase"] == "stage_transition" and new["phase"] == "seed_selection":
+        require(new["survival_stage"] == flags, "Wrong selection stage")
+        stop = "seed_selection"
+    elif autonomous and old["phase"] in ("seed_selection", "starting") and new["phase"] == "starting":
+        require(executed == ticks, "Short selection animation")
+        stop = "budget"
+    elif survival and new["phase"] == "playing" and (
+            old["phase"] in ("seed_selection", "starting") if autonomous else old["phase"] == "stage_transition"):
         require(new["survival_stage"] == flags, "Wrong stage after repick")
         stop = "stage_started"
     elif new["phase"] == "finishing" and old["phase"] == "playing":

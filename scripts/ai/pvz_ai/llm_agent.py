@@ -6,15 +6,24 @@ from .agents import AgentError, AgentLimit, Decision
 from .llm_backend import BackendError, Backend, strict_json
 from .llm_prompt import VERSIONS, ENCODING, MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
 from .transport import ProtocolError
+from .protocol import select_action, valid_deck
 
 
-def parse_output(text, actions, planning=False):
+def parse_output(text, actions, planning=False, *, seed_ids=None):
     try:
         answer = strict_json(text)
     except (ValueError, ProtocolError, RecursionError) as exc:
         raise AgentError("invalid_json") from exc
     if not isinstance(answer, dict):
         raise AgentError("invalid_shape")
+    if seed_ids is not None:
+        if set(answer) != {"seeds", "n_ticks"} or planning:
+            raise AgentError("invalid_shape")
+        if not valid_deck(answer["seeds"]) or not set(answer["seeds"]) <= set(seed_ids):
+            raise AgentError("invalid_seeds")
+        if type(answer["n_ticks"]) is not int or not MIN_TICKS <= answer["n_ticks"] <= MAX_TICKS:
+            raise AgentError("invalid_ticks")
+        return Decision(select_action(answer["seeds"]), answer["n_ticks"]), None
     if planning and "plan" not in answer:
         raise AgentError("missing_plan")
     if set(answer) != ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"}):
@@ -93,7 +102,8 @@ class LLMAgent:
                 if isinstance(usage, dict):
                     record["usage"] = {k: usage[k] for k in ("input_tokens", "output_tokens", "total_tokens")
                                        if type(usage.get(k)) is int and usage[k] >= 0} or None
-                decision, proposal = parse_output(response["output"], legal_actions, planning)
+                decision, proposal = parse_output(response["output"], legal_actions, planning,
+                                                  seed_ids=inputs.get("seed_ids"))
                 record["plan_proposed"] = self._pending = proposal
                 record["error"] = None
                 return decision

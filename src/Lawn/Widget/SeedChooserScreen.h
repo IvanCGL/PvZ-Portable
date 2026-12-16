@@ -26,6 +26,10 @@
 #include "../../PvzpLib/PvzpCommon.h"
 #include "widget/Widget.h"
 #include <memory>
+#ifdef PVZP_AI_PROCESS
+#include <string>
+#include <vector>
+#endif
 using namespace Sexy;
 
 class Board;
@@ -84,6 +88,10 @@ public:
 	Board*                  mBoard;
 	int                     mNumSeedsToChoose;
 	int                     mSeedChooserAge;
+#ifdef PVZP_AI_PROCESS
+	bool                    mAcceptAIWarnings = false;
+	std::vector<std::string> mAIWarnings;
+#endif
 	int                     mSeedsInFlight;
 	int                     mSeedsInBank;
 	std::unique_ptr<ToolTipWidget> mToolTip;

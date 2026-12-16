@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import random
 from typing import Protocol
 
+from .protocol import select_action
+
 
 class AgentLimit(Exception):
     """An explicit policy or runner budget ended the episode."""
@@ -35,6 +37,12 @@ class Agent(Protocol):
 class RuleAgent:
     name = "rule"
 
+    # Engineering controller only. Never included in the model prompt.
+    decks = (("sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb",
+              "torchwood", "snow_pea", "pumpkin", "melon_pult"),
+             ("twin_sunflower", "pumpkin", "melon_pult", "winter_melon", "repeater",
+              "snow_pea", "lily_pad", "peashooter", "torchwood", "wall_nut"))
+
     def __init__(self):
         self.config = {"wait_ticks": 80, "finishing_ticks": 1000, "sunflower_columns": 1}
 
@@ -42,6 +50,9 @@ class RuleAgent:
         pass
 
     def decide(self, observation, legal_actions):
+        if observation["phase"] == "seed_selection":
+            # Use a short first step to exercise the in-flight, wait-only boundary.
+            return Decision(select_action(self.decks[observation["survival_stage"] % 2]), 1)
         for action in legal_actions:
             if action["type"] == "collect_sun":
                 return Decision(action, 1)
@@ -50,7 +61,7 @@ class RuleAgent:
             choice = plants[0] if observation["adventure_level"] == 1 else self._defend(observation, plants)
             if choice:
                 return Decision(choice, 1)
-        key = "finishing_ticks" if observation["phase"] in ("finishing", "stage_transition") else "wait_ticks"
+        key = "finishing_ticks" if observation["phase"] in ("finishing", "stage_transition", "starting") else "wait_ticks"
         return Decision(next(a for a in legal_actions if a["type"] == "wait"), self.config[key])
 
     def _defend(self, obs, plants):
@@ -112,6 +123,24 @@ class RuleAgent:
         for z in enemies:
             if not strength[z["row"]]:
                 return defender(z["row"])
+        if obs.get("loadout_control") == "agent":
+            # Exercise the armor layer on an occupied water cell near a handoff.
+            if obs["survival_stage"] or obs["wave"]["spawned"] >= 9:
+                for target in options["pumpkin"]:
+                    r, c = target["row"], target["col"]
+                    if r in water and obs["board"]["occupancy"][r][c]["main"]:
+                        return target
+            if obs["survival_stage"]:
+                present = {p["type"] for p in obs["plants"]}
+                for seed in ("twin_sunflower", "snow_pea", "torchwood", "melon_pult", "winter_melon"):
+                    if seed in present or seed == "melon_pult" and "winter_melon" in present:
+                        continue
+                    if not any(p["seed"] == seed for p in obs["seed_packets"]):
+                        continue
+                    if options[seed]:
+                        return options[seed][0]
+                    if seed in ("snow_pea", "torchwood", "melon_pult") and min(strength[r] for r in rows):
+                        return None  # Save for this coverage case once all lanes have fire.
         if obs.get("mode") == "pool_survival_normal" and flowers >= 5:
             # Exercise both native upgrade paths when offered by the bank.
             for seed in ("cattail", "gatling_pea"):
@@ -150,6 +179,10 @@ class RandomAgent:
         self.rng = random.Random(self.config["seed"] + episode_index - 1)
 
     def decide(self, observation, legal_actions):
+        if observation["phase"] == "seed_selection":
+            spec = observation["seed_selection"]
+            seeds = [c["seed"] for c in spec["candidates"] if c["available"]]
+            return Decision(select_action(self.rng.sample(seeds, spec["count"])), 1000)
         action = self.rng.choice(legal_actions)
         key = "wait_range" if action["type"] == "wait" else "action_range"
         return Decision(action, self.rng.randint(*self.config[key]))

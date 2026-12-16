@@ -225,11 +225,11 @@ public:
 			const auto fixture = args.value("fixture", Json());
 			const auto level = args.value("level", Json());
 			const bool pool = args.size() == 2 && args.value("mode", Json()) == "pool_survival_normal" &&
-				fixture == "pool_survival_fixed_10";
+				(fixture == "pool_survival_fixed_10" || fixture == "pool_survival_agent_10");
 			if (!pool && (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
 				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane") ||
 					(level == 21 && fixture == "adventure_pool"))))
-				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure level and fixture or pool_survival_normal with pool_survival_fixed_10.");
+				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure level and fixture or pool_survival_normal with a supported ten-card fixture.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -253,9 +253,10 @@ public:
 				if (command == "reset")
 				{
 					mAdventure = {};
+					mAdventure.autonomous = args["fixture"] == "pool_survival_agent_10";
 					mAdventure.ticks = args["mode"] == "adventure" ?
 						mApp->ResetAIEpisode(GAMEMODE_ADVENTURE, args["level"].get<int>()) :
-						mApp->ResetAIEpisode(GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0);
+						mApp->ResetAIEpisode(GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0, mAdventure.autonomous);
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
@@ -292,7 +293,8 @@ public:
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
 			{"modes", Json::array({"adventure", "pool_survival_normal"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
-			{"step_actions", Json::array({"plant", "wait", "collect_sun"})}, {"max_step_ticks", MaxStepTicks}});
+			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10"})},
+			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds"})}, {"max_step_ticks", MaxStepTicks}});
 	}
 
 	bool PumpWindow()
@@ -314,6 +316,7 @@ private:
 			return Error(id, "INVALID_ARGUMENT", "Expected episode_id, revision, action and 1..1000 integer n_ticks.");
 
 		const auto& action = args["action"];
+		const bool select = action.value("type", Json()) == "select_seeds";
 		const bool plant = action.value("type", Json()) == "plant";
 		const bool collect = action.value("type", Json()) == "collect_sun";
 		if (plant)
@@ -330,15 +333,33 @@ private:
 				action["id"].get_ref<const std::string&>().empty())
 				return Error(id, "INVALID_ARGUMENT", "collect_sun requires only type and a nonempty string id.");
 		}
+		else if (select)
+		{
+			if (action.size() != 3 || !action.contains("seeds") || !action["seeds"].is_array() ||
+				!action.contains("accept_warnings") || !action["accept_warnings"].is_boolean())
+				return Error(id, "INVALID_ARGUMENT", "Expected seeds and boolean accept_warnings.");
+			for (const auto& card : action["seeds"])
+				if (!card.is_object() || card.size() != 2 || !card.contains("seed") || !card["seed"].is_string() ||
+					!card.contains("imitates") || !(card["imitates"].is_null() || card["imitates"].is_string()))
+					return Error(id, "INVALID_ARGUMENT", "Expected seed and imitates.");
+		}
 		else if (action.size() != 1 || action.value("type", Json()) != "wait")
-			return Error(id, "INVALID_ARGUMENT", "Expected plant, collect_sun or wait with no extra fields.");
+			return Error(id, "INVALID_ARGUMENT", "Expected select_seeds, plant, collect_sun or wait with no extra fields.");
 
 		if (args["episode_id"] != mAdventure.episode || args["revision"] != mAdventure.revision)
 			return Error(id, "STALE_STATE", "Episode or revision changed.", false,
 				{{"episode_id", mAdventure.episode}, {"revision", mAdventure.revision}});
 
 		const int count = args["n_ticks"].get<int>();
-		if (plant)
+		const auto phase = mAdventure.State(*mApp);
+		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)))
+			return Error(id, "WRONG_STATE", "Action unavailable in this phase.");
+		if (select)
+		{
+			if (const char* reason = mAdventure.TrySelect(*mApp, action))
+				return Error(id, "ILLEGAL_ACTION", "Cannot select this loadout.", false, {{"reason", reason}});
+		}
+		else if (plant)
 		{
 			if (const char* reason = mAdventure.TryPlant(*mApp, action["slot"].get<int>(),
 				action["row"].get<int>(), action["col"].get<int>()))
@@ -352,7 +373,7 @@ private:
 		const auto start = mAdventure.ticks;
 		const char* stop = mAdventure.Advance(*mApp, count);
 		return Success(id, {{"requested_ticks", count}, {"executed_ticks", mAdventure.ticks - start},
-			{"stop_reason", stop}, {"events", Json::array()}, {"observation", mAdventure.Observe(*mApp)}});
+			{"stop_reason", stop}, {"events", mAdventure.events}, {"observation", mAdventure.Observe(*mApp)}});
 	}
 
 	int mArgc;

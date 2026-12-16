@@ -34,6 +34,12 @@ constexpr std::array PoolDeck = {SEED_PEASHOOTER, SEED_SUNFLOWER, SEED_CHERRYBOM
 	SEED_WALLNUT, SEED_LILYPAD, SEED_REPEATER,
 	SEED_CATTAIL, SEED_GATLINGPEA, SEED_TALLNUT, SEED_JALAPENO};
 
+// Stable ID order, independent of both the previous bank and the fixed fixture.
+constexpr std::array Candidates = {SEED_CATTAIL, SEED_CHERRYBOMB, SEED_GATLINGPEA,
+	SEED_JALAPENO, SEED_LILYPAD, SEED_MELONPULT, SEED_PEASHOOTER, SEED_PUMPKINSHELL,
+	SEED_REPEATER, SEED_SNOWPEA, SEED_SUNFLOWER, SEED_TALLNUT, SEED_TORCHWOOD,
+	SEED_TWINSUNFLOWER, SEED_WALLNUT, SEED_WINTERMELON};
+
 bool Survival(const LawnApp& app)
 {
 	return app.mGameMode == GAMEMODE_SURVIVAL_NORMAL_STAGE_3;
@@ -90,6 +96,12 @@ const char* SeedName(SeedType type)
 	case SEED_GATLINGPEA: return "gatling_pea";
 	case SEED_TALLNUT: return "tall_nut";
 	case SEED_JALAPENO: return "jalapeno";
+	case SEED_TWINSUNFLOWER: return "twin_sunflower";
+	case SEED_TORCHWOOD: return "torchwood";
+	case SEED_SNOWPEA: return "snow_pea";
+	case SEED_MELONPULT: return "melon_pult";
+	case SEED_WINTERMELON: return "winter_melon";
+	case SEED_PUMPKINSHELL: return "pumpkin";
 	default: throw std::runtime_error("Unsupported AI seed.");
 	}
 }
@@ -99,13 +111,19 @@ const char* PlantStatus(const Plant& plant)
 	switch (plant.mSeedType)
 	{
 	case SEED_LILYPAD: return plant.mState == STATE_LILYPAD_INVULNERABLE ? "invulnerable" : "idle";
+	case SEED_TORCHWOOD: return "idle";
+	case SEED_MELONPULT:
+	case SEED_WINTERMELON:
+	case SEED_SNOWPEA:
 	case SEED_CATTAIL:
 	case SEED_GATLINGPEA:
 	case SEED_REPEATER:
 	case SEED_PEASHOOTER: return plant.mShootingCounter > 0 ? "shooting" : "idle";
+	case SEED_TWINSUNFLOWER:
 	case SEED_SUNFLOWER: return plant.mEatenFlashCountdown > 0 ? "flashing" : "idle";
 	case SEED_JALAPENO:
 	case SEED_CHERRYBOMB: return "arming";
+	case SEED_PUMPKINSHELL:
 	case SEED_TALLNUT:
 	case SEED_WALLNUT:
 		if (plant.mPlantHealth < plant.mPlantMaxHealth / 3)
@@ -183,7 +201,7 @@ const char* ZombieState(const Zombie& zombie)
 	}
 }
 
-Board& EpisodeBoard(LawnApp& app)
+Board& EpisodeBoard(LawnApp& app, const std::vector<SeedType>& deck)
 {
 	const bool survival = Survival(app);
 	if (!app.mBoard || app.mLoadingFailed || app.mShutdown || (!survival && app.mGameMode != GAMEMODE_ADVENTURE) ||
@@ -192,7 +210,7 @@ Board& EpisodeBoard(LawnApp& app)
 
 	auto& board = *app.mBoard;
 	const bool lost = app.mBoardResult == BOARDRESULT_LOST && app.mGameScene == SCENE_ZOMBIES_WON;
-	const bool repick = survival && board.mCutScene->IsSurvivalRepick();
+	const bool repick = survival && app.mGameScene == SCENE_LEVEL_INTRO;
 	// The native app result may still be WON from an earlier flag. The Board's
 	// award latch resets in InitZombieWaves. A countdown can also start without loot.
 	const bool awarded = board.mLevelAwardSpawned && !board.IsSurvivalStageWithRepick();
@@ -222,11 +240,14 @@ Board& EpisodeBoard(LawnApp& app)
 		if (repick && packet.mPacketType == SEED_NONE && app.mSeedChooserScreen)
 			continue;
 		SeedName(packet.mPacketType);
-		if (packet.mPacketType != PoolDeck[slot] || packet.mImitaterType != SEED_NONE)
+		if (packet.mPacketType != (deck.empty() ? PoolDeck.at(slot) : deck.at(slot)) || packet.mImitaterType != SEED_NONE)
 			throw std::runtime_error("Unexpected seed packet in the AI fixture.");
 	}
 	for (auto* shot : board.mProjectiles)
-		if (!shot->mDead && shot->mProjectileType != PROJECTILE_PEA && !(survival && shot->mProjectileType == PROJECTILE_SPIKE))
+		if (!shot->mDead && shot->mProjectileType != PROJECTILE_PEA && !(survival &&
+			(shot->mProjectileType == PROJECTILE_SPIKE || shot->mProjectileType == PROJECTILE_SNOWPEA ||
+			shot->mProjectileType == PROJECTILE_MELON || shot->mProjectileType == PROJECTILE_WINTERMELON ||
+			shot->mProjectileType == PROJECTILE_FIREBALL)))
 			throw std::runtime_error("Unexpected AI projectile.");
 	for (auto* zombie : board.mZombies)
 	{
@@ -361,7 +382,85 @@ const char* PlantRejection(Board& board, int slot, int row, int col)
 }
 }
 
-void AIAdventure::AdvancePoolIntro(LawnApp& app)
+// The chooser owns the cooldown by seed identity until CloseSeedChooser
+// installs the new bank. No reads here depend on the proposed slot index.
+namespace
+{
+bool Available(LawnApp& app, SeedType seed)
+{
+	auto& chooser = *app.mSeedChooserScreen;
+	return app.HasSeedType(seed) && !chooser.SeedNotAllowedToPick(seed) &&
+		!chooser.SeedNotAllowedDuringTrial(seed) && chooser.mChosenSeeds[seed].mSeedState == SEED_IN_CHOOSER;
+}
+
+int Carried(LawnApp& app, SeedType seed)
+{
+	const auto& card = app.mSeedChooserScreen->mChosenSeeds[seed];
+	return card.mRefreshing ? std::max(0, Plant::GetRefreshTime(seed) - card.mRefreshCounter + 1) : 0;
+}
+}
+
+Json AIAdventure::Selection(LawnApp& app) const
+{
+	auto* chooser = app.mSeedChooserScreen.get();
+	if (!chooser || !chooser->mMouseVisible || chooser->mChooseState != CHOOSE_NORMAL ||
+		chooser->mSeedsInBank || chooser->mSeedsInFlight || !app.mBoard->mCutScene->mSeedChoosing)
+		throw std::runtime_error("Survival chooser not ready.");
+	Json candidates = Json::array(), previous = Json::array();
+	for (auto seed : deck)
+		previous.push_back(SeedName(seed));
+	for (auto seed : Candidates)
+	{
+		// Use a detached packet to read the native initial recharge, never
+		// touching the live bank or predicting the duration of the intro.
+		SeedPacket packet;
+		packet.SetPacketType(seed, SEED_NONE);
+		const int carry = Carried(app, seed);
+		candidates.push_back({{"seed", SeedName(seed)}, {"available", Available(app, seed)},
+			{"cost_sun", app.mBoard->GetCurrentPlantCost(seed, SEED_NONE)},
+			{"recharge_ticks", Plant::GetRefreshTime(seed) + 1}, {"carried_ticks", carry},
+			{"on_install_ticks", carry ? carry : packet.mRefreshing ? packet.mRefreshTime + 1 : 0}});
+	}
+	return {{"count", DeckSize(app)}, {"distinct", true}, {"ordered", true}, {"imitater", false},
+		{"previous", previous}, {"candidates", candidates}, {"enemy_preview", nullptr}};
+}
+
+const char* AIAdventure::TrySelect(LawnApp& app, const Json& action)
+{
+	Sexy::MTAutoDisallowRand noRandom;
+	EpisodeBoard(app, deck);
+	const auto selection = Selection(app);
+	const auto& cards = action["seeds"];
+	if (cards.size() != PoolDeck.size())
+		return "selection_count";
+	std::vector<SeedType> next;
+	for (const auto& card : cards)
+	{
+		auto it = std::find_if(Candidates.begin(), Candidates.end(),
+			[&](auto seed) { return card["seed"] == SeedName(seed); });
+		if (it == Candidates.end() || !card["imitates"].is_null())
+			return "unsupported_seed";
+		if (!selection["candidates"][it - Candidates.begin()]["available"].get<bool>())
+			return "seed_unavailable";
+		if (std::find(next.begin(), next.end(), *it) != next.end())
+			return "duplicate_seed";
+		next.push_back(*it);
+	}
+	// Only the two first-stage warnings reachable with this fixture.
+	if (!action["accept_warnings"].get<bool>() && !app.mBoard->mCutScene->IsSurvivalRepick())
+	{
+		auto missing = [&](auto seed) { return std::find(next.begin(), next.end(), seed) == next.end(); };
+		if (missing(SEED_SUNFLOWER) && missing(SEED_TWINSUNFLOWER))
+			return "sun_warning";
+		if (missing(SEED_LILYPAD))
+			return "pool_warning";
+	}
+	deck = std::move(next);
+	starting = true;
+	return nullptr;
+}
+
+void AIAdventure::AdvancePoolIntro(LawnApp& app, AIAdventure* selection)
 {
 	auto& scene = *app.mBoard->mCutScene;
 	if (scene.IsShowingCrazyDave() && app.mCrazyDaveMessageIndex != -1)
@@ -380,20 +479,27 @@ void AIAdventure::AdvancePoolIntro(LawnApp& app)
 		throw std::runtime_error("Unexpected pool seed chooser.");
 	if (chooser.mSeedsInFlight)
 		return;
+	const auto expected = [&](int slot) { return selection ? selection->deck.at(slot) : PoolDeck.at(slot); };
 	if (chooser.mSeedsInBank < DeckSize(app))
 	{
-		const auto seed = PoolDeck.at(chooser.mSeedsInBank);
+		const auto seed = expected(chooser.mSeedsInBank);
 		auto& card = chooser.mChosenSeeds[seed];
-		if (!app.HasSeedType(seed) || chooser.SeedNotAllowedToPick(seed) ||
-			chooser.SeedNotAllowedDuringTrial(seed) || card.mSeedState != SEED_IN_CHOOSER)
+		if (!Available(app, seed))
 			throw std::runtime_error("Pool fixture seed is unavailable.");
 		chooser.ClickedSeedInChooser(card);
 		return;
 	}
 	for (int slot = 0; slot < chooser.mSeedsInBank; ++slot)
-		if (chooser.FindSeedInBank(slot) != PoolDeck.at(slot))
+		if (chooser.FindSeedInBank(slot) != expected(slot))
 			throw std::runtime_error("Pool deck order changed during selection.");
+	chooser.mAcceptAIWarnings = selection != nullptr;
 	chooser.OnStartButton();
+	chooser.mAcceptAIWarnings = false;
+	if (scene.mSeedChoosing)
+		throw std::runtime_error("Native seed submission did not finish.");
+	if (selection)
+		for (const auto& warning : chooser.mAIWarnings)
+			selection->events.push_back({{"type", "warning_accepted"}, {"key", warning}});
 }
 
 std::string AIAdventure::State(const LawnApp& app) const
@@ -404,6 +510,13 @@ std::string AIAdventure::State(const LawnApp& app) const
 		return finalObservation.at("phase").get<std::string>();
 	if (app.mBoardResult == BOARDRESULT_LOST)
 		return "lost";
+	if (autonomous && app.mGameScene == SCENE_LEVEL_INTRO)
+	{
+		if (starting)
+			return "starting";
+		if (app.mBoard->mCutScene->mSeedChoosing)
+			return "seed_selection";
+	}
 	if (Repicking(app))
 		return "stage_transition";
 	if (app.mBoard && app.mBoard->mLevelAwardSpawned && app.mBoardResult == BOARDRESULT_WON)
@@ -416,7 +529,12 @@ Json AIAdventure::LegalActions(LawnApp& app) const
 	if (IsTerminal())
 		return {{"episode_id", episode}, {"revision", revision}, {"actions", Json::array()}, {"selection", nullptr}};
 	Sexy::MTAutoDisallowRand noRandom;
-	auto& board = EpisodeBoard(app);
+	auto& board = EpisodeBoard(app, deck);
+	const auto phase = State(app);
+	if (phase == "seed_selection")
+		return {{"episode_id", episode}, {"revision", revision}, {"actions", Json::array()}, {"selection", Selection(app)}};
+	if (phase == "starting")
+		return {{"episode_id", episode}, {"revision", revision}, {"actions", Json::array({{{"type", "wait"}}})}, {"selection", nullptr}};
 	const auto before = InputState(board);
 	Json actions = Json::array({{{"type", "wait"}}});
 	for (int slot = 0; slot < board.mSeedBank->mNumPackets; ++slot)
@@ -433,7 +551,7 @@ Json AIAdventure::LegalActions(LawnApp& app) const
 
 const char* AIAdventure::TryPlant(LawnApp& app, int slot, int row, int col) const
 {
-	auto& board = EpisodeBoard(app);
+	auto& board = EpisodeBoard(app, deck);
 	{
 		Sexy::MTAutoDisallowRand noRandom;
 		const auto before = InputState(board);
@@ -462,11 +580,12 @@ const char* AIAdventure::TryPlant(LawnApp& app, int slot, int row, int col) cons
 		board.mCursorObject->mSeedBankIndex != slot || board.GetSeedTypeInCursor() != packet.mPacketType)
 		throw std::runtime_error("Native seed pickup failed.");
 	board.MouseDownWithPlant(x, y, 1);
-	if (&EpisodeBoard(app) != &board)
+	if (&EpisodeBoard(app, deck) != &board)
 		throw std::runtime_error("Board changed during planting.");
 	PlantsOnLawn layers;
 	board.GetPlantsOnLawn(col, row, &layers);
-	Plant* placed = packet.mPacketType == SEED_LILYPAD ? layers.mUnderPlant : layers.mNormalPlant;
+	Plant* placed = packet.mPacketType == SEED_LILYPAD ? layers.mUnderPlant :
+		packet.mPacketType == SEED_PUMPKINSHELL ? layers.mPumpkinPlant : layers.mNormalPlant;
 	if (!placed || placed->mSeedType != packet.mPacketType ||
 		board.mPlants.mSize != count + 1 || packet.mTimesUsed != uses + 1 || packet.mActive || !packet.mRefreshing)
 		throw std::runtime_error("Native planting did not complete.");
@@ -475,7 +594,7 @@ const char* AIAdventure::TryPlant(LawnApp& app, int slot, int row, int col) cons
 
 const char* AIAdventure::TryCollectSun(LawnApp& app, const std::string& id) const
 {
-	auto& board = EpisodeBoard(app);
+	auto& board = EpisodeBoard(app, deck);
 	for (const auto& [candidate, coin] : CollectibleSuns(board, *this))
 	{
 		if (candidate != id)
@@ -490,7 +609,8 @@ const char* AIAdventure::TryCollectSun(LawnApp& app, const std::string& id) cons
 
 const char* AIAdventure::Advance(LawnApp& app, int count)
 {
-	auto& board = EpisodeBoard(app);
+	auto& board = EpisodeBoard(app, deck);
+	events = Json::array();
 	const auto initial = State(app);
 	const char* stop = "budget";
 	for (int i = 0; i < count; ++i)
@@ -499,10 +619,17 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 			AcknowledgeAward(board);
 		// One complete application update, including the native stage increment.
 		app.UpdateAITick(i % 32 == 0);
-		if (&EpisodeBoard(app) != &board)
+		if (&EpisodeBoard(app, deck) != &board)
 			throw std::runtime_error("Board changed during the AI step.");
 		++ticks;
-		if (board.mCutScene->IsSurvivalRepick())
+		if (starting)
+		{
+			if (app.mGameScene == SCENE_PLAYING)
+				starting = false;
+			else
+				AdvancePoolIntro(app, this);
+		}
+		else if (!autonomous && board.mCutScene->IsSurvivalRepick())
 			AdvancePoolIntro(app);
 		const auto phase = State(app);
 		if (phase == "lost" || phase == "won")
@@ -518,7 +645,8 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 		if (phase != initial)
 		{
 			boundaryTicks = 0;
-			stop = phase == "playing" ? "stage_started" : phase == "stage_transition" ? "stage_transition" : "finishing";
+			stop = phase == "seed_selection" ? "seed_selection" :
+				phase == "playing" ? "stage_started" : phase == "stage_transition" ? "stage_transition" : "finishing";
 			break;
 		}
 		if (initial != "playing" && ++boundaryTicks >= 3000)
@@ -533,7 +661,7 @@ Json AIAdventure::Observe(LawnApp& app) const
 	if (IsTerminal())
 		return finalObservation;
 	Sexy::MTAutoDisallowRand noRandom;
-	auto& board = EpisodeBoard(app);
+	auto& board = EpisodeBoard(app, deck);
 	const auto phase = State(app);
 	const bool survival = Survival(app);
 	const bool done = phase == "won" || phase == "lost";
@@ -596,11 +724,10 @@ Json AIAdventure::Observe(LawnApp& app) const
 		const auto& packet = board.mSeedBank->mSeedPackets[slot];
 		if (packet.mPacketType == SEED_NONE)
 		{
-			// During repick the bank is empty. Its native cooldown owner is now
-			// the chooser. Expose the fixed slot order, never an actionable card.
-			const auto seed = PoolDeck.at(slot);
-			const auto& chosen = app.mSeedChooserScreen->mChosenSeeds[seed];
-			const int left = chosen.mRefreshing ? Plant::GetRefreshTime(seed) - chosen.mRefreshCounter + 1 : 0;
+			if (phase == "seed_selection")
+				continue;
+			const auto seed = autonomous ? deck.at(slot) : PoolDeck.at(slot);
+			const int left = Carried(app, seed);
 			packets.push_back({{"slot", slot}, {"seed", SeedName(seed)}, {"imitates", nullptr},
 				{"cost_sun", board.GetCurrentPlantCost(seed, SEED_NONE)}, {"cooldown_ticks", std::max(0, left)},
 				{"active", false}});
@@ -639,7 +766,7 @@ Json AIAdventure::Observe(LawnApp& app) const
 	std::sort(plants.begin(), plants.end(), byId);
 	std::sort(zombies.begin(), zombies.end(), byId);
 	std::sort(mowers.begin(), mowers.end(), byId);
-	return {{"episode_id", episode}, {"revision", revision}, {"mode", survival ? "pool_survival_normal" : "adventure"}, {"phase", phase}, {"tick", ticks},
+	Json obs = {{"episode_id", episode}, {"revision", revision}, {"mode", survival ? "pool_survival_normal" : "adventure"}, {"phase", phase}, {"tick", ticks},
 		{"adventure_level", survival ? Json(nullptr) : Json(board.mLevel)},
 		{"survival_stage", survival ? Json(board.mChallenge->mSurvivalStage) : Json(nullptr)},
 		{"tutorial", TutorialName(board.mTutorialState)},
@@ -650,6 +777,13 @@ Json AIAdventure::Observe(LawnApp& app) const
 		{"plants", plants}, {"zombies", zombies}, {"seed_packets", packets}, {"collectible_sun", sun}, {"mowers", mowers},
 		{"wave", {{"spawned", board.mCurrentWave}, {"total", board.mNumWaves}, {"flags_completed", survival ? Json(board.GetSurvivalFlagsCompleted()) : Json(nullptr)}}},
 		{"terminal", {{"done", done}, {"outcome", done ? Json(phase) : Json(nullptr)}}}, {"seed_selection", nullptr}};
+	if (autonomous)
+	{
+		obs["loadout_control"] = "agent";
+		if (phase == "seed_selection")
+			obs["seed_selection"] = Selection(app);
+	}
+	return obs;
 }
 
 #endif

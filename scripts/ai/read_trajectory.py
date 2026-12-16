@@ -22,6 +22,22 @@ DECK = ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad",
         "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"]
 
 
+CANDIDATES = sorted(DECK + ["twin_sunflower", "torchwood", "snow_pea", "melon_pult", "winter_melon", "pumpkin"])
+
+
+def valid_names(names, candidates):
+    return (isinstance(names, list) and len(names) == 10 and all(n in candidates for n in names)
+            and len(set(names)) == 10)
+
+
+def seed_action(state, names, accept_warnings=True):
+    available = [c["seed"] for c in state["seed_selection"]["candidates"] if c["available"]]
+    check(valid_names(names, available), "Invalid selected seeds")
+    check(type(accept_warnings) is bool, "Invalid warning confirmation")
+    return dict(type="select_seeds", seeds=[dict(seed=s, imitates=None) for s in names],
+                accept_warnings=accept_warnings)
+
+
 def check_survival_boundary(before, after, step):
     """A step can stop at either edge of the countdown + chooser, including mid-repick budgets."""
     a, b = before["phase"], after["phase"]
@@ -30,12 +46,25 @@ def check_survival_boundary(before, after, step):
     check(after["mode"] == SURVIVAL and next_stage in (stage, stage + 1)
           and (next_stage == stage or a == "stage_transition")
           and flags <= held <= flags + 1, "Invalid Survival continuation")
+    agent = before.get("loadout_control") == "agent"
+    check(agent == (after.get("loadout_control") == "agent"), "Changed selection control")
+    if agent:
+        check(all(a in ("seed_selection", "starting") and event["type"] == "warning_accepted"
+                  and isinstance(event["key"], str) for event in step["events"]), "Unexpected event")
+    if agent and a in ("seed_selection", "starting"):
+        check(b in ("starting", "playing"), "Invalid chooser exit")
     if b == "lost" or (a, b) == ("finishing", "won"):
         reason = "terminal"
     elif (a, b) == ("playing", "stage_transition"):
         check(held == stage + 1, "Missing intermediate flag")
         reason = "stage_transition"
-    elif (a, b) == ("stage_transition", "playing"):
+    elif agent and (a, b) == ("stage_transition", "seed_selection"):
+        check(next_stage == held == flags and not after["wave"]["spawned"], "Invalid repick")
+        reason = "seed_selection"
+    elif agent and a in ("seed_selection", "starting") and b == "starting":
+        check(step["executed_ticks"] == step["requested_ticks"], "Short entry step")
+        reason = "budget"
+    elif b == "playing" and (a in ("seed_selection", "starting") if agent else a == "stage_transition"):
         check(next_stage == flags, "Wrong stage after chooser")
         reason = "stage_started"
     elif (a, b) == ("playing", "finishing"):
@@ -54,6 +83,24 @@ def check_spatial_state(state):
     if survival:
         stage, wave, phase = state["survival_stage"], state["wave"], state["phase"]
         flags = wave["flags_completed"]
+        deck = DECK
+        if phase in ("starting", "seed_selection"):
+            check(state.get("loadout_control") == "agent", "Unexpected selection phase")
+        if state.get("loadout_control") == "agent":
+            sel = state["seed_selection"]
+            deck = [c["seed"] for c in state["seed_packets"]]
+            if phase == "seed_selection":
+                check(deck == [] and flags == stage and sel["count"] == 10 and sel["distinct"] is True
+                      and sel["ordered"] is True and sel["imitater"] is False and sel["enemy_preview"] is None
+                      and (valid_names(sel["previous"], CANDIDATES) if stage else sel["previous"] == [])
+                      and [c["seed"] for c in sel["candidates"]] == CANDIDATES, "Invalid chooser")
+                for c in sel["candidates"]:
+                    check(type(c["available"]) is bool and all(type(c[k]) is int and c[k] >= 0 for k in
+                          ("cost_sun", "recharge_ticks", "carried_ticks", "on_install_ticks"))
+                          and (not stage or c["carried_ticks"] == c["on_install_ticks"])
+                          and (c["seed"] in sel["previous"] or not c["carried_ticks"]), "Invalid recharge")
+            else:
+                check(sel is None and valid_names(deck, CANDIDATES), "Invalid active deck")
         check(state["adventure_level"] is None and 0 <= stage <= 4
               and wave["total"] == 10 and 0 <= wave["spawned"] <= 10
               and flags in (stage, stage + 1) and (flags == stage or wave["spawned"] == 10)
@@ -62,7 +109,7 @@ def check_spatial_state(state):
               and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == 10)
               and (phase != "won" or flags == 5)
               and state["terminal"]["done"] == (phase in ("won", "lost"))
-              and [(s["slot"], s["seed"]) for s in state["seed_packets"]] == list(enumerate(DECK)),
+              and [(s["slot"], s["seed"]) for s in state["seed_packets"]] == list(enumerate(deck)),
               "Wrong Survival progress or deck")
     if "geometry" not in board and not pool:
         return  # Older day fixtures did not expose body centers.
@@ -72,7 +119,7 @@ def check_spatial_state(state):
     for z in state["zombies"]:
         check(0 <= z["row"] < board["rows"] and abs(z["body_col"] - (z["body_x_px"] - 80) / 80) < 1e-12
               and z["water"] in ("dry", "entering", "in_pool", "leaving"), "Wrong zombie coordinates")
-    expected = {p["id"]: (p["row"], p["col"], "base" if p["type"] == "lily_pad" else "main")
+    expected = {p["id"]: (p["row"], p["col"], {"lily_pad": "base", "pumpkin": "armor"}.get(p["type"], "main"))
                 for p in state["plants"]}
     check(len(expected) == len(state["plants"]) and len(board["occupancy"]) == board["rows"],
           "Duplicate plant or wrong row count")
@@ -143,6 +190,13 @@ def compact_choices(prompt, state):
         check(equal(view[field], [[obj[k] for k in columns.split()] for obj in expected]), f"Wrong {field}")
 
     legal = prompt["legal_actions"]
+    if state.get("loadout_control") == "agent":
+        if state["phase"] == "seed_selection":
+            check(legal == {} and equal(prompt["selection"], state["seed_selection"])
+                  and list(prompt["plant_rules"]) == CANDIDATES, "Changed chooser or candidate rules")
+            return []
+        names = {p["type"] for p in state["plants"]} | {p["seed"] for p in state["seed_packets"]}
+        check("selection" not in prompt and sorted(names) == list(prompt["plant_rules"]), "Wrong battle facts")
     check(set(legal) <= {"wait", "plant", "collect_sun"}, "Unknown legal action")
     indexed = {}
 
@@ -168,6 +222,13 @@ def check_compact_call(row, state, config, plan):
     prompt = json.loads(inputs["prompt"])
     choices = compact_choices(prompt, state)
     planning = config["planning"]
+    choosing = state["phase"] == "seed_selection"
+    if state.get("loadout_control") == "agent":
+        check(inputs["loadout_version"] == "pool-loadout-v1" and not planning
+              and ("seed_ids" in inputs) == choosing, "Unexpected loadout format")
+        if choosing:
+            check(inputs["seed_ids"] == [c["seed"] for c in state["seed_selection"]["candidates"]
+                                          if c["available"]], "Unexpected output enum")
     variants = ("pool-roles-v1", "pool-focus-v1", "pool-economy-v1")
     check(("facts" in prompt) == (config["prompt_version"] == "pool-economy-v1")
           and "question" not in prompt, "Unexpected facts or question in game request")
@@ -200,6 +261,10 @@ def check_compact_call(row, state, config, plan):
         check(row["plan_proposed"] is None, "Proposal accepted on failed call")
         return None
     output = json.loads(row["output"])
+    if choosing:
+        check(set(output) == {"seeds", "n_ticks"} and type(output["n_ticks"]) is int
+              and 100 <= output["n_ticks"] <= 1000 and row["plan_proposed"] is None, "Invalid loadout output")
+        return [], seed_action(state, output["seeds"]), output["n_ticks"]
     proposal = output.get("plan")
     check(set(output) == ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"})
           and proposal == row["plan_proposed"]
@@ -265,15 +330,21 @@ def read_episodes(lines):
                                                            purchases=[], selection="fixture"), "Wrong pool fixture")
                 if state.get("mode") == SURVIVAL:
                     setup = row["fixture_setup"]
-                    check(state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
+                    agent = state.get("loadout_control") == "agent"
+                    fixture = "pool_survival_agent_10" if agent else "pool_survival_fixed_10"
+                    check(state["phase"] == ("seed_selection" if agent else "playing")
+                          and state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
                           and state["sun"] == dict(balance=50, pending=0)
-                          and row["fixture"] == dict(mode=SURVIVAL, fixture="pool_survival_fixed_10")
-                          and setup["fixed_deck"] == DECK and setup["selection"] == "fixture"
+                          and row["fixture"] == dict(mode=SURVIVAL, fixture=fixture)
+                          and setup["fixed_deck"] == (None if agent else DECK)
+                          and setup["selection"] == ("agent" if agent else "fixture")
+                          and (not agent or setup["candidates"] == CANDIDATES)
                           and setup["slots"] == 10 and setup["unlocked_seeds"] == 49
                           and setup["finished_adventure"] == 1 and setup["purchases"]["packet_upgrade"] == 4
                           and setup["purchases"]["imitater"] == 1 and not setup["purchases"].get("pool_cleaner"),
                           "Wrong Survival fixture")
                 seen.add(identity[2])
+            install = None
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
             config = row["config"]
@@ -304,7 +375,16 @@ def read_episodes(lines):
             check(pending is None and state and not state["terminal"]["done"]
                   and equal(row["before"], state), "Broken observation chain")
             decisions += 1
-            check(row["index"] == decisions and any(equal(row["action"], a) for a in row["legal_actions"])
+            if state["phase"] == "seed_selection":
+                names = [card["seed"] for card in row["action"]["seeds"]]
+                selection = seed_action(state, names, row["action"]["accept_warnings"])
+                valid = row["legal_actions"] == [] and equal(row["action"], selection)
+                install = {c["seed"]: c["on_install_ticks"] for c in state["seed_selection"]["candidates"]}
+            else:
+                valid = any(equal(row["action"], a) for a in row["legal_actions"])
+                if state["phase"] == "starting":
+                    check(row["legal_actions"] == [{"type": "wait"}], "Action during entry")
+            check(row["index"] == decisions and valid
                   and 1 <= row["requested_ticks"] <= row["agent_ticks"] <= 1000
                   and row["decision_ns"] >= 0, "Invalid decision")
             decision_ns += row["decision_ns"]
@@ -325,6 +405,21 @@ def read_episodes(lines):
                   "Unexpected step boundary")
             if state.get("mode") == SURVIVAL:
                 check_survival_boundary(state, after, row)
+                if state.get("loadout_control") == "agent":
+                    expected = ([s["seed"] for s in pending["action"]["seeds"]] if state["phase"] == "seed_selection"
+                                else [s["seed"] for s in state["seed_packets"]])
+                    actual = (after["seed_selection"]["previous"] if after["phase"] == "seed_selection"
+                              else [s["seed"] for s in after["seed_packets"]])
+                    check(expected == actual, "Selection order changed")
+                    if row["stop_reason"] == "stage_started":
+                        # SeedPacket::Update runs once on the entry tick. It does
+                        # not decrement carried counters during chooser animations.
+                        check(install is not None, "No chooser before entry")
+                        for card in after["seed_packets"]:
+                            left = max(0, install[card["seed"]] - 1)
+                            check(type(card["cooldown_ticks"]) is int and card["cooldown_ticks"] == left
+                                  and card["active"] is (left == 0), "Wrong entry cooldown by seed")
+                        install = None
             if plan is not None:
                 check(equal(row["plan_commit"], {"call": calls, "plan": proposal}), "Incorrect plan commit")
                 plan = proposal

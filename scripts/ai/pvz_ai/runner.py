@@ -13,7 +13,8 @@ from uuid import uuid4
 
 from .agents import Agent, AgentError, AgentLimit, Decision
 from .environment import CommandError, Environment
-from .transport import ProtocolError, same_json
+from .protocol import allowed
+from .transport import ProtocolError
 
 
 @dataclass(frozen=True)
@@ -197,7 +198,7 @@ class Runner:
                         self._record("model_call", result, index=result.decisions + 1, **call)
             if (not isinstance(decision, Decision) or type(decision.n_ticks) is not int
                     or not 1 <= decision.n_ticks <= max_step_ticks
-                    or not any(same_json(decision.action, a) for a in actions)):
+                    or not allowed(obs, actions, decision.action)):
                 raise ValueError("Agent returned an invalid decision")
             requested = min(remaining, decision.n_ticks)
             result.decisions += 1

@@ -1,0 +1,101 @@
+{
+  "fixed": {
+    "sha256": "2c200579a632e7025aff162fdbfe4b7a94980a7881a2bf872215f88e73d6a5f2",
+    "result": {"run_id": "c0c7280f60d84a5d9ea6405240022934", "episode_index": 1, "episode_id": "ep1", "outcome": "interrupted", "reason": "tick_limit", "decisions": 83, "steps": 83, "ticks": 5000, "decision_ns": 715750, "elapsed_s": 1.284179167, "detail": "", "model_calls": 0, "model_retries": 0, "model_errors": {}, "token_usage": {}},
+    "stages": [
+      {"stage": 0, "calls": 0, "valid": 0, "decisions": 83, "steps": 83, "ticks": 5000, "transition_ticks": 0, "finishing_ticks": 0, "call_s": 0, "actions": {"plant": 7, "wait": 63, "collect_sun": 13}, "planted": {"sunflower": 2, "lily_pad": 3, "peashooter": 2}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 1088, "wall_s": 1.2842, "end_sun": {"balance": -25, "pending": 25}, "end_tick": 6088, "wave": {"flags_completed": 0, "spawned": 2, "total": 10}, "phase": "playing", "remaining": {"sunflower": 2, "lily_pad": 3, "peashooter": 2}, "mowers": [0, 1, 2, 3, 4, 5]}
+    ],
+    "repicks": [],
+    "agent": "rule",
+    "config": {"wait_ticks": 80, "finishing_ticks": 1000, "sunflower_columns": 1},
+    "budgets": {"max_decisions": 100, "max_ticks": 5000, "max_seconds": 60.0},
+    "engine_build": "0.3.1-20-g22d601e8f468",
+    "setup": {"finished_adventure": 1, "fixed_deck": ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"], "selection": "fixture", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}},
+    "intro_ticks": 1088,
+    "last_stage": 0,
+    "flags": 0,
+    "valid": 0,
+    "sessions": 0
+  },
+  "engineering-1": {
+    "sha256": "084ab36f897b4c2a381b65029b62d9a31206225878a6574d87cd76543a4ba0df",
+    "result": {"run_id": "c2ec233d5f2e4c33b091c7b164ab70b5", "episode_index": 1, "episode_id": "ep1", "outcome": "lost", "reason": "terminal", "decisions": 1247, "steps": 1247, "ticks": 79522, "decision_ns": 16959993, "elapsed_s": 5.780551416, "detail": "", "model_calls": 0, "model_retries": 0, "model_errors": {}, "token_usage": {}},
+    "stages": [
+      {"stage": 0, "calls": 0, "valid": 0, "decisions": 439, "steps": 439, "ticks": 27602, "transition_ticks": 924, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 326, "plant": 32, "collect_sun": 80}, "planted": {"sunflower": 5, "lily_pad": 10, "peashooter": 13, "wall_nut": 4}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 426, "entry_ticks": 663, "wall_s": 1.9215, "end_sun": {"balance": 50, "pending": 0}, "end_tick": 28028, "wave": {"flags_completed": 1, "spawned": 0, "total": 10}, "phase": "seed_selection", "remaining": {"sunflower": 5, "lily_pad": 10, "peashooter": 13, "wall_nut": 3}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 1, "calls": 0, "valid": 0, "decisions": 338, "steps": 338, "ticks": 21613, "transition_ticks": 924, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 252, "collect_sun": 68, "plant": 17}, "planted": {"pumpkin": 5, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1, "melon_pult": 1, "lily_pad": 5, "wall_nut": 2, "peashooter": 1}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 28028, "entry_ticks": 608, "wall_s": 1.4827, "end_sun": {"balance": 0, "pending": 0}, "end_tick": 49641, "wave": {"flags_completed": 2, "spawned": 0, "total": 10}, "phase": "seed_selection", "remaining": {"lily_pad": 9, "sunflower": 4, "peashooter": 14, "wall_nut": 3, "pumpkin": 5, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1, "melon_pult": 1}, "mowers": [0, 1, 2, 3, 4, 5]},
+      {"stage": 2, "calls": 0, "valid": 0, "decisions": 341, "steps": 341, "ticks": 21629, "transition_ticks": 924, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 253, "collect_sun": 68, "plant": 19}, "planted": {"lily_pad": 2, "peashooter": 9, "wall_nut": 4, "pumpkin": 2, "torchwood": 1, "sunflower": 1}, "start_sun": {"balance": 0, "pending": 0}, "start_tick": 49641, "entry_ticks": 608, "wall_s": 1.6347, "end_sun": {"balance": 75, "pending": 0}, "end_tick": 71270, "wave": {"flags_completed": 3, "spawned": 0, "total": 10}, "phase": "seed_selection", "remaining": {"lily_pad": 8, "sunflower": 2, "peashooter": 13, "wall_nut": 2, "pumpkin": 7, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1}, "mowers": [0, 1, 2, 3]},
+      {"stage": 3, "calls": 0, "valid": 0, "decisions": 129, "steps": 129, "ticks": 8678, "transition_ticks": 0, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 102, "plant": 6, "collect_sun": 20}, "planted": {"lily_pad": 1, "peashooter": 4, "pumpkin": 1}, "start_sun": {"balance": 75, "pending": 0}, "start_tick": 71270, "entry_ticks": 608, "wall_s": 0.7416, "end_sun": {"balance": 25, "pending": 0}, "end_tick": 79948, "wave": {"flags_completed": 3, "spawned": 4, "total": 10}, "phase": "lost", "remaining": {"lily_pad": 9, "sunflower": 1, "peashooter": 13, "wall_nut": 1, "pumpkin": 8, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1}, "mowers": [0, 1, 2, 3]}
+    ],
+    "repicks": [
+      {"stage": 0, "ticks": 1532, "before_tick": 27104, "after_tick": 28636, "same_plants": true, "same_mowers": true},
+      {"stage": 1, "ticks": 1532, "before_tick": 48717, "after_tick": 50249, "same_plants": false, "same_mowers": true},
+      {"stage": 2, "ticks": 1532, "before_tick": 70346, "after_tick": 71878, "same_plants": true, "same_mowers": false}
+    ],
+    "agent": "rule",
+    "config": {"wait_ticks": 80, "finishing_ticks": 1000, "sunflower_columns": 1},
+    "budgets": {"max_decisions": 3000, "max_ticks": 200000, "max_seconds": 300},
+    "engine_build": "0.3.1-20-g22d601e8f468",
+    "setup": {"finished_adventure": 1, "fixed_deck": null, "selection": "agent", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}, "candidates": ["cattail", "cherry_bomb", "gatling_pea", "jalapeno", "lily_pad", "melon_pult", "peashooter", "pumpkin", "repeater", "snow_pea", "sunflower", "tall_nut", "torchwood", "twin_sunflower", "wall_nut", "winter_melon"]},
+    "intro_ticks": 426,
+    "loadouts": [
+      {"stage": 0, "tick": 426, "revision": 0, "sun": {"balance": 50, "pending": 0}, "plants": {}, "previous": [], "carry": {}, "chosen": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "warnings": [], "added": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "removed": [], "moved": {}, "playing_tick": 1089, "entry_ticks": 663, "cooldowns": {"wall_nut": 2000, "cherry_bomb": 3500, "pumpkin": 2000}},
+      {"stage": 1, "tick": 28028, "revision": 439, "sun": {"balance": 50, "pending": 0}, "plants": {"sunflower": 5, "lily_pad": 10, "peashooter": 13, "wall_nut": 3}, "previous": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "carry": {"wall_nut": 831}, "chosen": ["twin_sunflower", "pumpkin", "melon_pult", "winter_melon", "repeater", "snow_pea", "lily_pad", "peashooter", "torchwood", "wall_nut"], "warnings": [], "added": ["twin_sunflower", "winter_melon"], "removed": ["sunflower", "cherry_bomb"], "moved": {"pumpkin": [8, 1], "melon_pult": [9, 2], "repeater": [3, 4], "snow_pea": [7, 5], "lily_pad": [2, 6], "peashooter": [1, 7], "torchwood": [6, 8], "wall_nut": [4, 9]}, "playing_tick": 28636, "entry_ticks": 608, "cooldowns": {"wall_nut": 830}, "retained": 31, "off_deck": {"sunflower": 5}},
+      {"stage": 2, "tick": 49641, "revision": 777, "sun": {"balance": 0, "pending": 0}, "plants": {"lily_pad": 9, "sunflower": 4, "peashooter": 14, "wall_nut": 3, "pumpkin": 5, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1, "melon_pult": 1}, "previous": ["twin_sunflower", "pumpkin", "melon_pult", "winter_melon", "repeater", "snow_pea", "lily_pad", "peashooter", "torchwood", "wall_nut"], "carry": {"lily_pad": 174, "wall_nut": 2425}, "chosen": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "warnings": [], "added": ["sunflower", "cherry_bomb"], "removed": ["twin_sunflower", "winter_melon"], "moved": {"peashooter": [7, 1], "lily_pad": [6, 2], "repeater": [4, 3], "wall_nut": [9, 4], "torchwood": [8, 6], "snow_pea": [5, 7], "pumpkin": [1, 8], "melon_pult": [2, 9]}, "playing_tick": 50249, "entry_ticks": 608, "cooldowns": {"lily_pad": 173, "wall_nut": 2424}, "retained": 39, "off_deck": {"twin_sunflower": 1}},
+      {"stage": 3, "tick": 71270, "revision": 1118, "sun": {"balance": 75, "pending": 0}, "plants": {"lily_pad": 8, "sunflower": 2, "peashooter": 13, "wall_nut": 2, "pumpkin": 7, "twin_sunflower": 1, "snow_pea": 1, "torchwood": 1}, "previous": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "carry": {"wall_nut": 1206}, "chosen": ["twin_sunflower", "pumpkin", "melon_pult", "winter_melon", "repeater", "snow_pea", "lily_pad", "peashooter", "torchwood", "wall_nut"], "warnings": [], "added": ["twin_sunflower", "winter_melon"], "removed": ["sunflower", "cherry_bomb"], "moved": {"pumpkin": [8, 1], "melon_pult": [9, 2], "repeater": [3, 4], "snow_pea": [7, 5], "lily_pad": [2, 6], "peashooter": [1, 7], "torchwood": [6, 8], "wall_nut": [4, 9]}, "playing_tick": 71878, "entry_ticks": 608, "cooldowns": {"wall_nut": 1205}, "retained": 35, "off_deck": {"sunflower": 2}}
+    ],
+    "last_stage": 3,
+    "flags": 3,
+    "valid": 0,
+    "sessions": 0,
+    "first_handoff": {"initial": 31, "retained": 16, "upgraded": {"sunflower": 1}, "other_absent": {"sunflower": 3, "peashooter": 5, "lily_pad": 4, "wall_nut": 2}}
+  },
+  "game": {
+    "sha256": "ffac093e3b301150acece09cc7f1674be2bcae10244401a564df8ac73789779c",
+    "result": {"run_id": "8d1d1cbf86d24c5682521f77dc8e1ed2", "episode_index": 1, "episode_id": "ep1", "outcome": "error", "reason": "cli_version", "decisions": 0, "steps": 0, "ticks": 0, "decision_ns": 0, "elapsed_s": 0.39187520899999995, "detail": "", "model_calls": 1, "model_retries": 0, "model_errors": {"cli_version": 1}, "token_usage": {"input_tokens": null, "output_tokens": null, "total_tokens": null}},
+    "stages": [
+      {"stage": 0, "calls": 1, "valid": 0, "decisions": 0, "steps": 0, "ticks": 0, "transition_ticks": 0, "finishing_ticks": 0, "call_s": 0.0105, "actions": {}, "planted": {}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 426, "wall_s": 0.3919, "end_sun": {"balance": 50, "pending": 0}, "end_tick": 426, "wave": {"flags_completed": 0, "spawned": 0, "total": 10}, "phase": "seed_selection", "remaining": {}, "mowers": []}
+    ],
+    "repicks": [],
+    "agent": "llm",
+    "config": {"backend": "codex_cli", "model": "gpt-6.2-sol", "reasoning_effort": "low", "version": "0.177.4", "login": "chatgpt", "timeout_seconds": 90, "temperature": null, "max_output_tokens": null, "prompt_version": "adventure-spatial-v4", "state_encoding": "lawn-layers-v2", "planning": false, "plan_limit": 0, "max_calls": 1000, "max_retries": 0, "min_ticks": 100, "max_ticks": 1000},
+    "budgets": {"max_decisions": 1000, "max_ticks": 180000, "max_seconds": 7200.0},
+    "engine_build": "0.3.1-20-g22d601e8f468",
+    "setup": {"finished_adventure": 1, "fixed_deck": null, "selection": "agent", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}, "candidates": ["cattail", "cherry_bomb", "gatling_pea", "jalapeno", "lily_pad", "melon_pult", "peashooter", "pumpkin", "repeater", "snow_pea", "sunflower", "tall_nut", "torchwood", "twin_sunflower", "wall_nut", "winter_melon"]},
+    "intro_ticks": 426,
+    "loadouts": [
+      {"stage": 0, "tick": 426, "revision": 0, "sun": {"balance": 50, "pending": 0}, "plants": {}, "previous": [], "carry": {}, "chosen": null, "warnings": []}
+    ],
+    "last_stage": 0,
+    "flags": 0,
+    "valid": 0,
+    "sessions": 0,
+    "usage_subcounts": {"cached_input_tokens": null, "reasoning_output_tokens": null},
+    "latency_s": {"mean": 0.010456875, "median": 0.010456875, "maximum": 0.010456875}
+  },
+  "engineering-2": {
+    "sha256": "236038f2983fda246d9aba68114ee2f4f0b8c58702e7238461f8877e852dfde0",
+    "result": {"run_id": "49d20ffaa58746679e3a793181c70cf0", "episode_index": 1, "episode_id": "ep1", "outcome": "interrupted", "reason": "winter_verified", "decisions": 581, "steps": 581, "ticks": 37529, "decision_ns": 6114253, "elapsed_s": 2.525044542, "detail": "", "model_calls": 0, "model_retries": 0, "model_errors": {}, "token_usage": {}},
+    "stages": [
+      {"stage": 0, "calls": 0, "valid": 0, "decisions": 482, "steps": 482, "ticks": 30820, "transition_ticks": 924, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 366, "plant": 34, "collect_sun": 81}, "planted": {"sunflower": 6, "lily_pad": 12, "peashooter": 13, "wall_nut": 3}, "start_sun": {"balance": 50, "pending": 0}, "start_tick": 426, "entry_ticks": 663, "wall_s": 1.9238, "end_sun": {"balance": 25, "pending": 0}, "end_tick": 31246, "wave": {"flags_completed": 1, "spawned": 0, "total": 10}, "phase": "seed_selection", "remaining": {"sunflower": 5, "lily_pad": 8, "peashooter": 12, "wall_nut": 3}, "mowers": [0, 1, 2, 3, 5]},
+      {"stage": 1, "calls": 0, "valid": 0, "decisions": 99, "steps": 99, "ticks": 6709, "transition_ticks": 0, "finishing_ticks": 0, "call_s": 0, "actions": {"select_seeds": 1, "wait": 77, "collect_sun": 19, "plant": 2}, "planted": {"melon_pult": 1, "winter_melon": 1}, "start_sun": {"balance": 25, "pending": 0}, "start_tick": 31246, "entry_ticks": 608, "wall_s": 0.6012, "end_sun": {"balance": -25, "pending": 25}, "end_tick": 37955, "wave": {"flags_completed": 1, "spawned": 5, "total": 10}, "phase": "playing", "remaining": {"sunflower": 5, "lily_pad": 8, "peashooter": 12, "wall_nut": 3, "winter_melon": 1}, "mowers": [0, 1, 2, 3, 5]}
+    ],
+    "repicks": [
+      {"stage": 0, "ticks": 1532, "before_tick": 30322, "after_tick": 31854, "same_plants": true, "same_mowers": true}
+    ],
+    "agent": "rule",
+    "config": {"wait_ticks": 80, "finishing_ticks": 1000, "sunflower_columns": 1, "check": "winter_melon"},
+    "budgets": {"max_decisions": 3000, "max_ticks": 200000, "max_seconds": 300},
+    "engine_build": "0.3.1-20-g22d601e8f468",
+    "setup": {"finished_adventure": 1, "fixed_deck": null, "selection": "agent", "slots": 10, "unlocked_seeds": 49, "purchases": {"gatling_pea": 1, "twin_sunflower": 1, "gloom_shroom": 1, "cattail": 1, "winter_melon": 1, "gold_magnet": 1, "spikerock": 1, "cob_cannon": 1, "imitater": 1, "packet_upgrade": 4}, "candidates": ["cattail", "cherry_bomb", "gatling_pea", "jalapeno", "lily_pad", "melon_pult", "peashooter", "pumpkin", "repeater", "snow_pea", "sunflower", "tall_nut", "torchwood", "twin_sunflower", "wall_nut", "winter_melon"]},
+    "intro_ticks": 426,
+    "loadouts": [
+      {"stage": 0, "tick": 426, "revision": 0, "sun": {"balance": 50, "pending": 0}, "plants": {}, "previous": [], "carry": {}, "chosen": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "warnings": [], "added": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "removed": [], "moved": {}, "playing_tick": 1089, "entry_ticks": 663, "cooldowns": {"wall_nut": 2000, "cherry_bomb": 3500, "pumpkin": 2000}},
+      {"stage": 1, "tick": 31246, "revision": 482, "sun": {"balance": 25, "pending": 0}, "plants": {"sunflower": 5, "lily_pad": 8, "peashooter": 12, "wall_nut": 3}, "previous": ["sunflower", "peashooter", "lily_pad", "repeater", "wall_nut", "cherry_bomb", "torchwood", "snow_pea", "pumpkin", "melon_pult"], "carry": {}, "chosen": ["twin_sunflower", "pumpkin", "melon_pult", "winter_melon", "repeater", "snow_pea", "lily_pad", "peashooter", "torchwood", "wall_nut"], "warnings": [], "added": ["twin_sunflower", "winter_melon"], "removed": ["sunflower", "cherry_bomb"], "moved": {"pumpkin": [8, 1], "melon_pult": [9, 2], "repeater": [3, 4], "snow_pea": [7, 5], "lily_pad": [2, 6], "peashooter": [1, 7], "torchwood": [6, 8], "wall_nut": [4, 9]}, "playing_tick": 31854, "entry_ticks": 608, "cooldowns": {}, "retained": 28, "off_deck": {"sunflower": 5}}
+    ],
+    "last_stage": 1,
+    "flags": 1,
+    "valid": 0,
+    "sessions": 0,
+    "first_handoff": {"initial": 28, "retained": 28, "upgraded": {}, "other_absent": {}}
+  }
+}

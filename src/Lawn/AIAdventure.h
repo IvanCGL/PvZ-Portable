@@ -4,6 +4,8 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
+#include "ConstEnums.h"
 #include <nlohmann/json.hpp>
 
 class LawnApp;
@@ -15,7 +17,10 @@ struct AIAdventure
 	uint64_t revision = 0;
 	uint64_t ticks = 0;
 
-	static void AdvancePoolIntro(LawnApp& app);
+	bool autonomous = false;
+	nlohmann::json events;
+	static void AdvancePoolIntro(LawnApp& app, AIAdventure* selection = nullptr);
+	const char* TrySelect(LawnApp& app, const nlohmann::json& action);
 	bool IsTerminal() const { return !finalObservation.is_null(); }
 	std::string State(const LawnApp& app) const;
 	nlohmann::json Observe(LawnApp& app) const;
@@ -26,6 +31,9 @@ struct AIAdventure
 	const char* Advance(LawnApp& app, int count);
 
 private:
+	std::vector<SeedType> deck;
+	bool starting = false;
+	nlohmann::json Selection(LawnApp& app) const;
 	int boundaryTicks = 0;
 	nlohmann::json finalObservation;
 };

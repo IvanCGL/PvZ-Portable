@@ -61,6 +61,10 @@ def schema(inputs):
     integer = {"type": "integer"}
     if inputs.get("single_fact"):
         fields = {"answer": integer}
+    elif "seed_ids" in inputs:
+        fields = {"seeds": {"type": "array", "items": {"type": "string", "enum": inputs["seed_ids"]},
+                            "minItems": 10, "maxItems": 10},
+                  "n_ticks": dict(integer, minimum=inputs["min_ticks"], maximum=inputs["max_ticks"])}
     else:
         fields = {"choice": dict(integer, minimum=0, maximum=inputs["choice_count"] - 1),
                   "n_ticks": dict(integer, minimum=inputs["min_ticks"], maximum=inputs["max_ticks"])}
@@ -272,6 +276,11 @@ def decode(status, stdout, stderr, spec):
         raise BackendError("invalid_shape")
     for name, value in answer.items():
         bounds = spec["properties"][name]
+        if bounds["type"] == "array":
+            if (not isinstance(value, list) or len(value) != 10 or
+                    any(seed not in bounds["items"]["enum"] for seed in value) or len(set(value)) != 10):
+                raise BackendError("invalid_seeds")
+            continue
         if type(value) is not int or not bounds.get("minimum", value) <= value <= bounds.get("maximum", value):
             raise BackendError("invalid_" + name)
     return dict(output=json.dumps(answer), usage=usage_of(turns[0]), budget=None,

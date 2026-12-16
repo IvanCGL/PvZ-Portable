@@ -25,6 +25,45 @@ for ordinary plants. Cattail replaces a bare Lily Pad and fires across lanes inc
 Gatling Pea upgrades Repeater. Sunflowers produce sun, Repeaters fire pairs to the right.
 Wall-nuts and Tall-nuts block. Cherry Bomb blasts nearby, Jalapeno clears a row.
 Ordinary mowers sink on water entry. No pool cleaners. Zombies can rise from water."""
+LOADOUT_VERSION = "pool-loadout-v1"
+LOADOUT_RULES = """Pool Survival Normal. Defend five flags. survival_stage is 0..4, wave.spawned is
+this stage's wave count, flags_completed counts defended flags. The board and sun carry over.
+Each stage begins with seed_selection. starting allows wait only until the playing boundary.
+Water rows 2 and 3 need a Lily Pad base for ordinary main plants. Grass needs no base.
+Ordinary mowers sink in water. No pool cleaners. Zombies can rise from water.
+Upgrades replace a matching plant already on the board, including one from a prior stage.
+No shovel, relocation or automatic collection. Card slot numbers apply only to the current deck."""
+PLANT_RULES = {
+    "cattail": "replaces Lily Pad with no main, homing spikes across rows including air",
+    "cherry_bomb": "one nearby blast",
+    "gatling_pea": "replaces Repeater, fires four peas right",
+    "jalapeno": "one row-clearing blast",
+    "lily_pad": "base on open water, no attack",
+    "melon_pult": "lobs splash melons right",
+    "peashooter": "fires peas right",
+    "pumpkin": "armor layer with or without main, on grass, a pad or Cattail",
+    "repeater": "fires two peas right",
+    "snow_pea": "shoots slowing snow peas right",
+    "sunflower": "produces collectible sun",
+    "tall_nut": "blocks and prevents pole vaulting over it",
+    "torchwood": "no attack. Passing peas become fire peas, snow peas become plain at first torch. "
+                 "A later torch can ignite them. Fire removes chill. Melons and spikes unaffected",
+    "twin_sunflower": "replaces Sunflower, produces two sun tokens at a time",
+    "wall_nut": "blocks, no attack",
+    "winter_melon": "replaces Melon-pult, lobs slowing splash melons right",
+}
+SELECTION = """Choose exactly ten distinct available seed strings in slot order, slots 0..9.
+Return only seeds (array of strings) and integer n_ticks in range for the selection animation
+and entry. Time is frozen until you decide. Each tick is 0.01 s. Execution stops at playing.
+No planting this turn. Native advisory warnings are accepted. No requirement to choose a
+prerequisite alongside an upgrade. previous lists the prior deck. No enemy preview.
+cost_sun is the planting cost. recharge_ticks is after use. carried_ticks is the saved
+remaining cooldown by identity from the previous stage. on_install_ticks includes initial
+recharge or carry. Cards absent last stage have no carry. Planting needs a legal cell.
+Rows and columns are zero-based from top left. Plants=[row,col,layer,type,hp,state,asleep].
+Mowers=[row,type,state,x,y]. Sun balance plus pending is spendable. Tokens are uncollected."""
+
+
 LEVEL_RULES = {
     1: "Adventure 1-1 has one playable lane. Its tutorial requires two plants before waves begin.",
     4: """Adventure 1-4 has five lanes. Waves advance with time. Sunflowers produce collectible
@@ -133,6 +172,24 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
     instructions = rules + "\n" + INSTRUCTIONS
     fields = {"state": compact_state(observation), "legal_actions": compact_actions(observation, actions),
               "calls_left_including_this": remaining_calls, "n_ticks_range": [MIN_TICKS, MAX_TICKS]}
+    extra = {}
+    if observation.get("loadout_control") == "agent":
+        if plan is not None or variant != "baseline":
+            raise ValueError("Agent loadouts require baseline without planning")
+        extra["loadout_version"] = LOADOUT_VERSION
+        if observation["phase"] == "seed_selection":
+            if actions:
+                raise ValueError("Selection does not take indexed actions")
+            selection = observation["seed_selection"]
+            fields["selection"] = selection
+            ids = [c["seed"] for c in selection["candidates"]]
+            extra["seed_ids"] = [c["seed"] for c in selection["candidates"] if c["available"]]
+            instructions = LOADOUT_RULES + "\n" + SELECTION
+        else:
+            ids = sorted({p["seed"] for p in observation["seed_packets"]}
+                         | {p["type"] for p in observation["plants"]})
+            instructions = LOADOUT_RULES + "\n" + INSTRUCTIONS
+        fields["plant_rules"] = {name: PLANT_RULES[name] for name in ids}
     if variant != "baseline":
         if observation["adventure_level"] != 21 or plan is not None:
             raise ValueError("Pool prompt variants require level 21 and planning off")
@@ -143,5 +200,5 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
     if plan is not None:
         fields["plan"] = plan
         instructions += PLAN_INSTRUCTIONS
-    return {"instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
+    return {**extra, "instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
             "planning": plan is not None, "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
