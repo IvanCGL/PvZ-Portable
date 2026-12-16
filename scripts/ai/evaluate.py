@@ -12,6 +12,7 @@ import sys
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
 from pvz_ai.llm_prompt import VERSIONS
+from pvz_ai.codex_cli import CodexAgent
 
 
 def report(result):
@@ -24,6 +25,7 @@ def main():
     parser.add_argument("resources", type=Path)
     parser.add_argument("--level", type=int, choices=(1, 4, 21), default=1, help="First-time Adventure level")
     parser.add_argument("--agent", choices=("rule", "random", "llm"), default="rule")
+    parser.add_argument("--backend", choices=("apple", "codex"), help="LLM backend (default apple)")
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--seed", type=int, help="Random policy base seed only (engine RNG unchanged)")
     parser.add_argument("--max-decisions", type=int, help="Per episode (LLM 80, otherwise 1000)")
@@ -43,8 +45,11 @@ def main():
         parser.error("--plan requires --agent llm")
     if args.agent != "random" and args.seed is not None:
         parser.error("--seed applies only to the random policy")
-    if not llm and any(x is not None for x in (args.llm_config, args.max_calls, args.max_retries)):
+    if not llm and any(x is not None for x in (args.backend, args.llm_config, args.max_calls, args.max_retries)):
         parser.error("Model settings require --agent llm")
+    if args.backend == "codex" and (args.llm_config or args.prompt != "baseline" or args.plan
+                                    or args.max_retries not in (None, 0)):
+        parser.error("Codex uses the fixed baseline, no Apple config, no plans and no retries")
     if llm and args.episodes > 3:
         parser.error("LLM validation is limited to three episodes")
     if args.episodes <= 0:
@@ -55,7 +60,9 @@ def main():
         if args.max_seconds is None:
             args.max_seconds = 300 if llm else Budgets.max_seconds
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds)
-        if llm:
+        if args.backend == "codex":
+            agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls)
+        elif llm:
             backend = FoundationModels.load(args.llm_config or Path(__file__).with_name("llm.example.json"))
             agent = LLMAgent(backend, planning=args.plan, variant=args.prompt,
                              max_calls=90 if args.max_calls is None else args.max_calls,

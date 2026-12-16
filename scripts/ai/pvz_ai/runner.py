@@ -138,13 +138,19 @@ class Runner:
             record_start()
             with agent_deadline(deadline):
                 self.agent.reset(index)
+                set_deadline = getattr(self.agent, "set_deadline", None)
+                if set_deadline:
+                    set_deadline(deadline)
             self._play(obs, result, deadline, hello["max_step_ticks"])
         except KeyboardInterrupt:
             result.reason = "keyboard_interrupt"
         except AgentLimit as limit:
             result.reason = str(limit)
         except AgentError as error:
-            result.outcome, result.reason = "error", str(error)
+            if str(error) == "api_timeout" and deadline and time.monotonic() >= deadline:
+                result.reason = "wall_limit"
+            else:
+                result.outcome, result.reason = "error", str(error)
         except (TimeoutError, subprocess.TimeoutExpired) as error:
             result.reason = "wall_limit" if deadline and time.monotonic() >= deadline else "timeout"
             result.detail = str(error)

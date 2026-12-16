@@ -1,0 +1,251 @@
+{
+  "batch": "pool",
+  "config": {
+    "backend": "codex_cli",
+    "model": "gpt-6.2-sol",
+    "reasoning_effort": "low",
+    "version": "0.177.4",
+    "login": "chatgpt",
+    "timeout_seconds": 90,
+    "temperature": null,
+    "max_output_tokens": null
+  },
+  "limit_s": 1200,
+  "start_monotonic_s": 0.060091791,
+  "stop": "api_transport",
+  "batch_seconds": 93.697198,
+  "planned": 32,
+  "attempts": 18,
+  "unattempted": 14,
+  "failed": 1,
+  "valid": 17,
+  "tasks": {
+    "payable": {
+      "attempts": 5,
+      "valid": 5,
+      "correct": 5
+    },
+    "gap": {
+      "attempts": 5,
+      "valid": 4,
+      "correct": 4
+    },
+    "shooters": {
+      "attempts": 4,
+      "valid": 4,
+      "correct": 4
+    },
+    "original": {
+      "attempts": 4,
+      "valid": 4,
+      "correct": null
+    }
+  },
+  "valid_actions": 4,
+  "verified_thread_count": 18,
+  "seconds": 93.67,
+  "usage": {
+    "input_tokens": null,
+    "cached_input_tokens": null,
+    "output_tokens": null,
+    "reasoning_output_tokens": null
+  },
+  "errors": [
+    {
+      "technical": "api_transport"
+    }
+  ],
+  "gate_passed": false,
+  "usage_reports": 17,
+  "reported_subtotals": {
+    "input_tokens": 207389,
+    "cached_input_tokens": 35328,
+    "output_tokens": 408,
+    "reasoning_output_tokens": 124
+  },
+  "cases_sha256": "7d14f910d4e90e4d12c7cf3886ead03e5565ffeb835a8dd985a7c591cf0ad5a2",
+  "responses": [
+    {
+      "id": "N01",
+      "task": "payable",
+      "seconds": 3.536128,
+      "result": {
+        "answer": 100,
+        "correct": true
+      }
+    },
+    {
+      "id": "N01",
+      "task": "gap",
+      "seconds": 3.166249,
+      "result": {
+        "answer": 0,
+        "correct": true
+      }
+    },
+    {
+      "id": "N01",
+      "task": "shooters",
+      "seconds": 3.376591,
+      "result": {
+        "answer": 1,
+        "correct": true
+      }
+    },
+    {
+      "id": "N01",
+      "task": "original",
+      "seconds": 4.120405,
+      "result": {
+        "choice": 1,
+        "position": 2,
+        "action": {
+          "col": 1,
+          "row": 0,
+          "slot": 0,
+          "type": "plant"
+        },
+        "ticks": 500
+      }
+    },
+    {
+      "id": "N02",
+      "task": "payable",
+      "seconds": 4.017739,
+      "result": {
+        "answer": 100,
+        "correct": true
+      }
+    },
+    {
+      "id": "N02",
+      "task": "gap",
+      "seconds": 2.947929,
+      "result": {
+        "answer": 0,
+        "correct": true
+      }
+    },
+    {
+      "id": "N02",
+      "task": "shooters",
+      "seconds": 4.804965,
+      "result": {
+        "answer": 1,
+        "correct": true
+      }
+    },
+    {
+      "id": "N02",
+      "task": "original",
+      "seconds": 3.624575,
+      "result": {
+        "choice": 81,
+        "position": 82,
+        "action": {
+          "id": "ep1-sun-68222976-16254",
+          "type": "collect_sun"
+        },
+        "ticks": 100
+      }
+    },
+    {
+      "id": "N03",
+      "task": "payable",
+      "seconds": 3.65535,
+      "result": {
+        "answer": 50,
+        "correct": true
+      }
+    },
+    {
+      "id": "N03",
+      "task": "gap",
+      "seconds": 3.084891,
+      "result": {
+        "answer": 50,
+        "correct": true
+      }
+    },
+    {
+      "id": "N03",
+      "task": "shooters",
+      "seconds": 6.877622,
+      "result": {
+        "answer": 1,
+        "correct": true
+      }
+    },
+    {
+      "id": "N03",
+      "task": "original",
+      "seconds": 4.709368,
+      "result": {
+        "choice": 65,
+        "position": 66,
+        "action": {
+          "id": "ep1-sun-69926913-24237",
+          "type": "collect_sun"
+        },
+        "ticks": 250
+      }
+    },
+    {
+      "id": "N04",
+      "task": "payable",
+      "seconds": 3.544881,
+      "result": {
+        "answer": 125,
+        "correct": true
+      }
+    },
+    {
+      "id": "N04",
+      "task": "gap",
+      "seconds": 7.57067,
+      "result": {
+        "answer": 0,
+        "correct": true
+      }
+    },
+    {
+      "id": "N04",
+      "task": "shooters",
+      "seconds": 6.058308,
+      "result": {
+        "answer": 2,
+        "correct": true
+      }
+    },
+    {
+      "id": "N04",
+      "task": "original",
+      "seconds": 7.48322,
+      "result": {
+        "choice": 0,
+        "position": 1,
+        "action": {
+          "type": "wait"
+        },
+        "ticks": 1000
+      }
+    },
+    {
+      "id": "N05",
+      "task": "payable",
+      "seconds": 5.590742,
+      "result": {
+        "answer": 0,
+        "correct": true
+      }
+    },
+    {
+      "id": "N05",
+      "task": "gap",
+      "seconds": 15.500238,
+      "result": {
+        "technical": "api_transport"
+      }
+    }
+  ]
+}

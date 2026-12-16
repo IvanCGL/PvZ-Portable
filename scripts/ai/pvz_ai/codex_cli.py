@@ -1,6 +1,6 @@
 """macOS Codex CLI backend. New ChatGPT-only, project-blind process per request."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 import json
 import os
@@ -11,7 +11,9 @@ import signal
 import subprocess
 from tempfile import TemporaryDirectory
 import time
+from typing import Callable, Optional
 
+from .llm_agent import LLMAgent
 from .llm_backend import BackendError, strict_json
 from .transport import ProtocolError
 
@@ -280,6 +282,7 @@ def decode(status, stdout, stderr, spec):
 class CodexCLI:
     timeout_seconds: float = 45
     batch_deadline: float = float("inf")
+    on_trace: Optional[Callable[[CallTrace], None]] = None
 
     @property
     def config(self):
@@ -304,6 +307,8 @@ class CodexCLI:
             trace.mark("cleanup_start")
             trace.mark("cleanup_end")
             trace.times["cleanup_s"] = round(trace.times["cleanup_end"] - trace.times["cleanup_start"], 6)
+            if self.on_trace:
+                self.on_trace(trace)
 
     def _generate(self, inputs, trace):
         executable = shutil.which("codex")
@@ -326,3 +331,33 @@ class CodexCLI:
                 return decode(*result, spec)
             finally:
                 trace.mark("cleanup_start")
+
+
+class CodexAgent(LLMAgent):
+    """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
+
+    def __init__(self, max_calls):
+        super().__init__(CodexCLI(timeout_seconds=90, on_trace=self._capture), max_calls, max_retries=0)
+
+    def reset(self, episode_index):
+        super().reset(episode_index)
+        self.backend = replace(self.backend, batch_deadline=float("inf"))
+        self._sessions = set()
+        self._trace = None
+
+    def set_deadline(self, deadline):
+        self.backend = replace(self.backend, batch_deadline=deadline)
+
+    def _capture(self, trace):
+        self._trace = trace
+        if trace.session_hash:
+            if trace.session_hash in self._sessions:
+                raise BackendError("reused_session")
+            self._sessions.add(trace.session_hash)
+
+    def drain_calls(self):
+        calls = super().drain_calls()
+        trace, self._trace = self._trace, None
+        if calls and trace:
+            calls[-1].update(timing=trace.times, session_hash=trace.session_hash, usage=trace.usage)
+        return calls
