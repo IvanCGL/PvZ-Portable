@@ -11,6 +11,9 @@ from read_trajectory import SURVIVAL, check, read_episodes
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("017", "task017/game.jsonl"),
+    ("017 · 草地", "task017/grass.jsonl"),
+    ("017 · 分层", "task017/layers.jsonl"),
     ("016B", "task016b/game.jsonl"),
     ("016", "task016/game.jsonl"),
     ("016 · 01", "task016/engineering-1.jsonl"),
@@ -59,6 +62,8 @@ def extract(path, task):
         result, = read_episodes(stream)
     digest = sha256()
     frames, decks = [], []
+    shovels, vacant = [], {}
+    shovel_offers = 0
     deck_index = None
     seen = set()
     first_plant = set()
@@ -86,8 +91,18 @@ def extract(path, task):
                     save("selection")
             elif row["kind"] == "decision":
                 action, action_line = row["action"], number
+                if any(a["type"] == "shovel" for a in row["legal_actions"]):
+                    shovel_offers += 1
             elif row["kind"] == "transition":
                 new = row["observation"]
+                if action["type"] == "shovel":
+                    event, = row["events"]  # validated against this action by read_episodes
+                    save("dig_before")
+                    dig = dict(event=event, action_line=action_line, line=number, before_frame=len(frames) - 1,
+                               requested_ticks=row["requested_ticks"], executed_ticks=row["executed_ticks"],
+                               replant_frame=None)
+                    shovels.append(dig)
+                    vacant.setdefault((event["row"], event["col"]), []).append(dig)
                 if row["stop_reason"] == "stage_transition":
                     save("before")
                 if action["type"] == "select_seeds":
@@ -119,11 +134,24 @@ def extract(path, task):
                     save("settling")
                 elif action["type"] == "select_seeds":
                     save("starting")
-                if action["type"] == "plant" and deck_index not in first_plant:
-                    first_plant.add(deck_index)
-                    save("plant")
-                    frames[-1]["plant_action"] = dict(seed=seed, line=action_line, row=action["row"],
-                                                       col=action["col"], slot=action["slot"])
+                if action["type"] == "shovel":
+                    save("dig_after")
+                    dig["after_frame"] = len(frames) - 1
+                if action["type"] == "plant":
+                    # Multiple layers may have been removed before the next same-cell placement.
+                    matches = vacant.pop((action["row"], action["col"]), [])
+                    first = deck_index not in first_plant
+                    if first:
+                        first_plant.add(deck_index)
+                        save("plant")
+                    if matches:
+                        save("replant")
+                        for match in matches:
+                            match["replant_frame"] = len(frames) - 1
+                            match["replant_tick"] = obs["tick"] - row["executed_ticks"]
+                    if first or matches:
+                        frames[-1]["plant_action"] = dict(seed=seed, line=action_line, row=action["row"],
+                                                           col=action["col"], slot=action["slot"])
                 # A few illustrative states between flags, taken only when actually present.
                 for key, present in (
                         ("stack", any(c["base"] and c["main"] and c["armor"]
@@ -136,7 +164,9 @@ def extract(path, task):
     cfg = start["config"]
     return dict(task=task, source=f"logs/{path.parent.name}/{path.name}", sha256=digest.hexdigest(),
                 run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
-                controller="fixed" if fixed else "rule" if start["agent"] == "rule" else "model",
+                controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test"}.get(start["agent"], "model"),
+                **({"shovels": shovels, "shovel_offers": shovel_offers}
+                   if "shovel" in start["engine"].get("step_actions", []) else {}),
                 cli_version=cfg.get("cli_version", cfg.get("version") if result["reason"] != "cli_version" else None),
                 cli_min_version=cfg.get("cli_min_version"), legacy_version=cfg.get("version"),
                 model=cfg.get("model"), effort=cfg.get("reasoning_effort"),

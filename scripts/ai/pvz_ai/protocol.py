@@ -36,7 +36,8 @@ def check_hello(result, state):
             and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") in (["plant", "wait", "collect_sun"],
-                                               ["plant", "wait", "collect_sun", "select_seeds"])
+                                               ["plant", "wait", "collect_sun", "select_seeds"],
+                                               ["plant", "wait", "collect_sun", "select_seeds", "shovel"])
             and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
             f"Unexpected handshake capabilities: {result!r}")
 
@@ -125,6 +126,9 @@ def check_types(obs):
                 and [card["slot"] for card in obs["seed_packets"]] == list(range(len(deck))),
                 "Unexpected pool deck")
     phase = obs["phase"]
+    if "shovel_available" in obs:
+        require(survival and type(obs["shovel_available"]) is bool
+                and (not obs["shovel_available"] or phase == "playing"), "Unexpected shovel availability")
     terminal = phase in ("won", "lost")
     require((phase in ("playing", "finishing", "won", "lost") or survival and phase == "stage_transition"
              or autonomous and phase in ("seed_selection", "starting"))
@@ -171,7 +175,39 @@ def valid_action(action):
             for key in ("slot", "row", "col"))
     if kind == "collect_sun":
         return set(action) == {"type", "id"} and isinstance(action["id"], str) and bool(action["id"])
+    if kind == "shovel":
+        return (set(action) == {"type", "target_id"} and isinstance(action["target_id"], str)
+                and bool(action["target_id"]))
     return False
+
+
+def check_shovel_actions(obs, actions):
+    ids = [a["target_id"] for a in actions if a["type"] == "shovel"]
+    if ids:
+        require(obs["mode"] == SURVIVAL and obs["phase"] == "playing" and obs.get("shovel_available")
+                and ids == sorted(set(ids)) and set(ids) <= {p["id"] for p in obs["plants"]}
+                and all(a["type"] == "shovel" for a in actions[-len(ids):]), "Invalid shovel targets")
+
+
+def check_shovel_event(old, new, action, events):
+    target = action["target_id"]
+    plant = next((p for p in old["plants"] if p["id"] == target), None)
+    require(old["mode"] == SURVIVAL and old["phase"] == "playing" and old.get("shovel_available")
+            and plant and len(events) == 1 and all(p["id"] != target for p in new["plants"]),
+            "Unconfirmed shovel")
+    cell = old["board"]["occupancy"][plant["row"]][plant["col"]]
+    layer = next((k for k, uid in cell.items() if uid == target), None)
+    event = events[0]
+    pad = event["restored_lily_pad_id"]
+    restore = plant["type"] == "cattail" and cell["armor"] is not None
+    require(layer and type(event["ladder_removed"]) is bool and
+            ((isinstance(pad, str) and pad.startswith(old["episode_id"] + "-plant-")
+              and all(p["id"] != pad for p in old["plants"])) if restore else pad is None)
+            and same_json(event, dict(type="shoveled", target_id=target, seed=plant["type"],
+                                      row=plant["row"], col=plant["col"], layer=layer, tick=old["tick"],
+                                      survival_stage=old["survival_stage"], sun_delta=0,
+                                      ladder_removed=event["ladder_removed"], restored_lily_pad_id=pad)),
+            "Unexpected direct shovel effect")
 
 
 def check_step(old, result, ticks, action=None):
@@ -180,10 +216,13 @@ def check_step(old, result, ticks, action=None):
     require(type(result["requested_ticks"]) is int and result["requested_ticks"] == ticks
             and type(executed) is int and 0 < executed <= ticks
             and new["tick"] - old["tick"] == executed and new["revision"] == old["revision"] + 1
-            and new["episode_id"] == old["episode_id"] and isinstance(result["events"], list)
-            and all(old["phase"] in ("seed_selection", "starting") and e["type"] == "warning_accepted"
-                    and isinstance(e["key"], str) for e in result["events"]),
+            and new["episode_id"] == old["episode_id"] and isinstance(result["events"], list),
             "Invalid step accounting")
+    if action and action["type"] == "shovel":
+        check_shovel_event(old, new, action, result["events"])
+    else:
+        require(all(old["phase"] in ("seed_selection", "starting") and e["type"] == "warning_accepted"
+                    and isinstance(e["key"], str) for e in result["events"]), "Unexpected step event")
     survival = old["mode"] == SURVIVAL
     if survival:
         change = new["survival_stage"] - old["survival_stage"]

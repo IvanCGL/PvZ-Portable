@@ -55,6 +55,32 @@ class ReviewTests(unittest.TestCase):
                                                   if old[s] != new[s]})
                 old = new
 
+    def test_shovel_snapshots(self):
+        runs = {r["task"]: r for r in self.data["runs"]}
+        for key in ("015", "016", "016 · 01", "016 · 02", "016B"):
+            self.assertNotIn("shovels", runs[key])
+        self.assertEqual(len(runs["017 · 草地"]["shovels"]), 1)
+        self.assertEqual(len(runs["017 · 分层"]["shovels"]), 9)
+        self.assertIn("shovels", runs["017"])
+        for run in runs.values():
+            frames = run["frames"]
+            for dig in run.get("shovels", []):
+                event = dig["event"]
+                before, after = (frames[dig[k]] for k in ("before_frame", "after_frame"))
+                self.assertEqual(before["tick"], event["tick"])
+                self.assertEqual(after["tick"], before["tick"] + dig["executed_ticks"])
+                self.assertEqual(after["revision"], before["revision"] + 1)
+                self.assertEqual(after["line"], dig["line"])
+                self.assertIn([event["row"], event["col"], event["layer"], event["seed"], event["target_id"]],
+                              [p[:4] + [p[-1]] for p in before["plants"]])
+                self.assertNotIn(event["target_id"], [p[-1] for p in after["plants"]])
+                if dig["replant_frame"] is not None:
+                    new = frames[dig["replant_frame"]]
+                    self.assertLess(after["line"], new["line"])
+                    self.assertLessEqual(after["tick"], dig["replant_tick"])
+                    for key in ("row", "col"):
+                        self.assertEqual(new["plant_action"][key], event[key])
+
     @unittest.skipUnless(all((ROOT / "logs" / name).exists() for _, name in SOURCES),
                          "Full game logs are local only")
     def test_source_lines(self):
@@ -67,11 +93,30 @@ class ReviewTests(unittest.TestCase):
                 lines.update((d["line"], d["confirmed_line"]))
             digest = sha256()
             source = {}
+            confirmations, placements = [], []
+            offered = 0
             with path.open("rb") as stream:
                 for n, row in enumerate(stream, 1):
                     digest.update(row)
+                    if "shovels" in run:
+                        record = json.loads(row)
+                        if record["kind"] == "decision":
+                            action = record["action"]
+                            offered += int(any(a["type"] == "shovel" for a in record["legal_actions"]))
+                        if record["kind"] == "transition":
+                            confirmations.extend((n, e) for e in record["events"] if e["type"] == "shoveled")
+                            if action["type"] == "plant":
+                                placements.append((n, action["row"], action["col"]))
                     if n in lines:
                         source[n] = json.loads(row)
+            self.assertEqual(confirmations, [(d["line"], d["event"]) for d in run.get("shovels", [])])
+            self.assertEqual(offered, run.get("shovel_offers", 0))
+            for dig in run.get("shovels", []):
+                event = dig["event"]
+                first = next((n for n, r, c in placements if n > dig["line"]
+                              and (r, c) == (event["row"], event["col"])), None)
+                frame = dig["replant_frame"]
+                self.assertEqual(first, None if frame is None else run["frames"][frame]["line"])
             self.assertEqual(digest.hexdigest(), run["sha256"])
             states = {n: row.get("initial", row.get("observation")) for n, row in source.items()}
             for deck in run["decks"]:

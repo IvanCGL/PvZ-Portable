@@ -104,6 +104,11 @@ input[type=range]{min-width:56px;flex:1;width:100%;accent-color:var(--green)}
 .card small strong{color:#196244;font-size:11px}
 .changes{font-size:13px;color:var(--soft);line-height:1.8;display:flex;flex-wrap:wrap;gap:3px 18px}
 .changes b{font-weight:600;color:var(--ink)}
+#digList{margin-top:12px;max-height:260px;overflow:auto;padding:0 14px}
+.dig{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.dig:first-child{border:none}.dig span{margin-right:auto;font-size:13px}
+.dig button{background:#edf4ed;padding:5px 9px;border-radius:6px;font-size:12px}
+.dig button[aria-current=true]{color:white;background:var(--green)}
 .emptyChoice{background:#faf3e8;border-radius:10px;padding:16px;color:#815622;margin:12px 0 0;grid-column:1/-1}
 footer{color:var(--soft);font-size:12px;overflow-wrap:anywhere;margin-top:15px}
 details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5px 0}
@@ -154,7 +159,9 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
     <div class="deckHead"><h2 id="deckTitle"></h2><small id="deckNote"></small></div>
     <div class="cards" id="cards"></div><div class="changes" id="changes"></div>
   </section>
+  <section id="digList" class="box" aria-label="确认铲除与后续种植"></section>
   <footer><details><summary>查看数据来源与计数说明</summary><div id="source" class="mono"></div>
+    <p>铲除以确认事件为准。铲后是推进结束时的快照。同格首次再种按下一次已确认的种植动作计算，可能跨阶段或位于不同层。多次铲除可指向同一次种植。补出的荷叶不计作种植。</p>
     <p>只截取已确认的轨迹节点。阶段、行、列、卡槽从 0 开始。波数记录本阶段已生成的波，完成旗数来自引擎。可支付阳光为余额加在途，未点击的阳光不计入。卡片上的次数汇总该阶段全部确认种植。该页面不支持恢复存档或连续播放。</p></details>
   </footer>
 </main>
@@ -164,11 +171,13 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 "use strict";
 const $ = id => document.getElementById(id);
 const runs = JSON.parse($("review-data").textContent).runs;
-const roles = {model:"模型自主选卡",rule:"工程规则控制器",fixed:"环境固定卡组"};
+const roles = {model:"模型自主选卡",rule:"工程规则控制器",fixed:"环境固定卡组",test:"铲除工程验证"};
 const outcome = {won:"原生胜利",lost:"原生战败",error:"技术错误",interrupted:"运行中断"};
 const reasons = {cli_version:"版本错误",terminal:"原生终局",winter_verified:"冰西瓜验证完成",wall_limit:"时间上限",tick_limit:"推进上限",decision_limit:"决策上限",call_limit:"调用上限"};
 const tags = {initial:"初始",selection:"选卡",starting:"确认卡组",entry:"首次入场",before:"交接前",handoff:"交接开始",after:"交接后",plant:"本阶段首次种植",stack:"三层共存",winter:"冰西瓜入场",settling:"结算",last:"最后确认状态"};
 const phases = {seed_selection:"选卡中",starting:"入场中",playing:"战斗中",stage_transition:"阶段交接",finishing:"结算中",won:"胜利",lost:"战败"};
+Object.assign(tags,{dig_before:"铲前",dig_after:"铲后",replant:"同格首次再种"});
+reasons.shovel_verified="工程验证完成";
 const layers = {base:"底座",main:"主植物",armor:"护甲",overlay:"覆盖层"};
 const seeds = {
   sunflower:["向日葵","葵","gold"],twin_sunflower:["双子向日葵","双葵","gold"],
@@ -194,10 +203,11 @@ function chooseRun(i){
   [...$("runs").children].forEach((b,k)=>b.setAttribute("aria-current",String(i===k)));
   const result=run.result;
   txt("heading", run.result.reason==="cli_version"?"自主选卡尝试":roles[run.controller]);
-  txt("task","TASK "+run.task+"　/　"+(run.agent==="llm"?"CODEX":"RULE"));
+  txt("task","TASK "+run.task+"　/　"+(run.agent==="llm"?"CODEX":run.controller==="test"?"TEST":"RULE"));
   const details = run.agent==="llm" ?
     [run.model,run.effort,run.cli_version?"CLI "+run.cli_version:"原配置要求 CLI "+run.legacy_version, result.model_calls+" 次调用尝试"] :
-    ["非模型工程验证", "按预设卡组切换"];
+    ["非模型工程验证", run.controller==="test"?"指定动作检查":"按预设卡组切换"];
+  if(run.shovels)details.push(run.shovel_offers+" 次决策可铲除","确认铲除 "+run.shovels.length+" 次");
   txt("config",details.concat([pretty(result.steps)+" 步",pretty(result.ticks)+" ticks"]).join("  ·  "));
   $("outcome").className="pill "+result.outcome;
   txt("outcome",outcome[result.outcome]+"　"+run.frames.at(-1).wave.flags_completed+" / 5 旗");
@@ -207,11 +217,34 @@ function chooseRun(i){
   $("timeline").max=run.frames.length-1;
   $("snapshot").disabled=$("timeline").disabled=run.frames.length===1;
   activeCell=null;
+  drawShovels();
   show(run.frames.length-1);
 }
-function show(j){
+function drawShovels(){
+  const list=$("digList");list.replaceChildren();list.hidden=!run.shovels;
+  if(!run.shovels)return;
+  if(!run.shovels.length)node(list,"p","本局没有已确认的铲除。","dig muted");
+  run.shovels.forEach((dig,k)=>{
+    const e=dig.event,row=node(list,"div","","dig");
+    const seed=run.frames[dig.replant_frame]?.plant_action?.seed;
+    const detail=[(k+1)+". 阶段 "+e.survival_stage+" · Tick "+pretty(e.tick),
+      "("+e.row+","+e.col+") "+nameOf(e.seed)+" · "+layers[e.layer],
+      e.ladder_removed?"梯子移除":"",e.restored_lily_pad_id?"补出荷叶":"",
+      seed?"同格再种"+nameOf(seed)+" @ "+pretty(dig.replant_tick):"后续同格未种植"];
+    row.title=e.target_id+" · 事件行 "+dig.line+" · 推进 "+dig.executed_ticks+" ticks";
+    node(row,"span",detail.filter(Boolean).join("　"));
+    for(const [key,label] of [["before_frame","铲前"],["after_frame","铲后"],["replant_frame","再种"]]){
+      if(dig[key]===null)continue;
+      const b=node(row,"button",label);
+      b.dataset.frame=dig[key];
+      b.onclick=()=>{show(dig[key],e);$("board").scrollIntoView({block:"nearest"})};
+    }
+  });
+}
+function show(j,target){
   index=Math.max(0,Math.min(+j,run.frames.length-1));
   const f=run.frames[index];
+  for(const b of $("digList").querySelectorAll("button"))b.setAttribute("aria-current",String(+b.dataset.frame===index));
   $("snapshot").value=$("timeline").value=index;
   $("prev").disabled=$("first").disabled=index===0;
   $("next").disabled=$("last").disabled=index===run.frames.length-1;
@@ -227,7 +260,8 @@ function show(j){
   for(const [label,value] of [["阶段",f.stage],["已守",f.wave.flags_completed+" / 5 旗"],["已生成",f.wave.spawned+" / "+f.wave.total+" 波"]]){
     const item=node(meta,"span",label+"　");node(item,"b",value);
   }
-  if(f.plant_action)activeCell=f.plant_action.row*9+f.plant_action.col;
+  const focus=target || run.shovels?.find(d=>d.after_frame===index || d.before_frame===index)?.event || f.plant_action;
+  if(focus)activeCell=focus.row*9+focus.col;
   drawBoard(f);
   const d=run.decks[f.choice_index ?? f.deck_index];
   drawDeck(f,d);
@@ -317,7 +351,7 @@ runs.forEach((r,i)=>{
   node(top,"span",r.frames.at(-1).wave.flags_completed+" / 5 旗");
   node(button,"strong",r.result.reason==="cli_version"?"自主选卡尝试":roles[r.controller]);
   node(button,"span",r.result.reason==="cli_version"?"版本错误 · 未产生模型选择":
-    (r.result.reason==="winter_verified"?"冰西瓜升级验证":outcome[r.result.outcome])+" · "+r.frames.length+" 个节点");
+    (r.result.reason==="winter_verified"?"冰西瓜升级验证":r.controller==="test"?"工程短流程":outcome[r.result.outcome])+" · "+r.frames.length+" 个节点");
   button.onclick=()=>chooseRun(i);
 });
 $("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);

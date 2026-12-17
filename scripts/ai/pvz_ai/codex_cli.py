@@ -16,6 +16,7 @@ from typing import Callable, Optional
 
 from .llm_agent import LLMAgent
 from .llm_backend import BackendError, strict_json
+from .llm_prompt import MIN_TICKS
 from .transport import ProtocolError
 
 
@@ -244,7 +245,7 @@ def classify(message):
     return "cli_error"
 
 
-def decode(status, stdout, stderr, spec):
+def decode(status, stdout, stderr, spec, *, first_shovel_choice=None):
     if len(stdout) > 1024 * 1024:
         raise BackendError("api_response_size")
     try:
@@ -289,6 +290,11 @@ def decode(status, stdout, stderr, spec):
             continue
         if type(value) is not int or not bounds.get("minimum", value) <= value <= bounds.get("maximum", value):
             raise BackendError("invalid_" + name)
+    # Structured generation supports a single numeric range for n_ticks.
+    # Only the appended shovel suffix may use the short end of that range.
+    if (first_shovel_choice is not None and answer["choice"] < first_shovel_choice
+            and answer["n_ticks"] < MIN_TICKS):
+        raise BackendError("invalid_n_ticks")
     return dict(output=json.dumps(answer), usage=usage_of(turns[0]), budget=None,
                 session_hash=sha256(threads[0].encode()).hexdigest())
 
@@ -392,7 +398,7 @@ class CodexCLI:
                 path.write_text(json.dumps(spec), encoding="utf-8")
                 payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
                 result = run(command(executable, path), folder, trace, payload)
-                return decode(*result, spec)
+                return decode(*result, spec, first_shovel_choice=inputs.get("first_shovel_choice"))
             finally:
                 trace.mark("cleanup_start")
 

@@ -104,12 +104,22 @@ def summarize(path, details=False):
             elif row["kind"] == "decision":
                 stage["decisions"] += 1
                 action = row["action"]
+                if "shovel_available" in obs:
+                    offered = {a["target_id"] for a in row["legal_actions"] if a["type"] == "shovel"}
+                    stage.setdefault("decisions_with_shovel", 0)
+                    off_deck = stage.setdefault("off_deck_offers", Counter())
+                    if offered:
+                        stage["decisions_with_shovel"] += 1
+                        bank = {p["seed"] for p in obs["seed_packets"]}
+                        # Count decision boundaries, once per off-deck seed type.
+                        off_deck.update({p["type"] for p in obs["plants"]
+                                         if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
                 stage["steps"] += 1
                 stage["actions"][action["type"]] += 1
                 if autonomous:
                     entry = report["loadouts"][-1]
-                    entry["warnings"].extend(row["events"])
+                    entry["warnings"].extend(e for e in row["events"] if e["type"] == "warning_accepted")
                     if action["type"] == "select_seeds":
                         confirm_deck(entry, action)
                 if action["type"] == "plant":

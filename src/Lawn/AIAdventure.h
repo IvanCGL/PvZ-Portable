@@ -28,6 +28,7 @@ struct AIAdventure
 	// A non-null reason is always a rejection before pickup.
 	const char* TryPlant(LawnApp& app, int slot, int row, int col) const;
 	const char* TryCollectSun(LawnApp& app, const std::string& id) const;
+	const char* TryShovel(LawnApp& app, const std::string& id, nlohmann::json& event) const;
 	const char* Advance(LawnApp& app, int count);
 
 private:

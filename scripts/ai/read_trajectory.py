@@ -38,7 +38,33 @@ def seed_action(state, names, accept_warnings=True):
                 accept_warnings=accept_warnings)
 
 
-def check_survival_boundary(before, after, step):
+def check_shovel(before, after, action, events):
+    check(before.get("shovel_available") is True and before["phase"] == "playing"
+          and before["mode"] == SURVIVAL and len(events) == 1, "Unexpected shovel")
+    event = events[0]
+    target = action["target_id"]
+    plants = {p["id"]: p for p in before["plants"]}
+    check(target in plants and all(p["id"] != target for p in after["plants"]), "Shovel target mismatch")
+    p = plants[target]
+    cell = before["board"]["occupancy"][p["row"]][p["col"]]
+    check(event["type"] == "shoveled" and event["target_id"] == target and cell.get(event["layer"]) == target
+          and event["seed"] == p["type"] and type(event["ladder_removed"]) is bool
+          and equal([event[k] for k in ("tick", "survival_stage", "row", "col", "sun_delta")],
+                    [before["tick"], before["survival_stage"], p["row"], p["col"], 0]), "Wrong shovel event")
+    pad = event["restored_lily_pad_id"]
+    if p["type"] == "cattail" and cell["armor"]:
+        check(isinstance(pad, str) and pad.startswith(before["episode_id"] + "-plant-") and pad not in plants,
+              "Missing restored Lily Pad")
+        # Later combat may have removed this pad before the end of the step.
+        for obj in after["plants"]:
+            if obj["id"] == pad:
+                check((obj["row"], obj["col"], obj["type"]) == (p["row"], p["col"], "lily_pad"),
+                      "Wrong restored Lily Pad")
+    else:
+        check(pad is None, "Unexpected restored Lily Pad")
+
+
+def check_survival_boundary(before, after, step, action=None):
     """A step can stop at either edge of the countdown + chooser, including mid-repick budgets."""
     a, b = before["phase"], after["phase"]
     stage, next_stage = before["survival_stage"], after["survival_stage"]
@@ -48,9 +74,11 @@ def check_survival_boundary(before, after, step):
           and flags <= held <= flags + 1, "Invalid Survival continuation")
     agent = before.get("loadout_control") == "agent"
     check(agent == (after.get("loadout_control") == "agent"), "Changed selection control")
-    if agent:
+    if action and action["type"] == "shovel":
+        check_shovel(before, after, action, step["events"])
+    else:
         check(all(a in ("seed_selection", "starting") and event["type"] == "warning_accepted"
-                  and isinstance(event["key"], str) for event in step["events"]), "Unexpected event")
+                  and isinstance(event["key"], str) for event in step.get("events", [])), "Unexpected event")
     if agent and a in ("seed_selection", "starting"):
         check(b in ("starting", "playing"), "Invalid chooser exit")
     if b == "lost" or (a, b) == ("finishing", "won"):
@@ -197,7 +225,7 @@ def compact_choices(prompt, state):
             return []
         names = {p["type"] for p in state["plants"]} | {p["seed"] for p in state["seed_packets"]}
         check("selection" not in prompt and sorted(names) == list(prompt["plant_rules"]), "Wrong battle facts")
-    check(set(legal) <= {"wait", "plant", "collect_sun"}, "Unknown legal action")
+    check(set(legal) <= {"wait", "plant", "collect_sun", "shovel"}, "Unknown legal action")
     indexed = {}
 
     def add(index, **action):
@@ -213,6 +241,20 @@ def compact_choices(prompt, state):
     for i, token in legal.get("collect_sun", []):
         check(type(token) is int and 0 <= token < len(state["collectible_sun"]), "Invalid token")
         add(i, type="collect_sun", id=state["collectible_sun"][token]["id"])
+    shovel = legal.get("shovel", [])
+    if shovel:
+        check(state.get("shovel_available") and state["phase"] == "playing" and state["mode"] == SURVIVAL,
+              "Unavailable shovel")
+        plants = {p["id"]: p for p in state["plants"]}
+        ids = []
+        for i, seed, r, c, layer in shovel:
+            check(i == len(indexed) and type(r) is int and type(c) is int and 0 <= r < 6 and 0 <= c < 9,
+                  "Wrong shovel position")
+            uid = original_board["occupancy"][r][c].get(layer)
+            check(uid in plants and plants[uid]["type"] == seed, "Wrong shovel layer or seed")
+            add(i, type="shovel", target_id=uid)
+            ids.append(uid)
+        check(ids == sorted(set(ids)), "Shovel targets changed order")
     check(indexed and set(indexed) == set(range(len(indexed))), "Noncontiguous choices")
     return [indexed[i] for i in range(len(indexed))]
 
@@ -238,10 +280,16 @@ def check_compact_call(row, state, config, plan):
     check(config["prompt_version"] in versions[config["state_encoding"]]
           and ("geometry" in prompt["state"]["board"]) == (config["state_encoding"] == "lawn-layers-v2"),
           "Unsupported model input version")
+    shovel = prompt["legal_actions"].get("shovel", [])
+    if "shovel_available" in state:
+        check(inputs["shovel_version"] == "pool-shovel-v1", "Unknown shovel version")
+    check(inputs.get("first_shovel_choice") == (shovel[0][0] if shovel else None)
+          and prompt.get("shovel_n_ticks_range") == ([1, 1000] if shovel else None)
+          and inputs["min_ticks"] == (1 if shovel else config["min_ticks"]), "Wrong shovel budget")
     check(equal(row["legal_actions"], choices) and len(choices) == inputs["choice_count"]
           and row["elapsed_ns"] >= 0 and prompt["calls_left_including_this"] == config["max_calls"] - row["call"] + 1 > 0
           and 1 <= row["attempt"] <= 1 + config["max_retries"]
-          and prompt["n_ticks_range"] == [inputs["min_ticks"], inputs["max_ticks"]]
+          and prompt["n_ticks_range"] == [config["min_ticks"], inputs["max_ticks"]]
           == [config["min_ticks"], config["max_ticks"]], "Wrong compact request")
     check(inputs["planning"] is planning and ("plan" in prompt) == planning
           and prompt.get("plan") == plan == row["plan_before"], "Incorrect prior plan")
@@ -272,7 +320,8 @@ def check_compact_call(row, state, config, plan):
                and len(proposal) <= config["plan_limit"]), "Invalid proposal")
     choice, ticks = output["choice"], output["n_ticks"]
     check(type(choice) is int and 0 <= choice < len(choices) and type(ticks) is int
-          and inputs["min_ticks"] <= ticks <= inputs["max_ticks"], "Invalid indexed decision")
+          and (1 if choices[choice]["type"] == "shovel" else config["min_ticks"]) <= ticks <= inputs["max_ticks"],
+          "Invalid indexed decision")
     return choices, choices[choice], ticks
 
 
@@ -374,6 +423,13 @@ def read_episodes(lines):
         elif kind == "decision":
             check(pending is None and state and not state["terminal"]["done"]
                   and equal(row["before"], state), "Broken observation chain")
+            targets = [a["target_id"] for a in row["legal_actions"] if a["type"] == "shovel"]
+            if targets:
+                check(state["mode"] == SURVIVAL and state["phase"] == "playing" and state.get("shovel_available")
+                      and targets == sorted(set(targets)) and set(targets) <= {p["id"] for p in state["plants"]}
+                      and equal(row["legal_actions"][-len(targets):],
+                                [dict(type="shovel", target_id=uid) for uid in targets]),
+                      "Invalid shovel action suffix")
             decisions += 1
             if state["phase"] == "seed_selection":
                 names = [card["seed"] for card in row["action"]["seeds"]]
@@ -404,7 +460,7 @@ def read_episodes(lines):
             check(after["terminal"]["done"] == (row["stop_reason"] == "terminal"),
                   "Unexpected step boundary")
             if state.get("mode") == SURVIVAL:
-                check_survival_boundary(state, after, row)
+                check_survival_boundary(state, after, row, pending["action"])
                 if state.get("loadout_control") == "agent":
                     expected = ([s["seed"] for s in pending["action"]["seeds"]] if state["phase"] == "seed_selection"
                                 else [s["seed"] for s in state["seed_packets"]])

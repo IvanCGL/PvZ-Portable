@@ -4,7 +4,7 @@ import time
 
 from .agents import AgentError, AgentLimit, Decision
 from .llm_backend import BackendError, Backend, strict_json
-from .llm_prompt import VERSIONS, ENCODING, MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
+from .llm_prompt import VERSIONS, ENCODING, MIN_TICKS, SHOVEL_MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
 from .transport import ProtocolError
 from .protocol import select_action, valid_deck
 
@@ -32,7 +32,8 @@ def parse_output(text, actions, planning=False, *, seed_ids=None):
     if type(choice) is not int or not 0 <= choice < len(actions):
         raise AgentError("invalid_choice")
     ticks = answer["n_ticks"]
-    if type(ticks) is not int or not MIN_TICKS <= ticks <= MAX_TICKS:
+    minimum = SHOVEL_MIN_TICKS if actions[choice]["type"] == "shovel" else MIN_TICKS
+    if type(ticks) is not int or not minimum <= ticks <= MAX_TICKS:
         raise AgentError("invalid_ticks")
     plan = answer.get("plan")
     if planning:

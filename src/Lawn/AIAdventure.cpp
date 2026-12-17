@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <tuple>
 #include <vector>
@@ -260,7 +261,7 @@ Board& EpisodeBoard(LawnApp& app, const std::vector<SeedType>& deck)
 		ZombieState(*zombie);
 	}
 	for (auto* item : board.mGridItems)
-		if (!item->mDead)
+		if (!item->mDead && !(survival && item->mGridItemType == GRIDITEM_LADDER))
 			throw std::runtime_error("Unsupported AI grid item.");
 	for (auto* coin : board.mCoins)
 		if (!coin->mDead && ((!coin->IsSun() && !(board.mLevel == 21 && coin->IsMoney()) &&
@@ -346,6 +347,52 @@ auto InputState(Board& board)
 int Rows(Board& board)
 {
 	return board.StageHas6Rows() ? 6 : 5;
+}
+
+std::string PlantId(Board& board, const AIAdventure& game, Plant* plant)
+{
+	return game.episode + "-plant-" + std::to_string(board.mPlants.DataArrayGetID(plant));
+}
+
+struct DigTarget
+{
+	Plant* plant;
+	int x, y;
+	const char* layer;
+};
+
+bool ShovelAvailable(LawnApp& app, const AIAdventure& game)
+{
+	auto& board = *app.mBoard;
+	return Survival(app) && game.State(app) == "playing" && app.mGameScene == SCENE_PLAYING &&
+		board.mShowShovel && !board.mTimeStopCounter && !board.HasLevelAwardDropped() &&
+		board.mCursorObject->mCursorType == CURSOR_TYPE_NORMAL && board.CanInteractWithBoardButtons();
+}
+
+// In Pool Normal the normal and shovel cursors take the same branch in
+// MouseHitTestPlant. Skip ordinary coin picking without changing cursor state.
+auto ShovelTargets(LawnApp& app, const AIAdventure& game)
+{
+	std::map<std::string, DigTarget> targets;
+	auto& board = *app.mBoard;
+	if (!ShovelAvailable(app, game))
+		return targets;
+
+	for (auto* plant : board.mPlants)
+	{
+		if (plant->mDead)
+			continue;
+		// SpecialPlantHitTest uses a 25..50 px ring around (+40,+40)
+		// for a shell with a main plant. Stay inside the native 85 px row.
+		const bool shell = plant->mSeedType == SEED_PUMPKINSHELL;
+		const int x = plant->mX + 40, y = plant->mY + (shell ? 70 : 40);
+		HitResult hit;
+		if (!board.MouseHitTestPlant(x, y, &hit) || board.ToolHitTestHelper(&hit) != plant)
+			continue;
+		const char* layer = shell ? "armor" : plant->mSeedType == SEED_LILYPAD ? "base" : "main";
+		targets.emplace(PlantId(board, game, plant), DigTarget{plant, x, y, layer});
+	}
+	return targets;
 }
 
 // Pure checks only. Both enumeration and commit use this path before any MouseDown.
@@ -544,6 +591,8 @@ Json AIAdventure::LegalActions(LawnApp& app) const
 					actions.push_back({{"type", "plant"}, {"slot", slot}, {"row", row}, {"col", col}});
 	for (const auto& [id, coin] : CollectibleSuns(board, *this))
 		actions.push_back({{"type", "collect_sun"}, {"id", id}});
+	for (const auto& [id, target] : ShovelTargets(app, *this))
+		actions.push_back({{"type", "shovel"}, {"target_id", id}});
 	if (InputState(board) != before)
 		throw std::runtime_error("Legal action query changed input or advice state.");
 	return {{"episode_id", episode}, {"revision", revision}, {"actions", actions}, {"selection", nullptr}};
@@ -607,6 +656,54 @@ const char* AIAdventure::TryCollectSun(LawnApp& app, const std::string& id) cons
 	return "sun_unavailable";
 }
 
+const char* AIAdventure::TryShovel(LawnApp& app, const std::string& id, Json& event) const
+{
+	auto& board = EpisodeBoard(app, deck);
+	DigTarget target;
+	{
+		Sexy::MTAutoDisallowRand noRandom;
+		const auto before = InputState(board);
+		const auto targets = ShovelTargets(app, *this);
+		if (InputState(board) != before)
+			throw std::runtime_error("Shovel validation changed input state.");
+		const auto it = targets.find(id);
+		if (it == targets.end())
+			return "shovel_unavailable";
+		target = it->second;
+	}
+
+	auto* plant = target.plant;
+	const int row = plant->mRow, col = plant->mPlantCol;
+	const int balance = board.mSunMoney;
+	const auto counter = board.mPlantsShoveled;
+	const bool ladder = board.GetLadderAt(col, row) != nullptr;
+	PlantsOnLawn layers;
+	board.GetPlantsOnLawn(col, row, &layers);
+	const bool restore = plant->mSeedType == SEED_CATTAIL && layers.mPumpkinPlant;
+	board.PickUpTool(OBJECT_TYPE_SHOVEL);
+	if (board.mCursorObject->mCursorType != CURSOR_TYPE_SHOVEL || board.ToolHitTest(target.x, target.y) != plant)
+		throw std::runtime_error("Native shovel pickup or hit changed.");
+	board.MouseDownWithTool(target.x, target.y, 1, CURSOR_TYPE_SHOVEL);
+	if (&EpisodeBoard(app, deck) != &board || !plant->mDead || board.mPlantsShoveled != counter + 1 ||
+		board.mSunMoney != balance || board.GetLadderAt(col, row))
+		throw std::runtime_error("Native shovel did not complete.");
+
+	// Check the direct effect before any update can remove a different plant.
+	PlantsOnLawn after;
+	board.GetPlantsOnLawn(col, row, &after);
+	auto remaining = [plant](Plant* p) { return p == plant ? nullptr : p; };
+	if (after.mNormalPlant != remaining(layers.mNormalPlant) ||
+		after.mPumpkinPlant != remaining(layers.mPumpkinPlant) ||
+		(restore ? (!after.mUnderPlant || after.mUnderPlant->mSeedType != SEED_LILYPAD) :
+			after.mUnderPlant != remaining(layers.mUnderPlant)))
+		throw std::runtime_error("Unexpected layer change during shovel.");
+	event = {{"type", "shoveled"}, {"target_id", id}, {"seed", SeedName(plant->mSeedType)},
+		{"row", row}, {"col", col}, {"layer", target.layer}, {"tick", ticks},
+		{"survival_stage", board.mChallenge->mSurvivalStage}, {"sun_delta", board.mSunMoney - balance},
+		{"ladder_removed", ladder}, {"restored_lily_pad_id", restore ? Json(PlantId(board, *this, after.mUnderPlant)) : Json(nullptr)}};
+	return nullptr;
+}
+
 const char* AIAdventure::Advance(LawnApp& app, int count)
 {
 	auto& board = EpisodeBoard(app, deck);
@@ -625,7 +722,25 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 		if (starting)
 		{
 			if (app.mGameScene == SCENE_PLAYING)
+			{
 				starting = false;
+#ifdef PVZP_AI_SHOVEL_TEST
+				// Separate engineering build only. No request can create this layout.
+				if (board.mChallenge->mSurvivalStage == 0)
+				{
+					board.NewPlant(0, 0, SEED_TALLNUT);
+					board.AddALadder(0, 0);
+					for (int col : {0, 1})
+					{
+						board.NewPlant(col, 2, SEED_LILYPAD);
+						board.NewPlant(col, 2, SEED_PEASHOOTER);
+						board.NewPlant(col, 2, SEED_PUMPKINSHELL);
+					}
+					board.NewPlant(0, 3, SEED_CATTAIL);
+					board.NewPlant(0, 3, SEED_PUMPKINSHELL);
+				}
+#endif
+			}
 			else
 				AdvancePoolIntro(app, this);
 		}
@@ -669,7 +784,7 @@ Json AIAdventure::Observe(LawnApp& app) const
 	{
 		if (!plant)
 			return nullptr;
-		return episode + "-plant-" + std::to_string(board.mPlants.DataArrayGetID(plant));
+		return PlantId(board, *this, plant);
 	};
 	Json plants = Json::array();
 	for (auto* plant : board.mPlants)
@@ -777,6 +892,8 @@ Json AIAdventure::Observe(LawnApp& app) const
 		{"plants", plants}, {"zombies", zombies}, {"seed_packets", packets}, {"collectible_sun", sun}, {"mowers", mowers},
 		{"wave", {{"spawned", board.mCurrentWave}, {"total", board.mNumWaves}, {"flags_completed", survival ? Json(board.GetSurvivalFlagsCompleted()) : Json(nullptr)}}},
 		{"terminal", {{"done", done}, {"outcome", done ? Json(phase) : Json(nullptr)}}}, {"seed_selection", nullptr}};
+	if (survival)
+		obs["shovel_available"] = ShovelAvailable(app, *this);
 	if (autonomous)
 	{
 		obs["loadout_control"] = "agent";

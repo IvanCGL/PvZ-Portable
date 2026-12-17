@@ -290,11 +290,14 @@ public:
 		}
 
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
+#ifdef PVZP_AI_SHOVEL_TEST
+			{"engineering_fixture", "shovel_layers"},
+#endif
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
 			{"modes", Json::array({"adventure", "pool_survival_normal"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
 			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10"})},
-			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds"})}, {"max_step_ticks", MaxStepTicks}});
+			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds", "shovel"})}, {"max_step_ticks", MaxStepTicks}});
 	}
 
 	bool PumpWindow()
@@ -319,6 +322,7 @@ private:
 		const bool select = action.value("type", Json()) == "select_seeds";
 		const bool plant = action.value("type", Json()) == "plant";
 		const bool collect = action.value("type", Json()) == "collect_sun";
+		const bool shovel = action.value("type", Json()) == "shovel";
 		if (plant)
 		{
 			if (action.size() != 4)
@@ -326,6 +330,12 @@ private:
 			for (const char* key : {"slot", "row", "col"})
 				if (!IntegerField(action, key, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()))
 					return Error(id, "INVALID_ARGUMENT", "Plant indices must be integers in native range.");
+		}
+		else if (shovel)
+		{
+			if (action.size() != 2 || !action.contains("target_id") || !action["target_id"].is_string() ||
+				action["target_id"].get_ref<const std::string&>().empty())
+				return Error(id, "INVALID_ARGUMENT", "Shovel requires only type and a nonempty target_id.");
 		}
 		else if (collect)
 		{
@@ -344,7 +354,7 @@ private:
 					return Error(id, "INVALID_ARGUMENT", "Expected seed and imitates.");
 		}
 		else if (action.size() != 1 || action.value("type", Json()) != "wait")
-			return Error(id, "INVALID_ARGUMENT", "Expected select_seeds, plant, collect_sun or wait with no extra fields.");
+			return Error(id, "INVALID_ARGUMENT", "Expected select_seeds, plant, collect_sun, shovel or wait with no extra fields.");
 
 		if (args["episode_id"] != mAdventure.episode || args["revision"] != mAdventure.revision)
 			return Error(id, "STALE_STATE", "Episode or revision changed.", false,
@@ -352,8 +362,10 @@ private:
 
 		const int count = args["n_ticks"].get<int>();
 		const auto phase = mAdventure.State(*mApp);
-		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)))
+		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)) ||
+			(shovel && (phase != "playing" || mApp->mGameMode != GAMEMODE_SURVIVAL_NORMAL_STAGE_3)))
 			return Error(id, "WRONG_STATE", "Action unavailable in this phase.");
+		Json shovelEvent;
 		if (select)
 		{
 			if (const char* reason = mAdventure.TrySelect(*mApp, action))
@@ -370,8 +382,15 @@ private:
 			if (const char* reason = mAdventure.TryCollectSun(*mApp, action["id"].get_ref<const std::string&>()))
 				return Error(id, "ILLEGAL_ACTION", "Sun is unavailable.", false, {{"reason", reason}});
 		}
+		else if (shovel)
+		{
+			if (const char* reason = mAdventure.TryShovel(*mApp, action["target_id"].get_ref<const std::string&>(), shovelEvent))
+				return Error(id, "ILLEGAL_ACTION", "Cannot shovel this plant.", false, {{"reason", reason}});
+		}
 		const auto start = mAdventure.ticks;
 		const char* stop = mAdventure.Advance(*mApp, count);
+		if (shovel)
+			mAdventure.events.push_back(std::move(shovelEvent));
 		return Success(id, {{"requested_ticks", count}, {"executed_ticks", mAdventure.ticks - start},
 			{"stop_reason", stop}, {"events", mAdventure.events}, {"observation", mAdventure.Observe(*mApp)}});
 	}

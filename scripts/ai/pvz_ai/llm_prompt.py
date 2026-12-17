@@ -16,6 +16,14 @@ for a shooter is an option even when cheaper plants are legal."""
 ADDITIONS = {"baseline": "", "roles": ROLES, "focus": FOCUS}
 ENCODING = "lawn-layers-v2"
 MIN_TICKS, MAX_TICKS = 100, 1000
+SHOVEL_MIN_TICKS = 1
+SHOVEL_VERSION = "pool-shovel-v1"
+SHOVEL_RULES = """During playing, a listed shovel removes one reachable plant for no cost or refund.
+Other layers stay. Removing Cattail under Pumpkin restores a Lily Pad. Replanting requires
+a separate later legal action with normal costs and cooldowns."""
+SHOVEL_CHOICES = """legal_actions.shovel lists [choice,seed,row,col,layer]. Use the choice number.
+Only shovel uses shovel_n_ticks_range (1..1000). Specify 1 tick to decide again immediately
+after one update. All other choices require n_ticks_range (100..1000)."""
 PLAN_LIMIT = 96
 SURVIVAL_RULES = """Pool Survival Normal, five flags. survival_stage is zero-based (0..4).
 wave.spawned counts waves in this stage. flags_completed counts defended flags.
@@ -130,6 +138,7 @@ def compact_state(obs):
 
 def compact_actions(obs, actions):
     tokens = {sun["id"]: i for i, sun in enumerate(obs["collectible_sun"])}
+    plants = {p["id"]: p for p in obs["plants"]}
     legal = {}
     for i, action in enumerate(actions):
         kind = action["type"]
@@ -140,6 +149,11 @@ def compact_actions(obs, actions):
             cells.append([i, action["row"], action["col"]])
         elif kind == "collect_sun":
             legal.setdefault(kind, []).append([i, tokens[action["id"]]])
+        elif kind == "shovel":
+            p = plants[action["target_id"]]
+            r, c = p["row"], p["col"]
+            layer, = (k for k, uid in obs["board"]["occupancy"][r][c].items() if uid == p["id"])
+            legal.setdefault(kind, []).append([i, p["type"], r, c, layer])
         else:
             raise ValueError("Unexpected legal action")
     return legal
@@ -190,6 +204,15 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
                          | {p["type"] for p in observation["plants"]})
             instructions = LOADOUT_RULES + "\n" + INSTRUCTIONS
         fields["plant_rules"] = {name: PLANT_RULES[name] for name in ids}
+    # Older traces lack the tool field. Rebuilding them must preserve their exact instructions.
+    shovel = fields["legal_actions"].get("shovel")
+    if "shovel_available" in observation or shovel:
+        extra["shovel_version"] = SHOVEL_VERSION
+        instructions = instructions.replace("No shovel, relocation", "No relocation") + "\n" + SHOVEL_RULES
+    if shovel:
+        extra["first_shovel_choice"] = shovel[0][0]
+        fields["shovel_n_ticks_range"] = [SHOVEL_MIN_TICKS, MAX_TICKS]
+        instructions += "\n" + SHOVEL_CHOICES
     if variant != "baseline":
         if observation["adventure_level"] != 21 or plan is not None:
             raise ValueError("Pool prompt variants require level 21 and planning off")
@@ -201,4 +224,5 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
         fields["plan"] = plan
         instructions += PLAN_INSTRUCTIONS
     return {**extra, "instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
-            "planning": plan is not None, "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
+            "planning": plan is not None, "min_ticks": SHOVEL_MIN_TICKS if shovel else MIN_TICKS,
+            "max_ticks": MAX_TICKS}

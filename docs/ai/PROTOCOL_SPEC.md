@@ -17,12 +17,12 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `adventure_levels` (integer array), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
 | `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
 | `observe` | `{}` after a successful reset. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Before reset return `WRONG_STATE`. |
-| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID. Terminal actions are empty. |
+| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
 | `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` in a live episode. | Integer `requested_ticks` and `executed_ticks`, `stop_reason` (`budget`, `stage_transition`, `seed_selection`, `stage_started`, `finishing` or `terminal`), `events` array and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds"]` and `modes:["adventure","pool_survival_normal"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel"]` and `modes:["adventure","pool_survival_normal"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
 
 ### Step arguments and accounting
 
@@ -79,7 +79,7 @@ revision in each response.
   Each entry has a string `seed` and null `imitates`. No prerequisite must be in the same deck.
   The current agents set `accept_warnings:true`. A native warning accepted on the caller's behalf
   emits an event such as `{"type":"warning_accepted","key":"[SEED_CHOOSER_POOL_WARNING]"}`
-  in the step that submits the start button. Other steps have empty events. With false, an
+  in the step that submits the start button. Shovel events are described below. Other steps have empty events. With false, an
   applicable initial warning is refused before any selection.
 - Invalid loadouts return `ILLEGAL_ACTION` with `details.reason` equal to `selection_count`,
   `duplicate_seed`, `unsupported_seed`, `seed_unavailable`, `sun_warning` or `pool_warning`.
@@ -90,9 +90,50 @@ revision in each response.
   returns `stage_started` even at stage 0. Intermediate flags still enter `stage_transition`
   before the next chooser. Neither stage handoff nor repicking creates an episode.
 
+### Shovel in Pool Survival Normal
+
+Both ten-slot fixtures support the tool. The Survival observation includes boolean
+`shovel_available` for the native tool gate, even when the lawn has no targets.
+Only `playing` can offer targets. Adventure, `seed_selection`, `starting`, `stage_transition`,
+`finishing` and terminal states exclude the tool. On a live board, the original scene,
+shovel visibility, cursor, board buttons, award, pause, time stop and dialog conditions
+must also allow interaction. An intermediate flag can leave the old application win
+result set. Use the current phase, native tool gate and legal list.
+
+For example, at revision 3 of the Task 017 empty-lawn engineering episode, the last
+legal choice was `{"type":"shovel","target_id":"ep1-plant-65601536"}`. Submit it as follows.
+
+```jsonl
+{"version":1,"id":"dig","command":"step","args":{"episode_id":"ep1","revision":3,"action":{"type":"shovel","target_id":"ep1-plant-65601536"},"n_ticks":1}}
+```
+
+Use the existing generation-qualified plant ID verbatim. Malformed, empty or extra fields
+give `INVALID_ARGUMENT`. A stale envelope gives `STALE_STATE`, an unsupported mode or
+phase gives `WRONG_STATE`, and a missing, dead, foreign or covered target in a current
+playing request gives `ILLEGAL_ACTION` with reason `shovel_unavailable`. No fallback hit.
+
+Success includes exactly one object in `result.events`. The example returned revision 4,
+tick 1190, one executed tick and the following event.
+
+```json
+{"type":"shoveled","target_id":"ep1-plant-65601536","seed":"sunflower","row":1,"col":1,"layer":"main","survival_stage":0,"tick":1189,"sun_delta":0,"ladder_removed":false,"restored_lily_pad_id":null}
+```
+
+Stage and tick refer to the instant of the native action before simulation. Layer is
+`main`, `armor` or `base` in the current pool. `ladder_removed` is boolean.
+`restored_lily_pad_id` identifies a newly created base when removing Cattail under Pumpkin,
+otherwise null. `sun_delta` measures the direct transaction only and is always zero.
+The post-step observation can include other changes during simulation. Count only
+confirmed events. A later placement requires a separate step with fresh legal actions.
+
+The wire range stays 1–1000 ticks. In the model adapter the ordinary range remains
+100–1000. Only listed shovel choices allow 1–1000. Always supply an integer duration.
+A one-tick shovel returns control after one update, with no reserved planting slot.
+See [native hit and timing details](ENVIRONMENT_SPEC.md#targeted-shovel).
+
 ### Reserved extensions
 
-Future modes include `pool_survival_hard` and `pool_survival_endless`. A future shovel query could include a query-only `target_id`.
+Future modes include `pool_survival_hard` and `pool_survival_endless`.
 
 ## Errors and recovery
 
@@ -105,7 +146,7 @@ Future modes include `pool_survival_hard` and `pool_survival_endless`. A future 
 | `INVALID_ARGUMENT` | Type, range, field, mode, fixture, or unavailable feature error. |
 | `WRONG_STATE` | Wrong lifecycle phase, handshake missing, observation unavailable or episode terminated. |
 | `STALE_STATE` | Episode or revision mismatch. Refresh using `observe` or `get_legal_actions`. |
-| `ILLEGAL_ACTION` | `details.reason` is `sun_unavailable` for unknown, expired, foreign, in-flight or previously collected sun IDs. Plant reasons include `invalid_slot`, `invalid_target`, `empty_slot`, `cooldown`, `inactive`, `insufficient_sun`, `pickup_unavailable`, `terrain`, `occupied` and `finishing`. Multiple violations have no guaranteed priority. |
+| `ILLEGAL_ACTION` | `details.reason` is `sun_unavailable` for unknown, expired, foreign, in-flight or previously collected sun IDs. `shovel_unavailable` covers unavailable or unreachable plant IDs. Plant reasons include `invalid_slot`, `invalid_target`, `empty_slot`, `cooldown`, `inactive`, `insufficient_sun`, `pickup_unavailable`, `terrain`, `occupied` and `finishing`. Multiple violations have no guaranteed priority. |
 | `STARTUP_FAILED`, `ENGINE_ERROR` | Fatal initialization or engine failure. Retire the subprocess. |
 
 A recoverable error has `fatal:false` and no state change. For a failed step report zero ticks implicitly through the unchanged snapshot. After a timeout, EOF, malformed server output, or a fatal response, do not replay a possibly committed request. Discard the worker, record the episode as truncated, and start a new process if needed. Normal `close` and stdin EOF use engine shutdown. Python observes exit status and terminates a stuck child after its shutdown deadline. A window close may end the connection without a response to an in-flight command.
@@ -118,7 +159,7 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-20-g22d601e8f468","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10"],"modes":["adventure","pool_survival_normal"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-20-g22d601e8f468","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds","shovel"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10"],"modes":["adventure","pool_survival_normal"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
 ```
 
 The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.

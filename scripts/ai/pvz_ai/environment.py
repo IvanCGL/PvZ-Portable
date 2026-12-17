@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 import time
 
 from .protocol import (AGENT_FIXTURE, CANDIDATES, POOL_DECK, SHOP_SEEDS, SURVIVAL, SURVIVAL_DECK, SURVIVAL_FIXTURE,
-                       check_hello, check_step, check_types, fixture_for_level, step_args, valid_action)
+                       check_hello, check_shovel_actions, check_step, check_types, fixture_for_level,
+                       step_args, valid_action)
 from .transport import Game, ProtocolError, require, same_json
 
 
@@ -22,6 +23,8 @@ class CommandError(Exception):
 
 
 class Environment:
+    engineering_fixture = None
+
     def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed"):
         if loadout not in ("fixed", "agent") or loadout == "agent" and mode != SURVIVAL:
             raise ValueError("Agent selection requires Pool Survival Normal")
@@ -126,6 +129,8 @@ class Environment:
         old = self._snapshot
         if command == "hello":
             check_hello(result, old["phase"] if old else "ready")
+            require(result.get("engineering_fixture") == self.engineering_fixture,
+                    "Engineering fixture and game binary do not match")
             require(self._fixture["mode"] in result["modes"], "Worker lacks requested mode")
             if self._fixture == AGENT_FIXTURE:
                 require(self._fixture["fixture"] in result.get("survival_fixtures", [])
@@ -137,6 +142,7 @@ class Environment:
                     and bool(result["actions"]) != (old["terminal"]["done"] or old["phase"] == "seed_selection")
                     and (old["phase"] != "starting" or result["actions"] == [{"type": "wait"}])
                     and all(valid_action(a) for a in result["actions"]), "Invalid legal action response")
+            check_shovel_actions(old, result["actions"])
         elif command in ("reset", "observe", "step"):
             obs = result["observation"]
             check_types(obs)
