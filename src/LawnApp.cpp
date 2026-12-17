@@ -1340,7 +1340,8 @@ int LawnApp::ResetAIEpisode(GameMode mode, int level, bool autonomous)
 	KillBoard();
 	ProcessSafeDeleteList();
 	mPlayerInfo->Reset();
-	const bool survival = mode == GAMEMODE_SURVIVAL_NORMAL_STAGE_3 || mode == GAMEMODE_SURVIVAL_HARD_STAGE_3;
+	const bool survival = mode == GAMEMODE_SURVIVAL_NORMAL_STAGE_3 || mode == GAMEMODE_SURVIVAL_HARD_STAGE_3 ||
+		mode == GAMEMODE_SURVIVAL_ENDLESS_STAGE_3;
 	if (survival)
 	{
 		// PlayerInfo::Reset left level 1, zero records and no other purchases.

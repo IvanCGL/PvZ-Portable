@@ -103,8 +103,7 @@ class RuleAgent:
             return min(peas, key=lambda a: (shooters[a["row"]], -pressure[a["row"]], a["col"]))
 
     def _pool(self, obs, options, enemies):
-        if any(p.get("state") == "squished" for p in obs["plants"]):
-            obs = dict(obs, plants=[p for p in obs["plants"] if p["state"] != "squished"])
+        obs = dict(obs, plants=[p for p in obs["plants"] if p.get("working", p.get("state") != "squished")])
         rows = range(obs["board"]["rows"])
         water = {r for r in rows if obs["board"]["terrain"][r][0] == "water"}
         strength = Counter()

@@ -7,14 +7,19 @@ FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane", 21: "adventure_pool
 POOL_DECK = ("peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater")
 SURVIVAL = "pool_survival_normal"
 HARD = "pool_survival_hard"
-SURVIVAL_MODES = (SURVIVAL, HARD)
+ENDLESS = "pool_survival_endless"
+TWO_FLAGS = (HARD, ENDLESS)
+SURVIVAL_MODES = (SURVIVAL, *TWO_FLAGS)
 HARD_TYPES = frozenset("""normal flag conehead pole_vaulter buckethead newspaper screen_door football
 dancer backup_dancer ducky_tube snorkel zamboni bobsled dolphin_rider jack_in_the_box balloon digger
 pogo ladder catapult gargantuar imp""".split())
+ENDLESS_TYPES = HARD_TYPES | {"bungee", "redeye_gargantuar"}
 SURVIVAL_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_fixed_10"}
 SURVIVAL_DECK = POOL_DECK + ("cattail", "gatling_pea", "tall_nut", "jalapeno")
 AGENT_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_agent_10"}
 HARD_FIXTURE = dict(AGENT_FIXTURE, mode=HARD)
+ENDLESS_FIXTURE = dict(AGENT_FIXTURE, mode=ENDLESS)
+AGENT_FIXTURES = (AGENT_FIXTURE, HARD_FIXTURE, ENDLESS_FIXTURE)
 CANDIDATES = tuple(sorted(SURVIVAL_DECK + ("twin_sunflower", "torchwood", "snow_pea", "melon_pult",
                                            "winter_melon", "pumpkin")))
 SHOP_SEEDS = ("gatling_pea", "twin_sunflower", "gloom_shroom", "cattail", "winter_melon",
@@ -39,7 +44,7 @@ def check_hello(result, state):
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
     require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL],
-                                                                   ["adventure", SURVIVAL, HARD])
+                                                                   ["adventure", SURVIVAL, HARD], ["adventure", *SURVIVAL_MODES])
             and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") in (["plant", "wait", "collect_sun"],
@@ -49,11 +54,12 @@ def check_hello(result, state):
             f"Unexpected handshake capabilities: {result!r}")
 
 
-def check_hard(obs):
+def check_two_flag_state(obs):
     board, wave = obs["board"], obs["wave"]
-    require(obs.get("observation_version") == "pool-hard-v1" and obs.get("loadout_control") == "agent"
-            and (board["rows"], board["cols"]) == (6, 9) and wave["target_flags"] == 10
-            and type(wave["target_flags"]) is int, "Wrong Hard fixture or version")
+    endless = obs["mode"] == ENDLESS
+    require(obs.get("observation_version") == ("pool-endless-v1" if endless else "pool-hard-v1")
+            and obs.get("loadout_control") == "agent" and (board["rows"], board["cols"]) == (6, 9)
+            and same_json(wave["target_flags"], None if endless else 10), "Wrong fixture or version")
     require(isinstance(board["features"], list), "Expected features")
     for item in board["features"]:
         require(type(item["row"]) is int and 0 <= item["row"] < 6, "Invalid feature row")
@@ -64,19 +70,41 @@ def check_hard(obs):
             require(item["type"] == "ice" and type(item["left_px"]) is int
                     and 0 <= item["left_px"] < item["right_px"] == 800
                     and (col is None or type(col) is int and 0 <= col < 9), "Invalid ice track")
+    plants = {p["id"]: p for p in obs["plants"]}
     for z in obs["zombies"]:
-        require(z["type"] in HARD_TYPES and z["facing"] in ("left", "right")
+        if endless and z["type"] == "bungee":
+            uid = z["target_plant_id"]
+            require(type(z["target_col"]) is int and 0 <= z["target_col"] < 9
+                    and type(z["altitude_px"]) in (int, float), "Invalid bungee target")
+            if uid is not None:
+                p = plants.get(uid)
+                require(p and (p["row"], p["col"]) == (z["row"], z["target_col"])
+                        and p["bungee_state"] in ("grabbed", "rising")
+                        and z["state"] not in ("bungee_diving", "bungee_diving_screaming", "bungee_at_bottom"),
+                        "Invalid bungee hold")
+        require(z["type"] in (ENDLESS_TYPES if endless else HARD_TYPES) and z["facing"] in ("left", "right")
                 and z["space"] in ("ground", "underground", "air", "submerged", "off_ground")
                 and type(z["eating"]) is bool and type(z["chilled"]) is bool and 0 <= z["row"] < 6,
-                "Invalid Hard zombie")
-    links = {p["id"]: (p["row"], p["col"], {"pumpkin": "armor", "lily_pad": "base"}.get(p["type"], "main"))
-             for p in obs["plants"] if p["state"] != "squished"}
+                "Invalid Pool Survival zombie")
+    links = {}
+    for p in obs["plants"]:
+        layer = {"pumpkin": "armor", "lily_pad": "base"}.get(p["type"], "main")
+        occupied = p["state"] != "squished"
+        if endless:
+            status = p["bungee_state"]
+            occupied = occupied and status != "rising"
+            require(status in ("none", "grabbed", "rising") and p["type_layer"] == layer
+                    and p["occupied_layer"] == (layer if occupied else None)
+                    and p["working"] is (occupied and status == "none" and not p["asleep"]),
+                    "Invalid plant activity or layer")
+        if occupied:
+            links[p["id"]] = (p["row"], p["col"], layer)
     for r, row in enumerate(board["occupancy"]):
         for c, cell in enumerate(row):
             for layer, uid in cell.items():
                 if uid is not None:
                     require(links.pop(uid, None) == (r, c, layer), "Invalid occupied layer")
-    require(not links, "Non-residue without a layer")
+    require(not links, "Missing plant occupancy link")
 
 
 def check_types(obs):
@@ -91,17 +119,19 @@ def check_types(obs):
         stage, wave, phase = obs["survival_stage"], obs["wave"], obs["phase"]
         integers(wave, "spawned", "total")
         flags, spawned = wave["flags_completed"], wave["spawned"]
-        per = 2 if obs["mode"] == HARD else 1
+        per = 2 if obs["mode"] in TWO_FLAGS else 1
         # Native GetSurvivalFlagsCompleted withholds a freshly spawned flag
         # until the next wave, repick countdown or final reward fade.
         base = stage * per
         live = base + max(0, spawned - 1) // 10
-        require(obs["adventure_level"] is None and 0 <= stage < 5
+        require(obs["adventure_level"] is None and stage >= 0
+                and (stage < 5 or obs["mode"] == ENDLESS)
+                and (obs["mode"] != ENDLESS or phase not in ("finishing", "won"))
                 and wave["total"] == 10 * per and 0 <= spawned <= wave["total"]
                 and (flags == live or phase in ("stage_transition", "finishing", "won")
                      and spawned == wave["total"] and flags == base + per)
                 and (phase not in ("seed_selection", "starting") or spawned == 0)
-                and (phase != "stage_transition" or stage < 4 and flags == base + per
+                and (phase != "stage_transition" or (stage < 4 or obs["mode"] == ENDLESS) and flags == base + per
                      or stage > 0 and not spawned and flags == base)
                 and (phase not in ("finishing", "won") or stage == 4 and spawned == wave["total"])
                 and (phase != "won" or flags == 5 * per), "Invalid Survival progress")
@@ -143,16 +173,16 @@ def check_types(obs):
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
-    if obs["mode"] == HARD:
-        check_hard(obs)
+    if obs["mode"] in TWO_FLAGS:
+        check_two_flag_state(obs)
     autonomous = survival and obs.get("loadout_control") == "agent"
     if autonomous:
         selection = obs["seed_selection"]
         deck = [card["seed"] for card in obs["seed_packets"]]
         if phase == "seed_selection":
             preview = selection["enemy_preview"]
-            require(preview is None or obs["mode"] == HARD and isinstance(preview, list) and preview
-                    and all(name in HARD_TYPES for name in preview) and preview == sorted(set(preview)),
+            require(preview is None or obs["mode"] in TWO_FLAGS and isinstance(preview, list) and preview
+                    and all(name in (ENDLESS_TYPES if obs["mode"] == ENDLESS else HARD_TYPES) for name in preview) and preview == sorted(set(preview)),
                     "Invalid street preview")
             require(not deck and selection["count"] == 10 and selection["distinct"] is True
                     and selection["ordered"] is True and selection["imitater"] is False
@@ -250,13 +280,17 @@ def check_shovel_event(old, new, action, events):
     event = events[0]
     pad = event["restored_lily_pad_id"]
     restore = plant["type"] == "cattail" and cell["armor"] is not None
+    extra = {}
+    if old["mode"] == ENDLESS:
+        extra["occupied_layer"] = layer
+        layer = plant["type_layer"]
     require(layer and type(event["ladder_removed"]) is bool and
             ((isinstance(pad, str) and pad.startswith(old["episode_id"] + "-plant-")
               and all(p["id"] != pad for p in old["plants"])) if restore else pad is None)
             and same_json(event, dict(type="shoveled", target_id=target, seed=plant["type"],
                                       row=plant["row"], col=plant["col"], layer=layer, tick=old["tick"],
                                       survival_stage=old["survival_stage"], sun_delta=0,
-                                      ladder_removed=event["ladder_removed"], restored_lily_pad_id=pad)),
+                                      ladder_removed=event["ladder_removed"], restored_lily_pad_id=pad, **extra)),
             "Unexpected direct shovel effect")
 
 
@@ -268,7 +302,17 @@ def check_step(old, result, ticks, action=None):
             and new["tick"] - old["tick"] == executed and new["revision"] == old["revision"] + 1
             and new["episode_id"] == old["episode_id"] and isinstance(result["events"], list),
             "Invalid step accounting")
-    if action and action["type"] == "shovel":
+    if action and action["type"] == "plant" and old["mode"] == ENDLESS:
+        packet = old["seed_packets"][action["slot"]]
+        cost = packet["cost_sun"]
+        event, = result["events"]
+        uid = event["plant_id"]
+        require(isinstance(uid, str) and uid.startswith(old["episode_id"] + "-plant-")
+                and all(p["id"] != uid for p in old["plants"])
+                and same_json(event, dict(type="planted", tick=old["tick"], seed=packet["seed"], plant_id=uid,
+                                          row=action["row"], col=action["col"], cost_sun=cost, sun_delta=-cost)),
+                "Unconfirmed native planting price")
+    elif action and action["type"] == "shovel":
         check_shovel_event(old, new, action, result["events"])
     else:
         require(all(old["phase"] in ("seed_selection", "starting") and e["type"] == "warning_accepted"
@@ -277,7 +321,7 @@ def check_step(old, result, ticks, action=None):
     if survival:
         change = new["survival_stage"] - old["survival_stage"]
         flags = old["wave"]["flags_completed"]
-        per = 2 if old["mode"] == HARD else 1
+        per = 2 if old["mode"] in TWO_FLAGS else 1
         require(new["mode"] == old["mode"] and change in (0, 1)
                 and (not change or old["phase"] == "stage_transition")
                 and flags <= new["wave"]["flags_completed"] <= flags + 1

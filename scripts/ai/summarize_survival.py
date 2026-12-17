@@ -8,18 +8,28 @@ import json
 from pathlib import Path
 from statistics import median
 
-from read_trajectory import HARD, SURVIVAL_MODES, check, equal, read_episodes
+from read_trajectory import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, equal, read_episodes
 from pvz_ai.llm_prompt import build_input
 
 
 def living(obs):
+    """Lineup counts exclude disabled plants even if the entity is still on screen."""
+    return (p for p in obs["plants"] if p.get("working", p["state"] != "squished"))
+
+
+def present(obs):
+    """A grab may be interrupted. Do not count the grab itself as a disappearance."""
     return (p for p in obs["plants"] if p["state"] != "squished")
 
 
 def snapshot(obs):
     layers = {uid: layer for row in obs["board"]["occupancy"] for cell in row
               for layer, uid in cell.items() if uid is not None}
-    return dict(tick=obs["tick"], revision=obs["revision"], stage=obs["survival_stage"],
+    extra = {}
+    if obs["mode"] == ENDLESS:
+        extra.update(held=[p for p in obs["plants"] if p["bungee_state"] != "none"],
+                     prices=prices(obs), terminal=obs["terminal"])
+    return dict(**extra, tick=obs["tick"], revision=obs["revision"], stage=obs["survival_stage"],
                 phase=obs["phase"], wave=obs["wave"], sun=obs["sun"],
                 plants=sorted([p["row"], p["col"], layers[p["id"]], p["type"], p["hp"], p["id"]]
                               for p in living(obs)),
@@ -44,13 +54,18 @@ UPGRADES = {"cattail": ("base", "lily_pad"), "gatling_pea": ("main", "repeater")
             "twin_sunflower": ("main", "sunflower"), "winter_melon": ("main", "melon_pult")}
 
 
+def prices(obs):
+    cards = obs["seed_selection"]["candidates"] if obs["phase"] == "seed_selection" else obs["seed_packets"]
+    return {c["seed"]: c["cost_sun"] for c in cards}
+
+
 def selection_at(obs):
     spec = obs["seed_selection"]
     return dict(stage=obs["survival_stage"], tick=obs["tick"], revision=obs["revision"], sun=obs["sun"],
                 enemy_preview=spec["enemy_preview"],
                 plants=Counter(p["type"] for p in living(obs)), previous=spec["previous"],
                 carry={c["seed"]: c["carried_ticks"] for c in spec["candidates"] if c["carried_ticks"]},
-                chosen=None, warnings=[])
+                chosen=None, warnings=[], **({"prices": prices(obs)} if obs["mode"] == ENDLESS else {}))
 
 
 def confirm_deck(entry, action):
@@ -70,8 +85,8 @@ def combat_changes(obs, after, action):
         if seed in UPGRADES:
             layer, _ = UPGRADES[seed]
             replaced = obs["board"]["occupancy"][action["row"]][action["col"]][layer]
-    current = {p["id"]: p for p in living(after)}
-    old = {p["id"]: p for p in living(obs)
+    current = {p["id"]: p for p in present(after)}
+    old = {p["id"]: p for p in present(obs)
            if p["id"] != replaced and p["type"] not in ("jalapeno", "cherry_bomb")}
     lost = [p for uid, p in old.items() if uid not in current]
     hurt = [p for uid, p in old.items() if uid in current and current[uid]["hp"] < p["hp"]]
@@ -88,6 +103,12 @@ def record_combat(stage, obs, after, action):
         types.setdefault(z["type"], after["tick"])
         if z["type"] == "digger":
             miners.setdefault(z["state"], [after["tick"], z["row"], z["body_col"], z["facing"]])
+    if obs["mode"] == ENDLESS:
+        for p in after["plants"]:
+            if p["bungee_state"] != "none":
+                record = stage.setdefault("held", {}).setdefault(p["id"], dict(
+                    seed=p["type"], row=p["row"], col=p["col"]))
+                record.setdefault(p["bungee_state"], after["tick"])
     lost, hurt, changes = combat_changes(obs, after, action)
     stage.setdefault("absent", Counter()).update(p["type"] for p in lost)
     if lost or hurt:
@@ -142,6 +163,8 @@ def summarize(path, details=False):
                         field = measured.setdefault(key, dict(calls=0, subtotal=0))
                         field["calls"] += 1
                         field["subtotal"] += amount
+                if row.get("cli_diagnostics"):
+                    report.setdefault("notice_calls", []).append(row["call"])
                 if row["error"]:
                     report.setdefault("failures", []).append(dict(call=row["call"], tick=obs["tick"],
                         reason=row["error"], timing=row.get("timing"), elapsed_s=calls[-1]))
@@ -168,7 +191,7 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
-                if obs["mode"] == HARD:
+                if obs["mode"] in TWO_FLAGS:
                     record_combat(stage, obs, row["observation"], action)
                 stage["steps"] += 1
                 stage["actions"][action["type"]] += 1
@@ -180,6 +203,9 @@ def summarize(path, details=False):
                 if action["type"] == "plant":
                     seed = obs["seed_packets"][action["slot"]]["seed"]
                     stage["planted"][seed] += 1
+                    if obs["mode"] == ENDLESS:
+                        event, = (e for e in row["events"] if e["type"] == "planted")
+                        stage.setdefault("paid", {}).setdefault(seed, []).append(event["cost_sun"])
                     if seed in UPGRADES:
                         cell = obs["board"]["occupancy"][action["row"]][action["col"]]
                         layer, parent = UPGRADES[seed]

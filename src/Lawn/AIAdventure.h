@@ -26,13 +26,13 @@ struct AIAdventure
 	nlohmann::json Observe(LawnApp& app) const;
 	nlohmann::json LegalActions(LawnApp& app) const;
 	// A non-null reason is always a rejection before pickup.
-	const char* TryPlant(LawnApp& app, int slot, int row, int col) const;
+	const char* TryPlant(LawnApp& app, int slot, int row, int col, nlohmann::json& event) const;
 	const char* TryCollectSun(LawnApp& app, const std::string& id) const;
 	const char* TryShovel(LawnApp& app, const std::string& id, nlohmann::json& event) const;
 	const char* Advance(LawnApp& app, int count);
 
 private:
-#ifdef PVZP_AI_HARD_TEST
+#if defined(PVZP_AI_HARD_TEST) || defined(PVZP_AI_ENDLESS_TEST)
 	int fixtureAge = 0;
 #endif
 	std::vector<SeedType> deck;

@@ -8,7 +8,7 @@ from unittest import TestCase
 
 from pvz_ai import Environment, ProtocolError
 from pvz_ai.llm_prompt import build_input
-from pvz_ai.protocol import HARD, HARD_TYPES, check_types
+from pvz_ai.protocol import HARD, HARD_TYPES, ENDLESS_TYPES, check_types
 from read_trajectory import check_spatial_state, compact_choices
 from summarize_survival import combat_changes
 from test_loadout import boundary
@@ -103,10 +103,11 @@ class HardTests(TestCase):
         src = Path(__file__).resolve().parents[2] / "src"
         ai = (src / "Lawn/AIAdventure.cpp").read_text()
         names = re.findall(r'case ZOMBIE_\w+: return "(\w+)";', ai)
-        self.assertEqual(set(names), HARD_TYPES)
-        phases = set(re.findall(r'PHASE_(?:DIGGER|JACK_IN_THE_BOX|POGO|BOBSLED|DOLPHIN|GARGANTUAR|IMP|BALLOON|LADDER|CATAPULT)_\w+',
+        self.assertEqual(set(names), ENDLESS_TYPES)
+        names = HARD_TYPES
+        phases = set(re.findall(r'PHASE_(?:BUNGEE|DIGGER|JACK_IN_THE_BOX|POGO|BOBSLED|DOLPHIN|GARGANTUAR|IMP|BALLOON|LADDER|CATAPULT)_\w+',
                                 (src / "ConstEnums.h").read_text()))
-        for phase in phases - {"PHASE_DIGGER_CUTSCENE"}:
+        for phase in phases - {"PHASE_DIGGER_CUTSCENE", "PHASE_BUNGEE_CUTSCENE"}:
             self.assertIn(f'case {phase}: return "{phase[6:].lower()}";', ai)
         chooser = ai.split("Json AIAdventure::Selection", 1)[1].split("AIAdventure::TrySelect", 1)[0]
         self.assertIn("ZOMBIE_WAVE_CUTSCENE", chooser)

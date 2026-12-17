@@ -15,14 +15,14 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | Command | Arguments | Successful result |
 |---|---|---|
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `adventure_levels` (integer array), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
-| `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Normal Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Hard accepts only `mode:"pool_survival_hard"` and `fixture:"pool_survival_agent_10"`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
+| `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Normal Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Hard and Endless use `mode:"pool_survival_hard"` or `mode:"pool_survival_endless"` with `fixture:"pool_survival_agent_10"`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
 | `observe` | `{}` after a successful reset. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Before reset return `WRONG_STATE`. |
 | `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
 | `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` in a live episode. | Integer `requested_ticks` and `executed_ticks`, `stop_reason` (`budget`, `stage_transition`, `seed_selection`, `stage_started`, `finishing` or `terminal`), `events` array and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
 
 ### Step arguments and accounting
 
@@ -32,7 +32,7 @@ The current handshake reports `capabilities:["reset","observe","get_legal_action
 - Both query and step require a current episode. The worker validates and commits once, then executes complete ticks. Each success increases revision once and tick by `executed_ticks`. Observations, queries and recoverable errors consume neither.
 - `budget` consumes all requested ticks. Entry into `finishing` or a terminal phase stops after the transition tick, even if it also exhausts the budget. A boundary response has `1 <= executed_ticks <= requested_ticks`. Remaining in Finishing does not itself cause another early return.
 - In Finishing, wait advances settlement. Outstanding sun can still be collected explicitly until it expires. Planting is unavailable. The worker acknowledges only the native level award (seed packet in 1-1 and 3-1, shovel in 1-4, trophy after the last stage of fresh Pool Survival), after ordinary sun is gone and the reward has landed. The original fade and settlement complete before `won`.
-- On `stop_reason:"terminal"`, `phase` and `terminal.outcome` agree on `won` or `lost` and `terminal.done` is true. Other responses have `done:false` and null outcome. The final snapshot stays readable with the same episode, tick and revision. Step returns `WRONG_STATE`. Reset can switch among 1-1, 1-4, 3-1 and either Pool Survival mode. Each new episode starts with revision zero. A disconnected, timed-out or stopped controller must record interruption separately from game outcomes.
+- On `stop_reason:"terminal"`, `phase` and `terminal.outcome` agree on `won` or `lost` and `terminal.done` is true. Other responses have `done:false` and null outcome. The final snapshot stays readable with the same episode, tick and revision. Step returns `WRONG_STATE`. Reset can switch among 1-1, 1-4, 3-1 and any supported Pool Survival mode. Each new episode starts with revision zero. A disconnected, timed-out or stopped controller must record interruption separately from game outcomes.
 
 ### Pool Survival Normal boundaries with a fixed deck
 
@@ -78,6 +78,33 @@ The standard client rejects an engineering executable before reset.
   flags ends in `won`. A native loss is `lost`. An unsupported entity fails with
   fatal `ENGINE_ERROR` and native type, phase, mode and tick in the message.
 
+### Pool Survival Endless
+
+```jsonl
+{"version":1,"id":"endless","command":"reset","args":{"mode":"pool_survival_endless","fixture":"pool_survival_agent_10"}}
+```
+
+`hello.endless_fixtures` lists only `pool_survival_agent_10`. The isolated test build
+reports `engineering_fixture:"endless_boundaries"` and the standard client refuses it.
+See [Endless state fields](ENVIRONMENT_SPEC.md#pool-survival-endless).
+
+- `observation_version` is `pool-endless-v1`. The native `wave.target_flags` is null.
+  Each stage has 20 waves and two flags. The score comes from
+  `Board::GetSurvivalFlagsCompleted`. Spawning wave 10 or 20 alone does not award its flag.
+  The same stage-transition, chooser and starting steps repeat without a final stage.
+  Endless has no `finishing` or `won` phase.
+- For an evaluation cap of 20, the stop is a confirmed `seed_selection` at
+  `survival_stage:10`, `wave:{"spawned":0,"total":20,"flags_completed":20,"target_flags":null}`,
+  `terminal:{"done":false,"outcome":null}`. Python records `interrupted` with reason
+  `flag_limit`. This adds no worker command, flag target or extra model request.
+- A successful Endless plant step emits one `planted` event giving the pre-update
+  `tick`, `seed`, `plant_id`, `row`, `col`, `cost_sun` and `sun_delta`.
+  The direct debit must equal the quoted pre-step price. Later collections, deaths
+  and price changes during the step are separate. Native support pads emit no plant action.
+- In Endless, `shoveled.layer` names the type layer. The additional `occupied_layer`
+  is the actual layer at the time of the hit, possibly null. The exact native hit
+  and the generation-qualified ID determine legality, including during a lift.
+
 ### Agent-directed selection
 
 `hello.survival_fixtures` advertises both Normal fixtures. Only `pool_survival_agent_10` exposes the
@@ -95,7 +122,7 @@ revision in each response.
   `selection` equal to the observation's `seed_selection`. The descriptor contains `count:10`,
   `distinct:true`, `ordered:true`, `imitater:false`, `previous` (ordered IDs or initially empty),
   `enemy_preview` and 16 `candidates`. The preview is null on Normal or when unavailable.
-  On Hard it can contain a sorted array of distinct native street type strings,
+  On Hard and Endless it can contain a sorted array of distinct native street type strings,
   for example `["buckethead","conehead","ducky_tube","normal"]`. There is no permutation table.
 - Each candidate has string `seed`, boolean `available`, and integer `cost_sun`, `recharge_ticks`
   (full after use), `carried_ticks` (by plant identity), and `on_install_ticks` (includes initial
@@ -106,7 +133,7 @@ revision in each response.
   The current agents set `accept_warnings:true`. A native warning accepted on the caller's behalf
   emits an event such as `{"type":"warning_accepted","key":"[SEED_CHOOSER_POOL_WARNING]"}`
   in the step that submits the start button. Shovel events are described below. Other steps have empty events. With false, an
-  applicable initial warning or Hard flyer warning is refused before any selection.
+  applicable initial warning or Hard/Endless flyer warning is refused before any selection.
 - Invalid loadouts return `ILLEGAL_ACTION` with `details.reason` equal to `selection_count`,
   `duplicate_seed`, `unsupported_seed`, `seed_unavailable`, `sun_warning`, `pool_warning` or `flyer_warning`.
   Wrong phase returns `WRONG_STATE`. Malformed fields return `INVALID_ARGUMENT`. No partial
@@ -120,7 +147,7 @@ revision in each response.
 
 ### Shovel in Pool Survival
 
-Both Normal fixtures and the Hard agent fixture support the tool. The Survival observation includes boolean
+All Pool Survival fixtures support the tool. The Survival observation includes boolean
 `shovel_available` for the native tool gate, even when the lawn has no targets.
 Only `playing` can offer targets. Adventure, `seed_selection`, `starting`, `stage_transition`,
 `finishing` and terminal states exclude the tool. On a live board, the original scene,
@@ -159,10 +186,6 @@ The wire range stays 1–1000 ticks. In the model adapter the ordinary range rem
 A one-tick shovel returns control after one update, with no reserved planting slot.
 See [native hit and timing details](ENVIRONMENT_SPEC.md#targeted-shovel).
 
-### Reserved extensions
-
-`pool_survival_endless` remains reserved.
-
 ## Errors and recovery
 
 | Code | Meaning |
@@ -187,7 +210,7 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-23-g5e642f8e618f","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds","shovel"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10"],"hard_fixtures":["pool_survival_agent_10"],"modes":["adventure","pool_survival_normal","pool_survival_hard"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-26-g9e7d48fa0ba6","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds","shovel"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10"],"hard_fixtures":["pool_survival_agent_10"],"endless_fixtures":["pool_survival_agent_10"],"modes":["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
 ```
 
 The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.

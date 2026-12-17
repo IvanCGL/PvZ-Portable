@@ -12,7 +12,7 @@ import sys
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
 from pvz_ai.llm_prompt import VERSIONS
-from pvz_ai.protocol import HARD, SURVIVAL_MODES
+from pvz_ai.protocol import ENDLESS, TWO_FLAGS, SURVIVAL_MODES
 from pvz_ai.codex_cli import CodexAgent, MIN_VERSION
 from pvz_ai.llm_backend import BackendError
 
@@ -39,13 +39,18 @@ def main():
     parser.add_argument("--llm-config", type=Path, help="Trusted API settings (default llm.example.json)")
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
     parser.add_argument("--prompt", choices=VERSIONS, default="baseline", help="Pool LLM prompt (default baseline)")
+    parser.add_argument("--evaluation-flag-cap", type=int, help="Endless only, stop at next chooser (default 20)")
     parser.add_argument("--max-calls", type=int, help="LLM attempts per episode including retries (default 90)")
     parser.add_argument("--max-retries", type=int, help="LLM retries per decision, 0 to 2 (default 1)")
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
-    if args.mode == HARD and args.loadout != "agent":
-        parser.error("pool_survival_hard requires --loadout agent")
+    if args.mode in TWO_FLAGS and args.loadout != "agent":
+        parser.error("Pool Hard and Endless require --loadout agent")
+    if args.mode == ENDLESS and args.evaluation_flag_cap is None:
+        args.evaluation_flag_cap = 20
+    if args.mode != ENDLESS and args.evaluation_flag_cap is not None:
+        parser.error("The evaluation flag cap is for Endless only")
     if args.mode in SURVIVAL_MODES and (args.level is not None or args.plan or args.prompt != "baseline"):
         parser.error("Survival uses baseline, no --level and no plan")
     if args.loadout == "agent" and (args.mode not in SURVIVAL_MODES or llm and args.backend != "codex"):
@@ -70,7 +75,7 @@ def main():
             args.max_decisions = 80 if llm else Budgets.max_decisions
         if args.max_seconds is None:
             args.max_seconds = 300 if llm else Budgets.max_seconds
-        limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds)
+        limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds, args.evaluation_flag_cap)
         if args.backend == "codex":
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],

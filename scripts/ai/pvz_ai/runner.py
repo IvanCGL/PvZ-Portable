@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from .agents import Agent, AgentError, AgentLimit, Decision
 from .environment import CommandError, Environment
-from .protocol import SURVIVAL_MODES, allowed
+from .protocol import ENDLESS, SURVIVAL_MODES, allowed
 from .transport import ProtocolError
 
 
@@ -22,8 +22,12 @@ class Budgets:
     max_decisions: int = 1000
     max_ticks: int = 30000
     max_seconds: float = 60
+    evaluation_flag_cap: Optional[int] = None
 
     def __post_init__(self):
+        cap = self.evaluation_flag_cap
+        if cap is not None and (type(cap) is not int or cap < 2 or cap % 2):
+            raise ValueError("Endless evaluation cap must be a positive even flag count")
         if any(type(n) is not int or n <= 0 for n in (self.max_decisions, self.max_ticks)):
             raise ValueError("Decision and tick limits must be positive integers")
         if (type(self.max_seconds) not in (float, int) or not math.isfinite(self.max_seconds)
@@ -85,6 +89,8 @@ def agent_deadline(deadline):
 class Runner:
     def __init__(self, env: Environment, agent: Agent, budgets=Budgets(),
                  trajectory: Optional[TextIO] = None, on_step=None):
+        if budgets.evaluation_flag_cap is not None and env.config["fixture"]["mode"] != ENDLESS:
+            raise ValueError("Only Endless supports an evaluation flag cap")
         self.env, self.agent, self.budgets = env, agent, budgets
         self.trajectory = trajectory
         self.on_step = on_step
@@ -181,6 +187,13 @@ class Runner:
                 return
             if time.monotonic() >= deadline:
                 result.reason = "wall_limit"
+                return
+            cap = self.budgets.evaluation_flag_cap
+            if cap is not None and obs["phase"] == "seed_selection" and obs["wave"]["flags_completed"] >= cap:
+                if (obs["survival_stage"] * 2 != cap or obs["wave"]["spawned"] or obs["terminal"]["done"]
+                        or obs["wave"]["flags_completed"] != cap):
+                    raise ProtocolError("Invalid Endless cap boundary")
+                result.reason = "flag_limit"
                 return
             actions = self.env.get_legal_actions(deadline=deadline)
             inputs = deepcopy(obs), deepcopy(actions)

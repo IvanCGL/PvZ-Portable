@@ -227,11 +227,11 @@ public:
 			const auto mode = args.value("mode", Json());
 			const bool pool = args.size() == 2 && (
 				(mode == "pool_survival_normal" && (fixture == "pool_survival_fixed_10" || fixture == "pool_survival_agent_10")) ||
-				(mode == "pool_survival_hard" && fixture == "pool_survival_agent_10"));
+				((mode == "pool_survival_hard" || mode == "pool_survival_endless") && fixture == "pool_survival_agent_10"));
 			if (!pool && (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
 				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane") ||
 					(level == 21 && fixture == "adventure_pool"))))
-				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard requires pool_survival_agent_10.");
+				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard and Endless require pool_survival_agent_10.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -258,7 +258,8 @@ public:
 					mAdventure.autonomous = args["fixture"] == "pool_survival_agent_10";
 					mAdventure.ticks = args["mode"] == "adventure" ?
 						mApp->ResetAIEpisode(GAMEMODE_ADVENTURE, args["level"].get<int>()) :
-						mApp->ResetAIEpisode(args["mode"] == "pool_survival_hard" ?
+						mApp->ResetAIEpisode(args["mode"] == "pool_survival_endless" ? GAMEMODE_SURVIVAL_ENDLESS_STAGE_3 :
+							args["mode"] == "pool_survival_hard" ?
 							GAMEMODE_SURVIVAL_HARD_STAGE_3 : GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0, mAdventure.autonomous);
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
@@ -295,12 +296,15 @@ public:
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
 #ifdef PVZP_AI_SHOVEL_TEST
 			{"engineering_fixture", "shovel_layers"},
+#elif defined(PVZP_AI_ENDLESS_TEST)
+			{"engineering_fixture", "endless_boundaries"},
 #elif defined(PVZP_AI_HARD_TEST)
 			{"engineering_fixture", "hard_boundaries"},
 #endif
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
-			{"modes", Json::array({"adventure", "pool_survival_normal", "pool_survival_hard"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"modes", Json::array({"adventure", "pool_survival_normal", "pool_survival_hard", "pool_survival_endless"})},
+			{"endless_fixtures", Json::array({"pool_survival_agent_10"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
 			{"hard_fixtures", Json::array({"pool_survival_agent_10"})},
 			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10"})},
 			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds", "shovel"})}, {"max_step_ticks", MaxStepTicks}});
@@ -371,7 +375,7 @@ private:
 		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)) ||
 			(shovel && (phase != "playing" || !mApp->IsSurvivalMode())))
 			return Error(id, "WRONG_STATE", "Action unavailable in this phase.");
-		Json shovelEvent;
+		Json directEvent;
 		if (select)
 		{
 			if (const char* reason = mAdventure.TrySelect(*mApp, action))
@@ -380,7 +384,7 @@ private:
 		else if (plant)
 		{
 			if (const char* reason = mAdventure.TryPlant(*mApp, action["slot"].get<int>(),
-				action["row"].get<int>(), action["col"].get<int>()))
+				action["row"].get<int>(), action["col"].get<int>(), directEvent))
 				return Error(id, "ILLEGAL_ACTION", "Cannot plant here now.", false, {{"reason", reason}});
 		}
 		else if (collect)
@@ -390,13 +394,13 @@ private:
 		}
 		else if (shovel)
 		{
-			if (const char* reason = mAdventure.TryShovel(*mApp, action["target_id"].get_ref<const std::string&>(), shovelEvent))
+			if (const char* reason = mAdventure.TryShovel(*mApp, action["target_id"].get_ref<const std::string&>(), directEvent))
 				return Error(id, "ILLEGAL_ACTION", "Cannot shovel this plant.", false, {{"reason", reason}});
 		}
 		const auto start = mAdventure.ticks;
 		const char* stop = mAdventure.Advance(*mApp, count);
-		if (shovel)
-			mAdventure.events.push_back(std::move(shovelEvent));
+		if (!directEvent.is_null())
+			mAdventure.events.push_back(std::move(directEvent));
 		return Success(id, {{"requested_ticks", count}, {"executed_ticks", mAdventure.ticks - start},
 			{"stop_reason", stop}, {"events", mAdventure.events}, {"observation", mAdventure.Observe(*mApp)}});
 	}

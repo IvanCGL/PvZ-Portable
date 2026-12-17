@@ -7,12 +7,14 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from read_trajectory import HARD, SURVIVAL_MODES, check, read_episodes
-from summarize_survival import combat_changes
+from read_trajectory import HARD, ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, read_episodes
+from summarize_survival import UPGRADES, combat_changes, prices
 
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("019", "task019/game.jsonl"),
+    ("019 · 工程", "task019/engineering-1.jsonl"),
     ("018C", "task018b/game.jsonl"),
     ("018 · 补跑 01", "task018/rerun-01.jsonl"),
     ("018", "task018/game.jsonl"),
@@ -49,10 +51,16 @@ def frame(obs, line, label, deck_index):
                     check((r, c) == (plant["row"], plant["col"]), "Plant location mismatch")
                     plants.append([r, c, layer, plant["type"], plant["hp"], uid])
     extra = {}
-    if obs["mode"] == HARD:
-        check(all(p["state"] == "squished" for p in entities.values()), "Unplaced live plant")
+    if obs["mode"] in TWO_FLAGS:
+        check(all(p["state"] == "squished" or p.get("bungee_state") == "rising"
+                  for p in entities.values()), "Unplaced live plant")
         extra = dict(features=obs["board"]["features"], zombies=obs["zombies"],
-                     residues=list(entities.values()), mowers=[[m["row"], m["state"]] for m in obs["mowers"]])
+                     residues=[p for p in entities.values() if p["state"] == "squished"],
+                     mowers=[[m["row"], m["state"]] for m in obs["mowers"]])
+        if obs["mode"] == ENDLESS:
+            extra.update(held=[p for p in obs["plants"] if p["bungee_state"] != "none"],
+                         prices=prices(obs), terminal=obs["terminal"],
+                         working_count=sum(p["working"] for p in obs["plants"]))
         if obs["phase"] == "seed_selection":
             extra["enemy_preview"] = obs["seed_selection"]["enemy_preview"]
     else:
@@ -65,7 +73,7 @@ def frame(obs, line, label, deck_index):
 def loadout(obs, order, previous, source_line, confirmed_line):
     check(len(set(order)) == len(order) == 10, "Expected ten distinct seeds")
     extra = {}
-    if obs["mode"] == HARD:
+    if obs["mode"] in TWO_FLAGS:
         extra = dict(enemy_preview=obs["seed_selection"]["enemy_preview"], observed=[])
     return dict(stage=obs["survival_stage"], line=source_line, **extra, confirmed_line=confirmed_line,
                 order=order, previous=previous, added=[s for s in order if s not in previous],
@@ -92,6 +100,7 @@ def extract(path, task):
     rear, replanted, diggers = set(), set(), set()
     actions = Counter()
     notice_calls = []
+    held_cells = set()
 
     def save(label):
         if frames and frames[-1]["line"] == line:
@@ -107,15 +116,19 @@ def extract(path, task):
                 start = row
                 obs, line = start["initial"], number
                 check(obs and obs["mode"] in SURVIVAL_MODES, "A confirmed Pool Survival reset is required")
-                hard = obs["mode"] == HARD
+                advanced = obs["mode"] in TWO_FLAGS
+                endless = obs["mode"] == ENDLESS
                 if archive:
                     check(start["run_id"] == "7392d36f402946f79f470f0692798968"
-                          and hard and start["agent"] == "llm", "Wrong Task 018C source")
-                if hard:
-                    check((start["agent"] == "llm" and "engineering_fixture" not in start["engine"])
-                          or (start["agent"] == "hard_test" and
-                              start["engine"].get("engineering_fixture") == "hard_boundaries"),
-                          "Unknown Hard controller")
+                          and obs["mode"] == HARD and start["agent"] == "llm", "Wrong Task 018C source")
+                if advanced:
+                    kind = "endless" if endless else "hard"
+                    test = (start["agent"] == kind + "_test"
+                            and start["engine"].get("engineering_fixture") == kind + "_boundaries")
+                    official = start["agent"] == "llm" and "engineering_fixture" not in start["engine"]
+                    check(test or official, "Unknown controller")
+                    if task.startswith("019"):
+                        check(endless and official == (task == "019"), "Unexpected Task 019 source")
                 fixed = start["fixture_setup"]["selection"] == "fixture"
                 if fixed:
                     decks.append(loadout(obs, packet_order(obs), [], line, line))
@@ -158,7 +171,15 @@ def extract(path, task):
                     used[seed] = used.get(seed, 0) + 1
                 # The same coordinates and label may recur in a later stage.
                 annotations = []
-                if hard and start["agent"] == "llm" and action["type"] == "plant":
+                upgrades = []
+                if endless and action["type"] == "plant" and seed in UPGRADES:
+                    cell = obs["board"]["occupancy"][action["row"]][action["col"]]
+                    parent = cell[UPGRADES[seed][0]]
+                    # A same-cell follow-up is an upgrade of the replant only if its ID matches.
+                    if parent:
+                        upgrades = [d for d in shovels if d["replant_frame"] is not None and
+                                    frames[d["replant_frame"]]["plant_action"]["plant_id"] == parent]
+                if advanced and start["agent"] == "llm" and action["type"] == "plant":
                     r, c = action["row"], action["col"]
                     if seed in ("cherry_bomb", "jalapeno") and used[seed] == 1:
                         title = ("樱桃炸弹" if seed == "cherry_bomb" else "火爆辣椒") + f" ({r},{c})"
@@ -168,11 +189,11 @@ def extract(path, task):
                         save(f"重种的西瓜投手 ({r},{c}) · 升级前")
                         annotations.append(f"第 {row['index']} 步 · ({r},{c}) 升级为冰西瓜")
                 highlights = []
-                if hard:
+                if advanced:
                     if deck_index is not None:
                         deck = decks[deck_index]
                         deck["observed"] = sorted(set(deck["observed"]) | {z["type"] for z in new["zombies"]})
-                        if archive:
+                        if archive or endless:
                             diggers.update(z["id"] for z in new["zombies"] if z["type"] == "digger")
                             deck["observed_diggers"] = len(diggers)
                     if start["agent"] == "llm":
@@ -215,6 +236,60 @@ def extract(path, task):
                             highlights.append("placed_ladder")
                     if any(p["state"] == "squished" for p in new["plants"]):
                         highlights.append("squished")
+                if endless:
+                    for z in new["zombies"]:
+                        if z["type"] == "bungee" and z["state"].startswith("bungee_"):
+                            highlights.append(z["state"])
+                        if z["type"] == "redeye_gargantuar":
+                            highlights.append(z["type"])
+                            if z["state"] == "gargantuar_throwing":
+                                highlights.append("red_throw")
+                        if z["state"] == "imp_getting_thrown":
+                            highlights.append(z["state"])
+                    old_holds = {p["id"]: p["bungee_state"] for p in obs["plants"] if p["bungee_state"] != "none"}
+                    holds = {p["id"]: p["bungee_state"] for p in new["plants"] if p["bungee_state"] != "none"}
+                    if holds != old_holds:
+                        if not old_holds:
+                            save("抓取前一帧")
+                        annotations.append(f"抓取中或提起 {len(holds)} 株" if holds else "抓取状态结束")
+                    if action["type"] == "plant":
+                        spot = (action["row"], action["col"])
+                        if spot in held_cells:
+                            held_cells.remove(spot)
+                            annotations.append("抓取后同格种植")
+                    # Long steps can miss the lift animation. Track a former hold
+                    # only when that entity leaves the grid or is no longer present.
+                    if old_holds:
+                        absent = old_holds.keys() - {p["id"] for p in new["plants"]}
+                        held_cells.update((p["row"], p["col"]) for p in obs["plants"]
+                                          if p["id"] in absent and old_holds[p["id"]] == "grabbed")
+                    for p in new["plants"]:
+                        if p["bungee_state"] != "none":
+                            highlights.append(p["bungee_state"])
+                            if p["occupied_layer"] is None:
+                                if old_holds.get(p["id"]) != "rising":
+                                    held_cells.add((p["row"], p["col"]))
+                                cell = new["board"]["occupancy"][p["row"]][p["col"]]
+                                if cell[p["type_layer"]]:
+                                    highlights.append("reoccupied")
+                    if lost and deck_index is not None:
+                        deck = decks[deck_index]
+                        if len(lost) >= 3:
+                            save("多株离场前")
+                            annotations.append(f"{len(lost)} 株离场或压扁")
+                        elif "absent" not in deck and "loss" in seen:
+                            save("before_loss")
+                            annotations.append("loss")
+                        deck.setdefault("absent", Counter()).update(p["type"] for p in lost)
+                    if mowers and new["phase"] == "playing" and "mower" in seen:
+                        annotations.append("mower")
+                    if action["type"] == "plant":
+                        placement, = (e for e in row["events"] if e["type"] == "planted")
+                        paid = decks[deck_index].setdefault("paid", {}).setdefault(seed, [])
+                        if seed in UPGRADES and (not paid or upgrades):
+                            save("upgrade_before")
+                            annotations.append("upgrade_after")
+                        paid.append(placement["cost_sun"])
                 if archive:
                     if new["phase"] == "won" and obs["phase"] == "finishing":
                         available = sum(m["state"] == "available" for m in obs["mowers"])
@@ -271,9 +346,14 @@ def extract(path, task):
                         for match in matches:
                             match["replant_frame"] = len(frames) - 1
                             match["replant_tick"] = obs["tick"] - row["executed_ticks"]
-                    if first or matches:
+                    for dig in upgrades:
+                        dig["upgrade_frame"] = len(frames) - 1
+                    if first or matches or (endless and frames[-1]["line"] == line):
                         frames[-1]["plant_action"] = dict(seed=seed, line=action_line, row=action["row"],
                                                            col=action["col"], slot=action["slot"])
+                        if endless:
+                            frames[-1]["plant_action"].update(cost_sun=placement["cost_sun"],
+                                                              plant_id=placement["plant_id"])
                 # A few illustrative states between flags, taken only when actually present.
                 for key, present in (
                         ("stack", any(c["base"] and c["main"] and c["armor"]
@@ -284,14 +364,16 @@ def extract(path, task):
                         save(key)
         save("last")
     cfg = start["config"]
-    extra = dict(mode=HARD, engineering=start["engine"].get("engineering_fixture"),
-                 observation_version=start["initial"]["observation_version"]) if hard else {}
-    if archive:
+    extra = dict(mode=obs["mode"], engineering=start["engine"].get("engineering_fixture"),
+                 observation_version=start["initial"]["observation_version"]) if advanced else {}
+    if endless:
+        extra["evaluation_flag_cap"] = start["budgets"]["evaluation_flag_cap"]
+    if archive or endless:
         extra.update(action_counts=actions, cli_notice_calls=notice_calls)
     return dict(task=task, source=f"logs/{path.parent.name}/{path.name}", sha256=digest.hexdigest(),
                 run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
                 controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test",
-                                                   "hard_test": "test"}.get(start["agent"], "model"), **extra,
+                                                   "hard_test": "test", "endless_test": "test"}.get(start["agent"], "model"), **extra,
                 **({"shovels": shovels, "shovel_offers": shovel_offers}
                    if "shovel" in start["engine"].get("step_actions", []) else {}),
                 cli_version=cfg.get("cli_version", cfg.get("version") if result["reason"] != "cli_version" else None),
@@ -306,7 +388,7 @@ def extract(path, task):
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith("018") or (root / name).exists()])
+                      if not task.startswith(("018", "019")) or (root / name).exists()])
 
 
 def dump(data):

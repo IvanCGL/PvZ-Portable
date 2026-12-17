@@ -71,8 +71,12 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(after["tick"], before["tick"] + dig["executed_ticks"])
                 self.assertEqual(after["revision"], before["revision"] + 1)
                 self.assertEqual(after["line"], dig["line"])
+                targets = [p[:4] + [p[-1]] for p in before["plants"]]
+                targets.extend([p["row"], p["col"], p["type_layer"], p["type"], p["id"]]
+                               for p in before.get("held", []) if p["occupied_layer"] is None)
                 self.assertIn([event["row"], event["col"], event["layer"], event["seed"], event["target_id"]],
-                              [p[:4] + [p[-1]] for p in before["plants"]])
+                              targets)
+                self.assertNotIn(event["target_id"], [p["id"] for p in after.get("held", [])])
                 self.assertNotIn(event["target_id"], [p[-1] for p in after["plants"]])
                 if dig["replant_frame"] is not None:
                     new = frames[dig["replant_frame"]]
@@ -80,6 +84,35 @@ class ReviewTests(unittest.TestCase):
                     self.assertLessEqual(after["tick"], dig["replant_tick"])
                     for key in ("row", "col"):
                         self.assertEqual(new["plant_action"][key], event[key])
+                    if "upgrade_frame" in dig:
+                        upgrade = frames[dig["upgrade_frame"]]
+                        self.assertGreater(upgrade["line"], new["line"])
+                        before_upgrade = frames[dig["upgrade_frame"] - 1]
+                        self.assertEqual(before_upgrade["revision"] + 1, upgrade["revision"])
+                        self.assertIn(new["plant_action"]["plant_id"], [p[-1] for p in before_upgrade["plants"]])
+                        self.assertNotIn(new["plant_action"]["plant_id"], [p[-1] for p in upgrade["plants"]])
+
+    def test_endless_sources(self):
+        model, fixture = self.data["runs"][:2]
+        self.assertEqual((model["task"], model["agent"], model["engineering"]), ("019", "llm", None))
+        self.assertEqual((fixture["agent"], fixture["engineering"]), ("endless_test", "endless_boundaries"))
+        self.assertEqual((fixture["result"]["reason"], fixture["result"]["model_calls"]), ("flag_limit", 0))
+        marks = {key for f in fixture["frames"] for key in f["labels"]}
+        self.assertTrue({"grabbed", "rising", "reoccupied", "redeye_gargantuar", "red_throw"} <= marks)
+        for run in (model, fixture):
+            self.assertEqual(run["evaluation_flag_cap"], 20)
+            self.assertEqual(sum(run["action_counts"].values()), run["result"]["steps"])
+            self.assertTrue(all(f["wave"]["target_flags"] is None for f in run["frames"]))
+            self.assertNotEqual(run["result"]["outcome"], "won")
+            for deck in run["decks"]:
+                self.assertEqual({k: len(v) for k, v in deck.get("paid", {}).items()}, deck["planted"])
+            if run["result"]["reason"] == "flag_limit":
+                last = run["frames"][-1]
+                self.assertEqual((last["phase"], last["stage"], last["terminal"]["done"]),
+                                 ("seed_selection", 10, False))
+                self.assertNotIn("choice_index", last)
+                self.assertEqual(len(last["prices"]), 16)
+                self.assertEqual(len(run["decks"]), 10)
 
     def test_hard_archive_sources(self):
         runs = {r["task"]: r for r in self.data["runs"]}
@@ -167,6 +200,21 @@ class ReviewTests(unittest.TestCase):
                             self.assertEqual(run["decks"][frame["choice_index"]]["enemy_preview"], frame["enemy_preview"])
                     for p in frame["residues"]:
                         expected.pop(p["id"])
+                    if "held" in frame:
+                        self.assertEqual(frame["held"], [p for p in obs["plants"] if p["bungee_state"] != "none"])
+                        self.assertEqual(frame["working_count"], sum(p["working"] for p in obs["plants"]))
+                        for p in frame["held"]:
+                            self.assertFalse(p["working"])
+                            if p["occupied_layer"] is None:
+                                expected.pop(p["id"], None)
+                        cards = (obs["seed_selection"]["candidates"] if obs["phase"] == "seed_selection"
+                                 else obs["seed_packets"])
+                        self.assertEqual(frame["prices"], {c["seed"]: c["cost_sun"] for c in cards})
+                        self.assertEqual(frame["terminal"], obs["terminal"])
+                        if "plant_action" in frame:
+                            event, = (e for e in source[frame["line"]]["events"] if e["type"] == "planted")
+                            self.assertEqual(frame["plant_action"]["cost_sun"], -event["sun_delta"])
+                            self.assertEqual(frame["plant_action"]["plant_id"], event["plant_id"])
                 for r, c, layer, seed, hp, uid in frame["plants"]:
                     self.assertEqual(expected.pop(uid), (r, c, seed, hp))
                     self.assertEqual(obs["board"]["occupancy"][r][c][layer], uid)

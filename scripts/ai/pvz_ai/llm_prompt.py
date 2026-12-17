@@ -2,7 +2,7 @@
 
 import json
 
-from .protocol import HARD, SURVIVAL_MODES
+from .protocol import ENDLESS, TWO_FLAGS, SURVIVAL_MODES
 
 VERSION = "adventure-spatial-v4"
 VERSIONS = {"baseline": VERSION, "roles": "pool-roles-v1", "focus": "pool-focus-v1",
@@ -45,10 +45,7 @@ Upgrades replace a matching plant already on the board, including one from a pri
 No shovel, relocation or automatic collection. Card slot numbers apply only to the current deck."""
 HARD_VERSION = "pool-hard-rules-v1"
 HARD_ENCODING = "pool-hard-layers-v1"
-HARD_RULES = """Pool Survival Hard. Defend ten flags over stages 0..4. Each stage spawns 20 waves
-(wave.spawned) and has two flags. flags_completed is the native cumulative count, not wave
-generation. Repick after flags 2,4,6,8. The last stage must finish settlement to win.
-The board and sun carry over. Each stage begins with seed_selection. starting permits wait only.
+TWO_FLAG_RULES = """The board and sun carry over. Each stage begins with seed_selection. starting permits wait only.
 Water rows 2 and 3 need a Lily Pad base for ordinary plants. Zombies can rise from water.
 Ordinary mowers sink in water. No pool cleaners. Upgrades replace matching plants including
 prior-stage ones. No relocation or automatic collection. Slots apply to this deck only.
@@ -60,6 +57,23 @@ Air balloons differ from jumps. Peas hit ground, melons also cover submerged, Ca
 includes air. Cherry Bomb and Jalapeno damage categories include underground and off_ground.
 These categories do not guarantee range or a hit. Zamboni leaves ice, bobsled can ride ice.
 Gargantuar can smash plants and throw an Imp. Catapult launches basketballs."""
+HARD_RULES = """Pool Survival Hard. Defend ten flags over stages 0..4. Each stage spawns 20 waves
+(wave.spawned) and has two flags. flags_completed is the native cumulative count, not wave
+generation. Repick after flags 2,4,6,8. The last stage must finish settlement to win.
+""" + TWO_FLAG_RULES
+ENDLESS_RULES = """Pool Survival Endless. No final flag or win. Stages start at 0, repeat with
+20 waves and two flags each. wave.spawned counts generated waves in this stage.
+flags_completed counts flags held across stages. Repick after every two flags.
+Upgrade prices change with the number of non-dead plants of that type. Use current cost_sun.
+Replanting requires sun, recharge and the correct prerequisite. Redeye Gargantuar has 6000
+initial body HP and can smash or throw an Imp. Bungee aims at a row and target_col.
+A crosshair does not select a layer. Only target_plant_id confirms a held plant.
+Grabbed plants stop working but keep their layer. Rising plants no longer occupy a layer.
+A lifted Cattail under Pumpkin leaves a native Lily Pad.
+""" + TWO_FLAG_RULES
+ENDLESS_COLUMNS = """Endless plants append [id,type_layer,bungee_state,working]. The earlier layer
+column is actual occupancy, null for rising or squished entities. Bungee zombies alone append
+[target_col,target_plant_id,altitude_px]. A null target ID means no visible held plant."""
 PREVIEW = """enemy_preview lists distinct types on the native street display (null if unavailable).
 It can include extra types such as ducky_tube. It gives no counts, timing or full wave plan."""
 PLANT_RULES = {
@@ -144,7 +158,7 @@ def compact_state(obs):
     state["board"] = {"rows": board["rows"], "cols": board["cols"], "geometry": board.get("geometry"),
                       "terrain": [row[0] if len(set(row)) == 1 else row for row in board["terrain"]]}
 
-    hard = obs.get("mode") == HARD
+    hard = obs.get("mode") in TWO_FLAGS
     if hard:
         state["board"]["features"] = board["features"]
 
@@ -156,13 +170,15 @@ def compact_state(obs):
     for plant in obs["plants"]:
         r, c = plant["row"], plant["col"]
         cell = board["occupancy"][r][c]
-        if plant["state"] == "squished":
+        if plant["state"] == "squished" or plant.get("bungee_state") == "rising":
             if plant["id"] in cell.values():
-                raise ValueError("Squished plant occupies a layer")
+                raise ValueError("Off-board plant occupies a layer")
             layer = None
         else:
             layer, = (key for key, value in cell.items() if value == plant["id"])
         state["plants"].append([r, c, layer, plant["type"], plant["hp"], plant["state"], plant["asleep"]])
+        if obs.get("mode") == ENDLESS:
+            state["plants"][-1].extend(plant[k] for k in ("id", "type_layer", "bungee_state", "working"))
     # Archived day observations predate geometry and body centers. Never infer these from sprite x.
     state["zombies"] = [[z["row"], z.get("body_col"), z["x_px"], z["y_px"], z["type"], z["state"], z.get("water"),
                          *(z["health"][k] for k in ("body", "helmet", "shield", "flying"))]
@@ -170,6 +186,8 @@ def compact_state(obs):
     if hard:
         for row, z in zip(state["zombies"], obs["zombies"]):
             row.extend(z[k] for k in ("facing", "space", "eating", "chilled"))
+            if z["type"] == "bungee":
+                row.extend(z[k] for k in ("target_col", "target_plant_id", "altitude_px"))
     state["mowers"] = columns("mowers", "row type state x_px y_px")
     # The 1-1 fixture omits source. Keep that unknown instead of inferring it.
     state["tokens"] = [[s.get("source"), s["value_sun"], s["x_px"], s["y_px"]]
@@ -193,8 +211,11 @@ def compact_actions(obs, actions):
         elif kind == "shovel":
             p = plants[action["target_id"]]
             r, c = p["row"], p["col"]
-            layer, = (k for k, uid in obs["board"]["occupancy"][r][c].items() if uid == p["id"])
-            legal.setdefault(kind, []).append([i, p["type"], r, c, layer])
+            if obs["mode"] == ENDLESS:
+                legal.setdefault(kind, []).append([i, p["type"], r, c, p["type_layer"], p["occupied_layer"], p["id"]])
+            else:
+                layer, = (k for k, uid in obs["board"]["occupancy"][r][c].items() if uid == p["id"])
+                legal.setdefault(kind, []).append([i, p["type"], r, c, layer])
         else:
             raise ValueError("Unexpected legal action")
     return legal
@@ -206,7 +227,7 @@ def pool_facts(obs):
     loose = [s["value_sun"] for s in obs["collectible_sun"]]
     shooters = {str(r): 0 for r in range(obs["board"]["rows"])}
     for plant in obs["plants"]:  # Live entities, one record per ID, including idle shooters.
-        if plant.get("state") != "squished" and plant["type"] in ("peashooter", "repeater"):
+        if plant.get("working", True) and plant.get("state") != "squished" and plant["type"] in ("peashooter", "repeater"):
             shooters[str(plant["row"])] += 1
     return {"payable_sun": payable, "uncollected_sun_values": loose,
             "uncollected_sun_total": sum(loose),
@@ -232,8 +253,12 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
         if plan is not None or variant != "baseline":
             raise ValueError("Agent loadouts require baseline without planning")
         extra["loadout_version"] = LOADOUT_VERSION
-        hard = observation["mode"] == HARD
-        if hard:
+        hard = observation["mode"] in TWO_FLAGS
+        endless = observation["mode"] == ENDLESS
+        advanced_rules = ENDLESS_RULES if endless else HARD_RULES
+        if endless:
+            extra.update(endless_rules="pool-endless-rules-v1", endless_encoding="pool-endless-layers-v1")
+        elif hard:
             extra.update(hard_rules=HARD_VERSION, hard_encoding=HARD_ENCODING)
         if observation["phase"] == "seed_selection":
             if actions:
@@ -242,12 +267,15 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
             fields["selection"] = selection
             ids = [c["seed"] for c in selection["candidates"]]
             extra["seed_ids"] = [c["seed"] for c in selection["candidates"] if c["available"]]
-            instructions = (HARD_RULES + "\n" + SELECTION.replace("No enemy preview.", PREVIEW)
+            instructions = (advanced_rules + "\n" + SELECTION.replace("No enemy preview.", PREVIEW)
                             if hard else LOADOUT_RULES + "\n" + SELECTION)
         else:
             ids = sorted({p["seed"] for p in observation["seed_packets"]}
                          | {p["type"] for p in observation["plants"]})
-            instructions = HARD_RULES + "\n" + HARD_SPATIAL if hard else LOADOUT_RULES + "\n" + INSTRUCTIONS
+            instructions = advanced_rules + "\n" + HARD_SPATIAL if hard else LOADOUT_RULES + "\n" + INSTRUCTIONS
+        if endless:
+            instructions = instructions.replace("Finishing is reward settlement, which also takes time.", "")
+            instructions += "\n" + ENDLESS_COLUMNS
         fields["plant_rules"] = {name: PLANT_RULES[name] for name in ids}
     # Older traces lack the tool field. Rebuilding them must preserve their exact instructions.
     shovel = fields["legal_actions"].get("shovel")
@@ -257,7 +285,10 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
     if shovel:
         extra["first_shovel_choice"] = shovel[0][0]
         fields["shovel_n_ticks_range"] = [SHOVEL_MIN_TICKS, MAX_TICKS]
-        instructions += "\n" + SHOVEL_CHOICES
+        choices = SHOVEL_CHOICES
+        if observation.get("mode") == ENDLESS:
+            choices = choices.replace("col,layer]", "col,type_layer,occupied_layer,plant_id]")
+        instructions += "\n" + choices
     if variant != "baseline":
         if observation["adventure_level"] != 21 or plan is not None:
             raise ValueError("Pool prompt variants require level 21 and planning off")

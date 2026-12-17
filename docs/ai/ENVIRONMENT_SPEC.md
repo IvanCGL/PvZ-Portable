@@ -2,7 +2,7 @@
 
 This is a proposed v1 contract for PvZ-Portable v0.3.1 at engine baseline `c2dfd82`. Python owns a standalone C++ subprocess. The game main thread owns engine state, actions, and simulation. LLM, RL, and hybrid agents use the same environment. See the [wire protocol](PROTOCOL_SPEC.md), [implementation and acceptance plan](../reports/TASK_002_INTERFACE_DESIGN.md), and [engine evidence](../reports/TASK_001_ENGINE_EXPLORATION.md).
 
-Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. Active abilities, endless survival, seed control, checkpoints and headless execution remain planned.
+Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. [Task 019](../reports/TASK_019_POOL_SURVIVAL_ENDLESS.md) adds Pool Survival Endless. Active abilities, seed control, checkpoints and headless execution remain planned.
 
 [Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
 
@@ -110,6 +110,47 @@ LLM win and explains how to view the snapshots offline.
   The candidate directory and street preview only appear on chooser requests.
   Histories without these versions use the original representations.
 
+### Pool Survival Endless
+
+Use `Environment(executable, resources, mode="pool_survival_endless", loadout="agent")`.
+The game uses `GAMEMODE_SURVIVAL_ENDLESS_STAGE_3`. Reset reuses the same isolated profile,
+50 initial sun, 49 unlocks, ten slots, 16 candidates, purchases and autonomous chooser as Hard.
+The same board carries plants, sun and native recharge across pairs of flags. The zero-based
+stage can exceed four. The engine has no last stage or final victory. Only a native defeat
+ends play. The repick countdown and a retained board result cannot end the episode.
+
+The CLI accepts `--mode pool_survival_endless --loadout agent --evaluation-flag-cap 20`.
+This positive even cap defaults to 20 for Endless in the CLI. With Python use
+`Budgets(evaluation_flag_cap=20, ...)` to request this stop. The Runner counts decisions,
+model attempts, executed ticks and elapsed time across the whole episode. At the first
+actionable chooser with the requested native flag count, it stops before asking the agent
+to repick. The [protocol](PROTOCOL_SPEC.md#pool-survival-endless) describes the boundary.
+The cap is recorded in the episode budgets and never sent as a game rule.
+
+- Observation `pool-endless-v1` inherits the Hard preview, terrain features, residues,
+  facing, space and combat states. `redeye_gargantuar` starts with 6,000 body HP and
+  shares the giant's smash and throw phases. Thrown Imps are separate entities.
+- A `bungee` has a grid target (`row`, `target_col`) and native `altitude_px`.
+  Its phases include `bungee_diving`, `bungee_diving_screaming`, `bungee_at_bottom`,
+  `bungee_grabbing`, `bungee_rising` and `bungee_hit_ouchy`. The generation-qualified
+  `target_plant_id` is null unless the native handle identifies a live held plant.
+  An aim can miss, and a hold can end before the next observation.
+- Each plant records `type_layer`, nullable `occupied_layer`, `bungee_state` and
+  boolean `working`. A grabbed plant normally still occupies its layer. A rising
+  plant retains its ID but releases its layer. Both stop working. A new occupant can
+  share the old coordinates. Count output and economy using the working gate, which
+  also excludes sleeping and squished entities. Idle shooters remain eligible.
+  When lifting a Cattail under Pumpkin the engine supplies a Lily Pad automatically.
+- `Board::GetCurrentPlantCost` supplies current packet and candidate prices and governs
+  planting. For accelerated upgrade prices the native count includes every non-dead plant
+  of that type, even a stopped or detached one. Counts for pricing and activity can differ.
+- `pool-endless-rules-v1` and `pool-endless-layers-v1` extend the existing compact
+  input. The plant tuple retains its nullable occupancy element and appends
+  `id,type_layer,bungee_state,working`. Bungees append `target_col,target_plant_id,altitude_px`
+  after the Hard zombie fields. Shovel entries use
+  `[choice,seed,row,col,type_layer,occupied_layer,plant_id]`. Use the full legal list
+  even if an offered target has left the occupancy grid.
+
 ### Implemented Adventure episodes
 
 | Fixture | Integer level | Playable rows | Starting sun | Waves | Reset tutorial | Reward |
@@ -174,16 +215,16 @@ Every snapshot is taken on the main thread. Fields below are required. Arrays ca
 | `episode_id`, `revision`, `mode`, `phase`, `tick` | String, nonnegative integer, mode string, phase string, nonnegative integer. Implemented phases are `seed_selection`, `starting`, `playing`, `stage_transition`, `finishing`, `won`, `lost`. Tick is completed application updates since Board initialization, including reset-driven intro updates. |
 | `adventure_level`, `survival_stage` | Nullable integers. One-based Adventure level and zero-based survival stage respectively. |
 | `tutorial` | Initial `level_1_pick_up_peashooter` changes through transient `level_1_plant_peashooter` during commit to `level_1_refresh_peashooter`. With an active affordable packet, the prompt returns to pickup. The second plant sets `level_1_completed` and releases native wave spawning in 1-1. In 1-4 and 3-1 the initial state is `off`. The reminder uses `more_sun_pick_up_sunflower`, transient `more_sun_plant_sunflower`, `more_sun_refresh_sunflower` and `more_sun_completed`. |
-| `board` | `rows`, `cols` positive integers, `geometry` as above, `terrain` matrix of strings (`grass`, `water`, `roof`, `blocked`), and `occupancy` matrix of objects with nullable entity IDs `base`, `main`, `armor`, `overlay` corresponding to under-plant, normal, pumpkin and flying layers. `features` is empty outside Hard. Hard exports ice and ladders as described above. |
+| `board` | `rows`, `cols` positive integers, `geometry` as above, `terrain` matrix of strings (`grass`, `water`, `roof`, `blocked`), and `occupancy` matrix of objects with nullable entity IDs `base`, `main`, `armor`, `overlay` corresponding to under-plant, normal, pumpkin and flying layers. `features` exports ice and ladders in Hard and Endless and is empty in the other modes. |
 | `sun` | `balance`, `pending` integers in sun units. `balance` can be negative during in-flight spending because the engine checks balance plus pending, then debits balance. |
 | `plants` | Array of `{id,type,imitates,row,col,hp,state,asleep}`. 1-1 exports `peashooter`, null imitates, integer HP, boolean sleep and the same ID in the main layer. State is `shooting` during a positive shooting counter and `idle` otherwise. 1-4 adds `sunflower` (idle or flashing), `cherry_bomb` (arming) and `wall_nut` (idle, cracked or heavily_cracked). 3-1 adds `lily_pad` (initially `invulnerable`, then `idle`) and `repeater` (idle or shooting). A pad occupies `base`, a separate supported plant occupies `main`. The model gets one tuple per plant with its actual occupancy layer. Dead plants disappear from both representations. |
 | `zombies` | Array of `{id,type,row,x_px,y_px,body_x_px,body_col,water,state,health}`. 1-1 exports type `normal`. 1-4 and 3-1 also support `conehead` and `flag`. Water status is `dry`, `entering`, `in_pool` or `leaving` independently of combat state. State is `rising` (emerging from water), `walking`, `eating`, `headless` (lost its head), `dying`, `burned`, `mowered` or `entering_house`. Health contains native integer `body`, `helmet`, `shield` and `flying` values. Zero body health can precede removal. A mower victim may retain positive body health during its death animation. |
 | `seed_packets` | Array of `{slot,seed,imitates,cost_sun,cooldown_ticks,active}`. Slot is a zero-based integer. An actionable chooser reports an empty array. Cooldown is remaining integer update ticks to become active for a cooling packet, zero when no timer is running. For the standard inactive/refreshing path, use `max(0, mRefreshTime - mRefreshCounter + 1)` because the engine activates on strict greater-than. `active` reflects card state, while affordability and target rules come from the action query. |
 | `collectible_sun` | Array of currently collectible `{id,x_px,y_px,value_sun}`. 1-4 and 3-1 also supply `source` equal to `plant` or `sky` from native coin motion. Both use the same pickup action. Full sun values are integers. In-flight sun is included only in the aggregate pending balance. |
 | `mowers` | Array of `{id,row,x_px,y_px,type,state}`. State distinguishes `rolling_in`, `available`, `running`, and `spent`; Task 004 exports visible, nondead lawn mowers with type `lawn`. IDs use the native DataArray slot generation and the episode ID and are sorted lexicographically. A running mower disappears from the array when the engine removes it. On 3-1 ordinary water-row mowers sink on entering the pool. There is no cleaner purchase. Surviving mowers can also disappear during native win settlement. No historical entry is retained. |
-| `wave` | `spawned` and `total` are nonnegative integers for the current stage or level. `flags_completed` is the engine's cumulative completed flag count in survival and null in Adventure. |
+| `wave` | `spawned` and `total` are nonnegative integers for the current stage or level. `flags_completed` is the engine's cumulative completed flag count in survival and null in Adventure. `target_flags` is 10 on Hard and null on Endless. |
 | `terminal` | `done` boolean and `outcome` null, `won`, or `lost`. |
-| `seed_selection` | Null outside an actionable chooser. Otherwise `count:10`, `ordered:true`, `distinct:true`, `imitater:false`, `previous` (ordered stable strings), `candidates` (cost, availability and recharge by seed), `enemy_preview` (nullable type array on Hard, null elsewhere). |
+| `seed_selection` | Null outside an actionable chooser. Otherwise `count:10`, `ordered:true`, `distinct:true`, `imitater:false`, `previous` (ordered stable strings), `candidates` (cost, availability and recharge by seed), `enemy_preview` (nullable type array on Hard and Endless, null elsewhere). |
 
 Player-visible scope includes present lawn state and current seed information. Omit preview-only/off-board setup zombies and hide entities that the current game visibility rules conceal. Current HP and cooldown are structured gameplay information by design. Future spawn lists, countdowns that predict hidden events, RNG state, engine counters used only for diagnosis, and profile paths are excluded from v1 responses. Privileged diagnostics, if later required, belong in a separately enabled developer channel outside benchmark observations and training traces.
 
@@ -200,7 +241,7 @@ While playing, return `wait` first, then every legal `plant` in ascending slot, 
 | `wait` | No extra fields. Advances simulation in Playing, Starting, Stage transition or Finishing. Seed selection requires a loadout to progress. |
 | `plant` | `slot,row,col` integers. Requires an enabled packet, a playable cell, engine affordability, and the engine's terrain, occupancy, upgrade, Imitater, and mode restrictions. Commit through the original purchase, replacement, planting and packet-use rules. |
 | `collect_sun` | `id` for one currently collectible sun. Selects by ID among active visible sun objects, independent of overlap with other targets. Reuse original pickup and in-flight credit timing. |
-| `shovel` | One nonempty string `target_id` from the current legal list. Pool Survival Normal or Hard playing only. No cost or refund. |
+| `shovel` | One nonempty string `target_id` from the current legal list. Pool Survival playing only. No cost or refund. |
 | `select_seeds` | Ordered `seeds` array of `{seed,imitates}` and `accept_warnings` boolean. Validate full length, availability, distinct supported identities, null imitates and chooser warnings before committing. An unaccepted warning returns a recoverable error with stable warning identifiers. Confirming a warning only permits selections that the original chooser would accept after confirmation. Carry over cooldowns via chooser rules. |
 
 Query legal actions at a stable revision without changing state. Share validation between query and commit. For seed selection the query gives the candidate set and loadout constraints, avoiding enumeration of all combinations. Validate the complete action against the expected episode and revision before making any change, including cursor, tutorial, balances, upgrades, collection, cooldowns, RNG use and tick count. A rejected action makes no partial mutation and advances zero ticks. An unexpected failure after commit invalidates the session. Reserve active abilities, including Cob Cannon targeting, for later versions or capabilities. [Planting and tools](../../src/Lawn/Board.cpp#L3603) · [Card checks](../../src/Lawn/SeedPacket.cpp#L689) · [Chooser confirmation](../../src/Lawn/Widget/SeedChooserScreen.cpp#L610)
