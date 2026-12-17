@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import random
 from typing import Protocol
 
-from .protocol import select_action
+from .protocol import SURVIVAL_MODES, select_action
 
 
 class AgentLimit(Exception):
@@ -71,7 +71,7 @@ class RuleAgent:
             options[seeds[action["slot"]]].append(action)
         enemies = sorted((z for z in obs["zombies"] if z["state"] in ("walking", "eating", "rising")),
                          key=lambda z: z["body_col"])
-        if obs["adventure_level"] == 21 or obs.get("mode") == "pool_survival_normal":
+        if obs["adventure_level"] == 21 or obs.get("mode") in SURVIVAL_MODES:
             return self._pool(obs, options, enemies)
         shooters = Counter(p["row"] for p in obs["plants"] if p["type"] == "peashooter")
         peas = options["peashooter"]
@@ -103,6 +103,8 @@ class RuleAgent:
             return min(peas, key=lambda a: (shooters[a["row"]], -pressure[a["row"]], a["col"]))
 
     def _pool(self, obs, options, enemies):
+        if any(p.get("state") == "squished" for p in obs["plants"]):
+            obs = dict(obs, plants=[p for p in obs["plants"] if p["state"] != "squished"])
         rows = range(obs["board"]["rows"])
         water = {r for r in rows if obs["board"]["terrain"][r][0] == "water"}
         strength = Counter()
@@ -141,7 +143,7 @@ class RuleAgent:
                         return options[seed][0]
                     if seed in ("snow_pea", "torchwood", "melon_pult") and min(strength[r] for r in rows):
                         return None  # Save for this coverage case once all lanes have fire.
-        if obs.get("mode") == "pool_survival_normal" and flowers >= 5:
+        if obs.get("mode") in SURVIVAL_MODES and flowers >= 5:
             # Exercise both native upgrade paths when offered by the bank.
             for seed in ("cattail", "gatling_pea"):
                 if options[seed]:

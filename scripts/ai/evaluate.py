@@ -12,6 +12,7 @@ import sys
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
 from pvz_ai.llm_prompt import VERSIONS
+from pvz_ai.protocol import HARD, SURVIVAL_MODES
 from pvz_ai.codex_cli import CodexAgent, MIN_VERSION
 from pvz_ai.llm_backend import BackendError
 
@@ -24,7 +25,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
-    parser.add_argument("--mode", choices=("adventure", "pool_survival_normal"), default="adventure")
+    parser.add_argument("--mode", choices=("adventure", *SURVIVAL_MODES), default="adventure")
     parser.add_argument("--loadout", choices=("fixed", "agent"), default="fixed",
                         help="Agent chooses ten ordered cards at each Pool Survival chooser")
     parser.add_argument("--level", type=int, choices=(1, 4, 21), help="First-time Adventure level")
@@ -43,9 +44,11 @@ def main():
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
-    if args.mode == "pool_survival_normal" and (args.level is not None or args.plan or args.prompt != "baseline"):
+    if args.mode == HARD and args.loadout != "agent":
+        parser.error("pool_survival_hard requires --loadout agent")
+    if args.mode in SURVIVAL_MODES and (args.level is not None or args.plan or args.prompt != "baseline"):
         parser.error("Survival uses baseline, no --level and no plan")
-    if args.loadout == "agent" and (args.mode != "pool_survival_normal" or llm and args.backend != "codex"):
+    if args.loadout == "agent" and (args.mode not in SURVIVAL_MODES or llm and args.backend != "codex"):
         parser.error("--loadout agent requires Pool Survival and, for LLM, --backend codex")
     if args.prompt != "baseline" and (not llm or args.level != 21 or args.plan):
         parser.error("Pool prompt variants require --agent llm --level 21 without --plan")

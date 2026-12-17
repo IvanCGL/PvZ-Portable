@@ -139,6 +139,17 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(obs["board"]["terrain"], [[t] * 9 for t in run["terrain"]])
                 self.assertEqual(frame["slots"], [p["seed"] for p in obs["seed_packets"]])
                 expected = {p["id"]: (p["row"], p["col"], p["type"], p["hp"]) for p in obs["plants"]}
+                if "zombies" in frame:
+                    self.assertEqual(frame["zombies"], obs["zombies"])
+                    self.assertEqual(frame["features"], obs["board"]["features"])
+                    self.assertEqual(frame["mowers"], [[m["row"], m["state"]] for m in obs["mowers"]])
+                    self.assertEqual(frame["residues"], [p for p in obs["plants"] if p["state"] == "squished"])
+                    if obs["phase"] == "seed_selection":
+                        self.assertEqual(frame["enemy_preview"], obs["seed_selection"]["enemy_preview"])
+                        if "choice_index" in frame:
+                            self.assertEqual(run["decks"][frame["choice_index"]]["enemy_preview"], frame["enemy_preview"])
+                    for p in frame["residues"]:
+                        expected.pop(p["id"])
                 for r, c, layer, seed, hp, uid in frame["plants"]:
                     self.assertEqual(expected.pop(uid), (r, c, seed, hp))
                     self.assertEqual(obs["board"]["occupancy"][r][c][layer], uid)

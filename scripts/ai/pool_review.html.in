@@ -116,13 +116,30 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 @media(max-width:1000px){.shell{display:block}aside{padding:12px 16px;gap:10px}.brand svg{height:28px}.brand strong{font-size:16px}.brand>div{display:flex;align-items:center;gap:12px}.navTitle,.asideFoot{display:none}nav{display:flex;overflow:auto}.run{min-width:160px;padding:7px 11px;gap:2px}.run>span:last-child{display:none}main{padding-top:14px}.cards{grid-template-columns:repeat(5,1fr)}.card{padding:6px 9px}.card b{font-size:13px}.controls{margin-top:14px}}
 @media(max-width:760px){.work{grid-template-columns:1fr}.inspect{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}.inspect>.divider{display:none}.metaLine{font-size:12px}.inspect .metric{padding:7px}.inspect .metric strong{font-size:18px}.layer{padding:7px 5px;flex-wrap:wrap}.controls{flex-wrap:wrap}.scrub{flex-basis:100%;order:3}.marker{font-size:11px}.legend{gap:8px}.head{align-items:start}.summary{font-size:11px}.end{min-width:110px}.end .muted{overflow-wrap:anywhere}.jump{font-size:13px}}
 @media(max-width:535px){main{padding:14px 9px}.box{padding:10px}.controls{padding:9px}.head{flex-wrap:wrap;gap:8px}.end{display:flex;align-items:center;gap:10px;text-align:left}h1{font-size:20px}.pill{font-size:12px}.step{min-width:26px}select{min-width:0;font-size:12px;flex:1}.flex{gap:6px}.selector{flex:1;min-width:0}#board{grid-template-columns:13px repeat(9,minmax(0,1fr));gap:2px;min-height:300px;grid-template-rows:16px repeat(6,46px)}.marker{padding:2px;font-size:10px}.base{padding:0 3px;bottom:3px;font-size:9px;line-height:12px}.armor{border-width:2px;inset:1px}.armor:after{right:-1px;top:-2px;font-size:8px;line-height:10px}.card{padding:6px 3px}.card b{font-size:11px}.card small,.card small strong{font-size:10px}.inspect{display:flex}.inspect>div{width:100%}.meta{margin-bottom:9px}.layer{flex-wrap:nowrap}.changes{gap:2px 10px}}
+.head{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0}
+#notice{background:#ffedce;color:#7e4511;padding:9px 12px;border-radius:8px;margin:8px 0}
+.run[data-test=true][aria-current=true]{background:#ffe5b4;color:#663a0c}
+#task.engineering{color:#974f11}
+.cell.iced{background:repeating-linear-gradient(-50deg,#d5efff 0 6px,#b9dff6 6px 10px)}
+.fieldTag{position:absolute;bottom:1px;left:2px;font-size:10px;background:#804630;color:white;border-radius:4px;padding:0 3px;z-index:2}
+.residue{background:#79676b;top:1px;bottom:auto}
+#street{display:grid;gap:5px;margin-top:10px;font-size:13px}
+#street b{display:inline-block;min-width:110px;color:var(--soft);font-weight:500}
+#intel{margin-top:14px;min-width:0}
+#terrainNote{font-size:12px;line-height:1.9;margin-top:8px;color:var(--soft)}
+#enemyRows{display:grid;gap:4px;margin-top:8px;max-height:236px;overflow:auto}
+.enemyRow{display:flex;gap:6px 16px;padding:7px 10px;font-size:12px;flex-wrap:wrap;align-items:center;background:#f5f7f3;border-radius:6px}
+.enemyRow b{min-width:90px}.enemyRow.special{background:#fff3db;color:#804325}
+.enemyRow small{overflow-wrap:anywhere}
+.selector{min-width:0;max-width:55%;overflow:hidden;padding:5px;margin:-5px}select{min-width:0;max-width:calc(100% - 86px);text-overflow:ellipsis}
+@media(max-width:760px){.selector{max-width:100%}#street b{min-width:92px}.head .muted{font-size:11px}.enemyRow{gap:3px 10px}.run{min-width:184px}}
 </style>
 </head>
 <body>
 <div class="shell">
 <aside>
   <div class="brand"><svg viewBox="0 0 42 42" fill="none" aria-hidden="true"><path d="M3 21C3 10 10 3 21 3s18 7 18 18M3 28q4-4 9 0t9 0t9 0t9 0M3 35q4-4 9 0t9 0t9 0t9 0" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path fill="currentColor" d="M20 23c-7 0-10-4-10-10 6 0 10 2 10 10Zm2 0c0-8 4-13 12-14-1 10-5 13-12 14Z"/></svg>
-  <div><strong>泳池生存</strong><p>普通五旗 · 轨迹快照复盘</p></div></div>
+  <div><strong>泳池生存</strong><p>轨迹快照复盘</p></div></div>
   <div><div class="navTitle">选择记录</div><nav id="runs" aria-label="对局记录"></nav></div>
   <div class="asideFoot">离线复盘 · 仅展示确认状态<br>切换记录可对照卡组和布阵。<br>数据来自本地 JSONL 轨迹。</div>
 </aside>
@@ -131,6 +148,7 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
     <div><div id="task" class="overline"></div><h1 id="heading"></h1><p class="muted" id="config"></p></div>
     <div class="end"><span id="outcome" class="pill"></span><p id="reason" class="muted"></p></div>
   </header>
+  <div id="notice" hidden></div>
   <div class="controls">
     <div class="flex selector"><button class="step" id="prev" aria-label="上一快照">‹</button><select id="snapshot" aria-label="选择快照"></select><button class="step" id="next" aria-label="下一快照">›</button></div>
     <div class="flex scrub"><button class="jump" id="first">初始</button><input type="range" id="timeline" aria-label="快照进度" min="0" step="1"><button class="jump" id="last">最后确认</button></div>
@@ -157,7 +175,12 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
   </div>
   <section class="box" id="deckWrap">
     <div class="deckHead"><h2 id="deckTitle"></h2><small id="deckNote"></small></div>
+    <div id="street"></div>
     <div class="cards" id="cards"></div><div class="changes" id="changes"></div>
+  </section>
+  <section class="box" id="intel" hidden>
+    <div class="deckHead"><h2 id="enemyCount"></h2><small>横坐标为身体中心列，未裁剪。朝向不表示正在移动或必能命中。</small></div>
+    <div id="terrainNote"></div><div id="enemyRows"></div>
   </section>
   <section id="digList" class="box" aria-label="确认铲除与后续种植"></section>
   <footer><details><summary>查看数据来源与计数说明</summary><div id="source" class="mono"></div>
@@ -187,6 +210,20 @@ const seeds = {
   jalapeno:["火爆辣椒","辣椒","red"],cherry_bomb:["樱桃炸弹","樱桃","red"],pumpkin:["南瓜","南瓜","brown"],
   lily_pad:["荷叶","荷叶","aqua"],cattail:["香蒲","香蒲","purple"]
 };
+const enemyNames={normal:"普通",flag:"旗帜",conehead:"路障",buckethead:"铁桶",pole_vaulter:"撑杆",
+  newspaper:"读报",screen_door:"铁门",football:"橄榄球",dancer:"舞王",backup_dancer:"伴舞",ducky_tube:"鸭子",
+  snorkel:"潜水",zamboni:"冰车",bobsled:"雪橇",dolphin_rider:"海豚",jack_in_the_box:"玩偶匣",balloon:"气球",
+  digger:"矿工",pogo:"跳跳",ladder:"梯子",catapult:"投石车",gargantuar:"巨人",imp:"小鬼"};
+const enemyName=t=>enemyNames[t]||t;
+const spaces={ground:"地面",underground:"地下",air:"空中",off_ground:"离地过渡",submerged:"潜水"};
+const mining={digger_tunneling:"地下行进",digger_rising:"出土",digger_stunned:"眩晕",digger_walking:"地面行走"};
+Object.assign(tags,enemyNames,mining,{loss:"植物离场或压扁",before_loss:"损失前",before_rear:"后排变化前",
+  first_flag_wave:"第十波已生成",first_flag:"首旗计分",first_cattail:"首株香蒲",
+  water_armor:"水路铁桶 · 仍有护甲",water_unarmored:"水路铁桶 · 护甲耗尽",water_dying:"水路铁桶 · 死亡阶段",
+  rear:"后排受损或离场",ice:"冰道",placed_ladder:"梯子落地",squished:"压扁残体",mower:"小推车变化"});
+const official=r=>r.agent==="llm";
+const sourceName=r=>official(r)?"LLM 正式对局":"工程验证脚本";
+const goal=r=>r.frames.at(-1).wave.target_flags??5;
 const nameOf = id => seeds[id]?.[0] || id;
 const pretty = n => n.toLocaleString("zh-CN");
 const txt = (id,text) => $(id).textContent=text;
@@ -195,7 +232,7 @@ function node(parent, tag, text="", css=""){
 }
 function caption(f){
   const a=f.plant_action;
-  return "阶段 "+f.stage+"　"+f.labels.map(t=>tags[t]).join(" · ")+(a?" · "+nameOf(a.seed)+" ("+a.row+","+a.col+")":"");
+  return "阶段 "+f.stage+"　"+f.labels.map(t=>tags[t]||t).join(" · ")+(a?" · "+nameOf(a.seed)+" ("+a.row+","+a.col+")":"");
 }
 let run, index=0, activeCell=null;
 function chooseRun(i){
@@ -203,14 +240,24 @@ function chooseRun(i){
   [...$("runs").children].forEach((b,k)=>b.setAttribute("aria-current",String(i===k)));
   const result=run.result;
   txt("heading", run.result.reason==="cli_version"?"自主选卡尝试":roles[run.controller]);
-  txt("task","TASK "+run.task+"　/　"+(run.agent==="llm"?"CODEX":run.controller==="test"?"TEST":"RULE"));
+  const hard=goal(run)===10;
+  txt("task",sourceName(run)+"　/　TASK "+run.task+"　/　"+(hard?"困难十旗":"普通五旗"));
+  $("task").classList.toggle("engineering",!official(run));
+  const notes=[];
+  if(!runs.some(r=>r.task==="018"&&official(r)))notes.push("未载入 Task 018 正式局记录。当前展示已有来源。");
+  if(run.engineering)notes.push(run.task==="018 · 起点"?"隔离工程夹具 · 只验证修复后的首帧坐标，按预设 4 步停止。":"隔离工程夹具 · 预设特殊敌人、压扁残体和梯子，跳至关键波并清敌。仅验证交接与结算，不计模型成绩。");
+  if(run.engineering&&run.task==="018 · 边界")notes.push("首个入场快照中，矿工和冰车的身体矩形在下一 tick 才与预设起点同步。");
+  if(hard&&result.reason==="permission")notes.push("第 "+result.model_calls+" 次模型调用返回 permission，未取得动作。保留最后确认的棋盘，未判胜负。");
+  $("notice").hidden=!notes.length;
+  txt("notice",notes.join(" "));
+  if(run.engineering)txt("heading","困难模式边界验证");
   const details = run.agent==="llm" ?
     [run.model,run.effort,run.cli_version?"CLI "+run.cli_version:"原配置要求 CLI "+run.legacy_version, result.model_calls+" 次调用尝试"] :
     ["非模型工程验证", run.controller==="test"?"指定动作检查":"按预设卡组切换"];
   if(run.shovels)details.push(run.shovel_offers+" 次决策可铲除","确认铲除 "+run.shovels.length+" 次");
   txt("config",details.concat([pretty(result.steps)+" 步",pretty(result.ticks)+" ticks"]).join("  ·  "));
   $("outcome").className="pill "+result.outcome;
-  txt("outcome",outcome[result.outcome]+"　"+run.frames.at(-1).wave.flags_completed+" / 5 旗");
+  txt("outcome",(run.engineering?"工程终点":outcome[result.outcome])+"　"+run.frames.at(-1).wave.flags_completed+" / "+goal(run)+" 旗");
   txt("reason",(reasons[result.reason]||"停止原因")+" · "+result.reason);
   $("snapshot").replaceChildren();
   run.frames.forEach((f,j)=>{ node($("snapshot"),"option",caption(f)).value=j });
@@ -257,7 +304,7 @@ function show(j,target){
   txt("tick","Tick "+pretty(f.tick));
   txt("revision","Rev "+f.revision);
   const meta=$("progress");meta.replaceChildren();
-  for(const [label,value] of [["阶段",f.stage],["已守",f.wave.flags_completed+" / 5 旗"],["已生成",f.wave.spawned+" / "+f.wave.total+" 波"]]){
+  for(const [label,value] of [["阶段",f.stage],["已守",f.wave.flags_completed+" / "+goal(run)+" 旗"],["已生成",f.wave.spawned+" / "+f.wave.total+" 波"]]){
     const item=node(meta,"span",label+"　");node(item,"b",value);
   }
   const focus=target || run.shovels?.find(d=>d.after_frame===index || d.before_frame===index)?.event || f.plant_action;
@@ -265,6 +312,7 @@ function show(j,target){
   drawBoard(f);
   const d=run.decks[f.choice_index ?? f.deck_index];
   drawDeck(f,d);
+  drawIntel(f,d);
   const origin=$("source");origin.replaceChildren();
   node(origin,"code",run.source+"　快照行 "+f.line+(d?"　卡组行 "+d.line+"　确认行 "+d.confirmed_line:""));
   if(f.plant_action)node(origin,"code","种植动作行 "+f.plant_action.line+" · 槽 "+f.plant_action.slot);
@@ -279,10 +327,16 @@ function drawBoard(f){
   const byCell=Array.from({length:54},()=>({}));
   for(const [r,c,l,type,hp,id] of f.plants)byCell[r*9+c][l]={type,hp,id};
   const cells=[];
+  function effects(r,c){
+    return (f.features||[]).filter(x=>x.row===r&&(x.type==="ice"?x.first_col!==null&&x.first_col<=c:x.col===c));
+  }
+  const debris=(r,c)=>(f.residues||[]).filter(p=>p.row===r&&p.col===c);
   function inspect(i){
     const r=Math.floor(i/9),c=i%9;
     txt("coords",r+" 行 "+c+" 列 · "+(run.terrain[r]==="water"?"水路":"草地"));
     $("layers").replaceChildren();
+    for(const item of effects(r,c))node($("layers"),"small",item.type==="ice"?"冰道 · 不能种植":"已架梯子");
+    for(const p of debris(r,c))node($("layers"),"small",nameOf(p.type)+" · 压扁残体，不占层").title=p.id;
     cells.forEach((b,k)=>b.setAttribute("aria-pressed",String(k===i)));
     for(const [key,title] of Object.entries(layers)){
       const p=byCell[i][key];
@@ -305,6 +359,11 @@ function drawBoard(f){
         m.dataset.layer=layer;m.dataset.id=p.id;
         desc.push(layers[layer]+" "+nameOf(p.type)+" "+p.hp+" HP");
       }
+      for(const x of effects(r,c)){
+        if(x.type==="ice"){cell.classList.add("iced");desc.push("冰道")}
+        else{node(cell,"span","梯","fieldTag");desc.push("梯子")}
+      }
+      if(debris(r,c).length){node(cell,"span","残","fieldTag residue");desc.push("压扁残体")}
       cell.title=desc.join(" · ");cell.setAttribute("aria-label",cell.title);
       cell.onclick=()=>{activeCell=i;inspect(i)};
       cell.onfocus=cell.onmouseenter=()=>inspect(i);
@@ -314,6 +373,32 @@ function drawBoard(f){
   if(activeCell===null)activeCell=richest;
   inspect(activeCell);
   board.onmouseleave=()=>inspect(activeCell);
+}
+function drawIntel(f,d){
+  const street=$("street"),box=$("intel"),rows=$("enemyRows");
+  rows.replaceChildren();street.replaceChildren();box.hidden=!f.zombies;
+  if(!f.zombies)return;
+  function line(label,text){const item=node(street,"div");node(item,"b",label);node(item,"span",text)}
+  const preview=f.phase==="seed_selection"?f.enemy_preview:d?.enemy_preview;
+  line("选卡街头预览",preview?.map(enemyName).join("、")||"未知");
+  if(d)line("全阶段观测",d.observed.map(enemyName).join("、")||"还未观测到敌人");
+  node(street,"small","预览仅为当时街头展示的种类。全阶段观测汇总该段所有决策快照，可能包含此刻之后的记录，也可能漏掉短暂出现的敌人。");
+  txt("enemyCount","当前敌人快照 · "+f.zombies.length);
+  const features=f.features.map(x=>x.type==="ladder"?"梯子 ("+x.row+","+x.col+")":
+    "冰道 · 行 "+x.row+"　"+x.left_px+"–"+x.right_px+" px"+(x.first_col===null?"（未覆盖格子）":"（列 "+x.first_col+"–8）"));
+  const mowers={available:"就位",running:"行进",spent:"耗尽",rolling_in:"进场"};
+  features.push("小推车 · "+(f.mowers.map(([r,s])=>r+" 行"+(mowers[s]||s)).join("、")||"当前不可见"));
+  if(f.residues.length)features.push("压扁残体 "+f.residues.length+" 株，不计入在场数");
+  txt("terrainNote",features.join("　/　"));
+  for(const z of [...f.zombies].sort((a,b)=>a.row-b.row||a.body_col-b.body_col)){
+    const row=node(rows,"div","","enemyRow"+(z.type==="digger"?" special":""));
+    row.title=z.id+" · "+z.type+" · "+z.state+" · x="+z.body_x_px+" px";
+    node(row,"b",z.row+" 行　"+enemyName(z.type));
+    node(row,"span","中心列 "+z.body_col+"　"+(z.facing==="right"?"朝右 →":"← 朝左"));
+    node(row,"span",spaces[z.space]+" · "+(mining[z.state]||z.state)+(z.eating?" · 啃食":"")+(z.chilled?" · 减速":""));
+    const h=z.health;
+    node(row,"small","身体 "+h.body+" · 头盔 "+h.helmet+" · 盾 "+h.shield+" · 飞行 HP "+h.flying);
+  }
 }
 function drawDeck(f,d){
   const cards=$("cards"),ch=$("changes");
@@ -348,8 +433,10 @@ function drawDeck(f,d){
 runs.forEach((r,i)=>{
   const button=node($("runs"),"button","","run");
   const top=node(button,"span","Task "+r.task);
-  node(top,"span",r.frames.at(-1).wave.flags_completed+" / 5 旗");
-  node(button,"strong",r.result.reason==="cli_version"?"自主选卡尝试":roles[r.controller]);
+  button.dataset.test=String(!official(r));
+  node(top,"span",r.frames.at(-1).wave.flags_completed+" / "+goal(r)+" 旗");
+  node(button,"small",sourceName(r)+(r.engineering?" · 加速夹具":"")).style.color="inherit";
+  node(button,"strong",r.engineering?"困难模式边界验证":r.result.reason==="cli_version"?"自主选卡尝试":roles[r.controller]);
   node(button,"span",r.result.reason==="cli_version"?"版本错误 · 未产生模型选择":
     (r.result.reason==="winter_verified"?"冰西瓜升级验证":r.controller==="test"?"工程短流程":outcome[r.result.outcome])+" · "+r.frames.length+" 个节点");
   button.onclick=()=>chooseRun(i);
@@ -357,7 +444,8 @@ runs.forEach((r,i)=>{
 $("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
 $("first").onclick=()=>show(0);$("last").onclick=()=>show(run.frames.length-1);
 $("snapshot").onchange=e=>show(e.target.value);$("timeline").oninput=e=>show(e.target.value);
-chooseRun(0);
+const primary=runs.findIndex(r=>r.task==="018"&&official(r));
+chooseRun(primary>=0?primary:Math.max(0,runs.findIndex(official)));
 </script>
 </body>
 </html>

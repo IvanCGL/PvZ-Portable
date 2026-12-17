@@ -6,9 +6,15 @@ from .transport import require, same_json
 FIXTURES = {1: "adventure_smoke", 4: "adventure_multi_lane", 21: "adventure_pool"}
 POOL_DECK = ("peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater")
 SURVIVAL = "pool_survival_normal"
+HARD = "pool_survival_hard"
+SURVIVAL_MODES = (SURVIVAL, HARD)
+HARD_TYPES = frozenset("""normal flag conehead pole_vaulter buckethead newspaper screen_door football
+dancer backup_dancer ducky_tube snorkel zamboni bobsled dolphin_rider jack_in_the_box balloon digger
+pogo ladder catapult gargantuar imp""".split())
 SURVIVAL_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_fixed_10"}
 SURVIVAL_DECK = POOL_DECK + ("cattail", "gatling_pea", "tall_nut", "jalapeno")
 AGENT_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_agent_10"}
+HARD_FIXTURE = dict(AGENT_FIXTURE, mode=HARD)
 CANDIDATES = tuple(sorted(SURVIVAL_DECK + ("twin_sunflower", "torchwood", "snow_pea", "melon_pult",
                                            "winter_melon", "pumpkin")))
 SHOP_SEEDS = ("gatling_pea", "twin_sunflower", "gloom_shroom", "cattail", "winter_melon",
@@ -32,7 +38,8 @@ def step_args(obs, action, ticks):
 def check_hello(result, state):
     for key in ("engine_version", "engine_build"):
         require(isinstance(result.get(key), str) and result[key], f"Missing {key}")
-    require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL])
+    require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL],
+                                                                   ["adventure", SURVIVAL, HARD])
             and result.get("adventure_levels") == list(FIXTURES)
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") in (["plant", "wait", "collect_sun"],
@@ -42,25 +49,62 @@ def check_hello(result, state):
             f"Unexpected handshake capabilities: {result!r}")
 
 
+def check_hard(obs):
+    board, wave = obs["board"], obs["wave"]
+    require(obs.get("observation_version") == "pool-hard-v1" and obs.get("loadout_control") == "agent"
+            and (board["rows"], board["cols"]) == (6, 9) and wave["target_flags"] == 10
+            and type(wave["target_flags"]) is int, "Wrong Hard fixture or version")
+    require(isinstance(board["features"], list), "Expected features")
+    for item in board["features"]:
+        require(type(item["row"]) is int and 0 <= item["row"] < 6, "Invalid feature row")
+        if item["type"] == "ladder":
+            require(type(item["col"]) is int and 0 <= item["col"] < 9, "Invalid ladder")
+        else:
+            col = item["first_col"]
+            require(item["type"] == "ice" and type(item["left_px"]) is int
+                    and 0 <= item["left_px"] < item["right_px"] == 800
+                    and (col is None or type(col) is int and 0 <= col < 9), "Invalid ice track")
+    for z in obs["zombies"]:
+        require(z["type"] in HARD_TYPES and z["facing"] in ("left", "right")
+                and z["space"] in ("ground", "underground", "air", "submerged", "off_ground")
+                and type(z["eating"]) is bool and type(z["chilled"]) is bool and 0 <= z["row"] < 6,
+                "Invalid Hard zombie")
+    links = {p["id"]: (p["row"], p["col"], {"pumpkin": "armor", "lily_pad": "base"}.get(p["type"], "main"))
+             for p in obs["plants"] if p["state"] != "squished"}
+    for r, row in enumerate(board["occupancy"]):
+        for c, cell in enumerate(row):
+            for layer, uid in cell.items():
+                if uid is not None:
+                    require(links.pop(uid, None) == (r, c, layer), "Invalid occupied layer")
+    require(not links, "Non-residue without a layer")
+
+
 def check_types(obs):
     def integers(obj, *fields):
         require(all(type(obj[key]) is int for key in fields), f"Expected integer fields {fields}")
 
     integers(obs, "tick", "revision")
-    survival = obs["mode"] == SURVIVAL
+    survival = obs["mode"] in SURVIVAL_MODES
     if survival:
         integers(obs, "survival_stage")
         integers(obs["wave"], "flags_completed")
         stage, wave, phase = obs["survival_stage"], obs["wave"], obs["phase"]
-        flags = wave["flags_completed"]
+        integers(wave, "spawned", "total")
+        flags, spawned = wave["flags_completed"], wave["spawned"]
+        per = 2 if obs["mode"] == HARD else 1
+        # Native GetSurvivalFlagsCompleted withholds a freshly spawned flag
+        # until the next wave, repick countdown or final reward fade.
+        base = stage * per
+        live = base + max(0, spawned - 1) // 10
         require(obs["adventure_level"] is None and 0 <= stage < 5
-                and wave["total"] == 10 and 0 <= wave["spawned"] <= 10
-                and flags in (stage, stage + 1)
-                and (flags == stage or wave["spawned"] == 10)
-                and (phase != "playing" or flags == stage)
-                and (phase != "stage_transition" or 1 <= flags <= 4)
-                and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == 10)
-                and (phase != "won" or flags == 5), "Invalid Survival progress")
+                and wave["total"] == 10 * per and 0 <= spawned <= wave["total"]
+                and (flags == live or phase in ("stage_transition", "finishing", "won")
+                     and spawned == wave["total"] and flags == base + per)
+                and (phase not in ("seed_selection", "starting") or spawned == 0)
+                and (phase != "stage_transition" or stage < 4 and flags == base + per
+                     or stage > 0 and not spawned and flags == base)
+                and (phase not in ("finishing", "won") or stage == 4 and spawned == wave["total"])
+                and (phase != "won" or flags == 5 * per), "Invalid Survival progress")
     else:
         integers(obs, "adventure_level")
         require(obs["mode"] == "adventure" and obs["adventure_level"] in FIXTURES, "Invalid Adventure level")
@@ -99,14 +143,20 @@ def check_types(obs):
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
+    if obs["mode"] == HARD:
+        check_hard(obs)
     autonomous = survival and obs.get("loadout_control") == "agent"
     if autonomous:
         selection = obs["seed_selection"]
         deck = [card["seed"] for card in obs["seed_packets"]]
         if phase == "seed_selection":
+            preview = selection["enemy_preview"]
+            require(preview is None or obs["mode"] == HARD and isinstance(preview, list) and preview
+                    and all(name in HARD_TYPES for name in preview) and preview == sorted(set(preview)),
+                    "Invalid street preview")
             require(not deck and selection["count"] == 10 and selection["distinct"] is True
                     and selection["ordered"] is True and selection["imitater"] is False
-                    and selection["enemy_preview"] is None and flags == stage
+                    and flags == base
                     and (valid_deck(selection["previous"]) if stage else selection["previous"] == [])
                     and tuple(c["seed"] for c in selection["candidates"]) == CANDIDATES,
                     "Invalid selection boundary")
@@ -184,15 +234,15 @@ def valid_action(action):
 def check_shovel_actions(obs, actions):
     ids = [a["target_id"] for a in actions if a["type"] == "shovel"]
     if ids:
-        require(obs["mode"] == SURVIVAL and obs["phase"] == "playing" and obs.get("shovel_available")
-                and ids == sorted(set(ids)) and set(ids) <= {p["id"] for p in obs["plants"]}
+        require(obs["mode"] in SURVIVAL_MODES and obs["phase"] == "playing" and obs.get("shovel_available")
+                and ids == sorted(set(ids)) and set(ids) <= {p["id"] for p in obs["plants"] if p["state"] != "squished"}
                 and all(a["type"] == "shovel" for a in actions[-len(ids):]), "Invalid shovel targets")
 
 
 def check_shovel_event(old, new, action, events):
     target = action["target_id"]
     plant = next((p for p in old["plants"] if p["id"] == target), None)
-    require(old["mode"] == SURVIVAL and old["phase"] == "playing" and old.get("shovel_available")
+    require(old["mode"] in SURVIVAL_MODES and old["phase"] == "playing" and old.get("shovel_available")
             and plant and len(events) == 1 and all(p["id"] != target for p in new["plants"]),
             "Unconfirmed shovel")
     cell = old["board"]["occupancy"][plant["row"]][plant["col"]]
@@ -223,11 +273,12 @@ def check_step(old, result, ticks, action=None):
     else:
         require(all(old["phase"] in ("seed_selection", "starting") and e["type"] == "warning_accepted"
                     and isinstance(e["key"], str) for e in result["events"]), "Unexpected step event")
-    survival = old["mode"] == SURVIVAL
+    survival = old["mode"] in SURVIVAL_MODES
     if survival:
         change = new["survival_stage"] - old["survival_stage"]
         flags = old["wave"]["flags_completed"]
-        require(new["mode"] == SURVIVAL and change in (0, 1)
+        per = 2 if old["mode"] == HARD else 1
+        require(new["mode"] == old["mode"] and change in (0, 1)
                 and (not change or old["phase"] == "stage_transition")
                 and flags <= new["wave"]["flags_completed"] <= flags + 1
                 and (change or old["wave"]["spawned"] <= new["wave"]["spawned"]),
@@ -244,17 +295,17 @@ def check_step(old, result, ticks, action=None):
                 "Missing Survival settlement")
         stop = "terminal"
     elif survival and old["phase"] == "playing" and new["phase"] == "stage_transition":
-        require(new["wave"]["flags_completed"] == old["survival_stage"] + 1, "Missing defended flag")
+        require(new["wave"]["flags_completed"] == (old["survival_stage"] + 1) * per, "Missing defended flag")
         stop = "stage_transition"
     elif autonomous and old["phase"] == "stage_transition" and new["phase"] == "seed_selection":
-        require(new["survival_stage"] == flags, "Wrong selection stage")
+        require(new["survival_stage"] * per == flags, "Wrong selection stage")
         stop = "seed_selection"
     elif autonomous and old["phase"] in ("seed_selection", "starting") and new["phase"] == "starting":
         require(executed == ticks, "Short selection animation")
         stop = "budget"
     elif survival and new["phase"] == "playing" and (
             old["phase"] in ("seed_selection", "starting") if autonomous else old["phase"] == "stage_transition"):
-        require(new["survival_stage"] == flags, "Wrong stage after repick")
+        require(new["survival_stage"] * per == flags, "Wrong stage after repick")
         stop = "stage_started"
     elif new["phase"] == "finishing" and old["phase"] == "playing":
         stop = "finishing"

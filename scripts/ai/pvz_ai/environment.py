@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
-from .protocol import (AGENT_FIXTURE, CANDIDATES, POOL_DECK, SHOP_SEEDS, SURVIVAL, SURVIVAL_DECK, SURVIVAL_FIXTURE,
+from .protocol import (AGENT_FIXTURE, CANDIDATES, HARD, HARD_FIXTURE, POOL_DECK, SHOP_SEEDS,
+                       SURVIVAL_MODES, SURVIVAL_DECK, SURVIVAL_FIXTURE,
                        check_hello, check_shovel_actions, check_step, check_types, fixture_for_level,
                        step_args, valid_action)
 from .transport import Game, ProtocolError, require, same_json
@@ -26,14 +27,16 @@ class Environment:
     engineering_fixture = None
 
     def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed"):
-        if loadout not in ("fixed", "agent") or loadout == "agent" and mode != SURVIVAL:
-            raise ValueError("Agent selection requires Pool Survival Normal")
-        if mode == SURVIVAL and level is None:
-            self._fixture = dict(AGENT_FIXTURE if loadout == "agent" else SURVIVAL_FIXTURE)
+        if loadout not in ("fixed", "agent") or loadout == "agent" and mode not in SURVIVAL_MODES:
+            raise ValueError("Agent selection requires Pool Survival")
+        if mode == HARD and loadout != "agent":
+            raise ValueError("Pool Hard requires autonomous selection")
+        if mode in SURVIVAL_MODES and level is None:
+            self._fixture = dict(AGENT_FIXTURE if loadout == "agent" else SURVIVAL_FIXTURE, mode=mode)
         elif mode == "adventure":
             self._fixture = fixture_for_level(1 if level is None else level)
         else:
-            raise ValueError("Select Adventure with a level or Pool Survival Normal without one")
+            raise ValueError("Select Adventure with a level or Pool Survival without one")
         self.executable = Path(executable).resolve()
         self.resources = Path(resources).resolve()
         self._session = self._game = self._snapshot = None
@@ -46,12 +49,14 @@ class Environment:
     @property
     def config(self):
         config = {"protocol": 1, "fixture": dict(self._fixture), "engine_seed": None}
-        if self._fixture["mode"] == SURVIVAL:
+        if self._fixture["mode"] in SURVIVAL_MODES:
             config["fixture_setup"] = dict(finished_adventure=1, fixed_deck=list(SURVIVAL_DECK),
                                            selection="fixture", slots=10, unlocked_seeds=49,
                                            purchases={**dict.fromkeys(SHOP_SEEDS, 1), "packet_upgrade": 4})
-            if self._fixture == AGENT_FIXTURE:
+            if self._fixture in (AGENT_FIXTURE, HARD_FIXTURE):
                 config["fixture_setup"].update(fixed_deck=None, selection="agent", candidates=list(CANDIDATES))
+            if self._fixture == HARD_FIXTURE:
+                config["fixture_setup"].update(target_flags=10, stages=5, waves_per_stage=20)
         elif self._fixture["level"] == 21:
             config["fixture_setup"] = {"first_adventure": True, "fixed_deck": list(POOL_DECK),
                                        "purchases": [], "selection": "fixture"}
@@ -132,8 +137,9 @@ class Environment:
             require(result.get("engineering_fixture") == self.engineering_fixture,
                     "Engineering fixture and game binary do not match")
             require(self._fixture["mode"] in result["modes"], "Worker lacks requested mode")
-            if self._fixture == AGENT_FIXTURE:
-                require(self._fixture["fixture"] in result.get("survival_fixtures", [])
+            if self._fixture in (AGENT_FIXTURE, HARD_FIXTURE):
+                key = "hard_fixtures" if self._fixture == HARD_FIXTURE else "survival_fixtures"
+                require(self._fixture["fixture"] in result.get(key, [])
                         and "select_seeds" in result["step_actions"], "Worker lacks agent loadouts")
         elif command == "get_legal_actions":
             require(old is not None and result["episode_id"] == old["episode_id"]
@@ -149,12 +155,12 @@ class Environment:
             expected = args if command == "reset" else self._fixture
             require(obs["mode"] == expected["mode"] and obs["adventure_level"] == expected.get("level"),
                     "Unexpected fixture")
-            require((obs.get("loadout_control") == "agent") == (expected == AGENT_FIXTURE), "Loadout mismatch")
+            require((obs.get("loadout_control") == "agent") == (expected in (AGENT_FIXTURE, HARD_FIXTURE)), "Loadout mismatch")
             if command == "reset":
                 require(result["seed"] is None and obs["revision"] == 0 and obs["phase"] == (
-                        "seed_selection" if expected == AGENT_FIXTURE else "playing")
+                        "seed_selection" if expected in (AGENT_FIXTURE, HARD_FIXTURE) else "playing")
                         and (not old or old["episode_id"] != obs["episode_id"]), "Invalid reset")
-                if expected["mode"] == SURVIVAL:
+                if expected["mode"] in SURVIVAL_MODES:
                     require(obs["survival_stage"] == 0 and obs["wave"]["spawned"] == 0
                             and not obs["plants"] and obs["sun"] == {"balance": 50, "pending": 0},
                             "Unexpected Survival reset")

@@ -224,12 +224,14 @@ public:
 		{
 			const auto fixture = args.value("fixture", Json());
 			const auto level = args.value("level", Json());
-			const bool pool = args.size() == 2 && args.value("mode", Json()) == "pool_survival_normal" &&
-				(fixture == "pool_survival_fixed_10" || fixture == "pool_survival_agent_10");
+			const auto mode = args.value("mode", Json());
+			const bool pool = args.size() == 2 && (
+				(mode == "pool_survival_normal" && (fixture == "pool_survival_fixed_10" || fixture == "pool_survival_agent_10")) ||
+				(mode == "pool_survival_hard" && fixture == "pool_survival_agent_10"));
 			if (!pool && (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
 				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane") ||
 					(level == 21 && fixture == "adventure_pool"))))
-				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure level and fixture or pool_survival_normal with a supported ten-card fixture.");
+				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard requires pool_survival_agent_10.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -256,7 +258,8 @@ public:
 					mAdventure.autonomous = args["fixture"] == "pool_survival_agent_10";
 					mAdventure.ticks = args["mode"] == "adventure" ?
 						mApp->ResetAIEpisode(GAMEMODE_ADVENTURE, args["level"].get<int>()) :
-						mApp->ResetAIEpisode(GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0, mAdventure.autonomous);
+						mApp->ResetAIEpisode(args["mode"] == "pool_survival_hard" ?
+							GAMEMODE_SURVIVAL_HARD_STAGE_3 : GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0, mAdventure.autonomous);
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
@@ -292,10 +295,13 @@ public:
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
 #ifdef PVZP_AI_SHOVEL_TEST
 			{"engineering_fixture", "shovel_layers"},
+#elif defined(PVZP_AI_HARD_TEST)
+			{"engineering_fixture", "hard_boundaries"},
 #endif
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
-			{"modes", Json::array({"adventure", "pool_survival_normal"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"modes", Json::array({"adventure", "pool_survival_normal", "pool_survival_hard"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"hard_fixtures", Json::array({"pool_survival_agent_10"})},
 			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10"})},
 			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds", "shovel"})}, {"max_step_ticks", MaxStepTicks}});
 	}
@@ -363,7 +369,7 @@ private:
 		const int count = args["n_ticks"].get<int>();
 		const auto phase = mAdventure.State(*mApp);
 		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)) ||
-			(shovel && (phase != "playing" || mApp->mGameMode != GAMEMODE_SURVIVAL_NORMAL_STAGE_3)))
+			(shovel && (phase != "playing" || !mApp->IsSurvivalMode())))
 			return Error(id, "WRONG_STATE", "Action unavailable in this phase.");
 		Json shovelEvent;
 		if (select)

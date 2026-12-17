@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Build a self-contained Pool Normal review from local traces or the small published JSON."""
+"""Build a self-contained Pool Survival review from local traces or the small published JSON."""
 
 import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
 
-from read_trajectory import SURVIVAL, check, read_episodes
+from read_trajectory import HARD, SURVIVAL_MODES, check, read_episodes
+from summarize_survival import combat_changes
 
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("018", "task018/game.jsonl"),
+    ("018 · 边界", "task018/engineering-1.jsonl"),
+    ("018 · 起点", "task018/engineering-2.jsonl"),
     ("017", "task017/game.jsonl"),
     ("017 · 草地", "task017/grass.jsonl"),
     ("017 · 分层", "task017/layers.jsonl"),
@@ -41,15 +45,26 @@ def frame(obs, line, label, deck_index):
                     plant = entities.pop(uid)
                     check((r, c) == (plant["row"], plant["col"]), "Plant location mismatch")
                     plants.append([r, c, layer, plant["type"], plant["hp"], uid])
-    check(not entities, "Unplaced plant")
+    extra = {}
+    if obs["mode"] == HARD:
+        check(all(p["state"] == "squished" for p in entities.values()), "Unplaced live plant")
+        extra = dict(features=obs["board"]["features"], zombies=obs["zombies"],
+                     residues=list(entities.values()), mowers=[[m["row"], m["state"]] for m in obs["mowers"]])
+        if obs["phase"] == "seed_selection":
+            extra["enemy_preview"] = obs["seed_selection"]["enemy_preview"]
+    else:
+        check(not entities, "Unplaced plant")
     return dict(line=line, labels=[label], tick=obs["tick"], revision=obs["revision"],
                 phase=obs["phase"], stage=obs["survival_stage"], wave=obs["wave"], sun=obs["sun"],
-                slots=packet_order(obs), deck_index=deck_index, plants=plants)
+                slots=packet_order(obs), deck_index=deck_index, plants=plants, **extra)
 
 
 def loadout(obs, order, previous, source_line, confirmed_line):
     check(len(set(order)) == len(order) == 10, "Expected ten distinct seeds")
-    return dict(stage=obs["survival_stage"], line=source_line, confirmed_line=confirmed_line,
+    extra = {}
+    if obs["mode"] == HARD:
+        extra = dict(enemy_preview=obs["seed_selection"]["enemy_preview"], observed=[])
+    return dict(stage=obs["survival_stage"], line=source_line, **extra, confirmed_line=confirmed_line,
                 order=order, previous=previous, added=[s for s in order if s not in previous],
                 removed=[s for s in previous if s not in order],
                 moved={s: [previous.index(s), i] for i, s in enumerate(order)
@@ -67,6 +82,7 @@ def extract(path, task):
     deck_index = None
     seen = set()
     first_plant = set()
+    water_bucket = None
 
     def save(label):
         if frames and frames[-1]["line"] == line:
@@ -81,7 +97,13 @@ def extract(path, task):
             if row["kind"] == "episode_start":
                 start = row
                 obs, line = start["initial"], number
-                check(obs and obs["mode"] == SURVIVAL, "A confirmed Pool Normal reset is required")
+                check(obs and obs["mode"] in SURVIVAL_MODES, "A confirmed Pool Survival reset is required")
+                hard = obs["mode"] == HARD
+                if hard:
+                    check((start["agent"] == "llm" and "engineering_fixture" not in start["engine"])
+                          or (start["agent"] == "hard_test" and
+                              start["engine"].get("engineering_fixture") == "hard_boundaries"),
+                          "Unknown Hard controller")
                 fixed = start["fixture_setup"]["selection"] == "fixture"
                 if fixed:
                     decks.append(loadout(obs, packet_order(obs), [], line, line))
@@ -118,7 +140,56 @@ def extract(path, task):
                     seed = packet_order(obs)[action["slot"]]
                     used = decks[deck_index]["planted"]
                     used[seed] = used.get(seed, 0) + 1
+                highlights = []
+                if hard:
+                    if deck_index is not None:
+                        deck = decks[deck_index]
+                        deck["observed"] = sorted(set(deck["observed"]) | {z["type"] for z in new["zombies"]})
+                    if start["agent"] == "llm":
+                        if new["wave"]["spawned"] == 10:
+                            highlights.append("first_flag_wave")
+                        if new["wave"]["flags_completed"] == 1:
+                            highlights.append("first_flag")
+                        if action["type"] == "plant" and packet_order(obs)[action["slot"]] == "cattail":
+                            highlights.append("first_cattail")
+                        # Follow one water-lane bucket across confirmed states, never infer a kill.
+                        armored = {z["id"] for z in obs["zombies"]
+                                   if z["type"] == "buckethead" and z["health"]["helmet"] > 0
+                                   and obs["board"]["terrain"][z["row"]][0] == "water"}
+                        for z in new["zombies"]:
+                            if water_bucket is None and z["id"] in armored and z["health"]["helmet"] <= 0:
+                                water_bucket = z["id"]
+                                save("water_armor")
+                                highlights.append("water_unarmored")
+                            if z["id"] == water_bucket and z["state"] == "dying":
+                                highlights.append("water_dying")
+                    lost, hurt, mowers = combat_changes(obs, new, action)
+                    if "loss" not in seen and lost:
+                        save("before_loss")
+                        highlights.append("loss")
+                    if ("rear" not in seen and any(p["col"] < 2 for p in lost + hurt)):
+                        save("before_rear")
+                        highlights.append("rear")
+                    if "mower" not in seen and mowers and new["phase"] == "playing":
+                        highlights.append("mower")
+                    for z in new["zombies"]:
+                        if z["type"] == "digger" and z["state"].startswith("digger_"):
+                            highlights.append(z["state"])
+                        elif z["type"] in ("balloon", "gargantuar", "imp", "dolphin_rider", "zamboni",
+                                           "jack_in_the_box", "pogo", "ladder", "catapult", "bobsled"):
+                            highlights.append(z["type"])
+                    for item in new["board"]["features"]:
+                        if item["type"] == "ice" and item["first_col"] is not None:
+                            highlights.append("ice")
+                        elif item["type"] == "ladder":
+                            highlights.append("placed_ladder")
+                    if any(p["state"] == "squished" for p in new["plants"]):
+                        highlights.append("squished")
                 obs, line = new, number
+                for key in highlights:
+                    if key not in seen:
+                        seen.add(key)
+                        save(key)
                 reason = row["stop_reason"]
                 if reason == "stage_transition":
                     save("handoff")
@@ -162,9 +233,12 @@ def extract(path, task):
                         save(key)
         save("last")
     cfg = start["config"]
+    extra = dict(mode=HARD, engineering=start["engine"].get("engineering_fixture"),
+                 observation_version=start["initial"]["observation_version"]) if hard else {}
     return dict(task=task, source=f"logs/{path.parent.name}/{path.name}", sha256=digest.hexdigest(),
                 run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
-                controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test"}.get(start["agent"], "model"),
+                controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test",
+                                                   "hard_test": "test"}.get(start["agent"], "model"), **extra,
                 **({"shovels": shovels, "shovel_offers": shovel_offers}
                    if "shovel" in start["engine"].get("step_actions", []) else {}),
                 cli_version=cfg.get("cli_version", cfg.get("version") if result["reason"] != "cli_version" else None),
@@ -178,7 +252,8 @@ def extract(path, task):
 
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
-                runs=[extract(root / name, task) for task, name in sources])
+                runs=[extract(root / name, task) for task, name in sources
+                      if not task.startswith("018") or (root / name).exists()])
 
 
 def dump(data):

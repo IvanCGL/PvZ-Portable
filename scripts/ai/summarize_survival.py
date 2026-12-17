@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read a completed single-episode Pool Normal trajectory. Never starts a game or model."""
+"""Read a completed single-episode Pool Survival trajectory. Never starts a game or model."""
 
 import argparse
 from collections import Counter
@@ -8,8 +8,12 @@ import json
 from pathlib import Path
 from statistics import median
 
-from read_trajectory import SURVIVAL, check, equal, read_episodes
+from read_trajectory import HARD, SURVIVAL_MODES, check, equal, read_episodes
 from pvz_ai.llm_prompt import build_input
+
+
+def living(obs):
+    return (p for p in obs["plants"] if p["state"] != "squished")
 
 
 def snapshot(obs):
@@ -18,7 +22,7 @@ def snapshot(obs):
     return dict(tick=obs["tick"], revision=obs["revision"], stage=obs["survival_stage"],
                 phase=obs["phase"], wave=obs["wave"], sun=obs["sun"],
                 plants=sorted([p["row"], p["col"], layers[p["id"]], p["type"], p["hp"], p["id"]]
-                              for p in obs["plants"]),
+                              for p in living(obs)),
                 packets=[[p["seed"], p["active"], p["cooldown_ticks"]] for p in obs["seed_packets"]],
                 mowers=sorted([m["row"], m["state"], m["id"]] for m in obs["mowers"]))
 
@@ -32,7 +36,7 @@ def stage_start(obs):
 def stage_end(stage, obs, duration):
     stage.update(wall_s=round(duration, 4), call_s=round(stage["call_s"], 4),
                  end_sun=obs["sun"], end_tick=obs["tick"], wave=obs["wave"], phase=obs["phase"],
-                 remaining=Counter(p["type"] for p in obs["plants"]),
+                 remaining=Counter(p["type"] for p in living(obs)),
                  mowers=sorted(m["row"] for m in obs["mowers"]))
 
 
@@ -43,7 +47,8 @@ UPGRADES = {"cattail": ("base", "lily_pad"), "gatling_pea": ("main", "repeater")
 def selection_at(obs):
     spec = obs["seed_selection"]
     return dict(stage=obs["survival_stage"], tick=obs["tick"], revision=obs["revision"], sun=obs["sun"],
-                plants=Counter(p["type"] for p in obs["plants"]), previous=spec["previous"],
+                enemy_preview=spec["enemy_preview"],
+                plants=Counter(p["type"] for p in living(obs)), previous=spec["previous"],
                 carry={c["seed"]: c["carried_ticks"] for c in spec["candidates"] if c["carried_ticks"]},
                 chosen=None, warnings=[])
 
@@ -57,12 +62,51 @@ def confirm_deck(entry, action):
                         if n in previous and previous.index(n) != i})
 
 
+def combat_changes(obs, after, action):
+    """Only confirmed endpoints. An absence does not identify the attacker or its timing."""
+    replaced = action.get("target_id")
+    if action["type"] == "plant":
+        seed = obs["seed_packets"][action["slot"]]["seed"]
+        if seed in UPGRADES:
+            layer, _ = UPGRADES[seed]
+            replaced = obs["board"]["occupancy"][action["row"]][action["col"]][layer]
+    current = {p["id"]: p for p in living(after)}
+    old = {p["id"]: p for p in living(obs)
+           if p["id"] != replaced and p["type"] not in ("jalapeno", "cherry_bomb")}
+    lost = [p for uid, p in old.items() if uid not in current]
+    hurt = [p for uid, p in old.items() if uid in current and current[uid]["hp"] < p["hp"]]
+    mowers = {m["id"]: m["state"] for m in after["mowers"]}
+    changes = [(m["row"], m["state"], mowers.get(m["id"])) for m in obs["mowers"]
+               if m["state"] != mowers.get(m["id"])]
+    return lost, hurt, changes
+
+
+def record_combat(stage, obs, after, action):
+    types = stage.setdefault("observed", {})
+    miners = stage.setdefault("digger_states", {})
+    for z in after["zombies"]:
+        types.setdefault(z["type"], after["tick"])
+        if z["type"] == "digger":
+            miners.setdefault(z["state"], [after["tick"], z["row"], z["body_col"], z["facing"]])
+    lost, hurt, changes = combat_changes(obs, after, action)
+    stage.setdefault("absent", Counter()).update(p["type"] for p in lost)
+    if lost or hurt:
+        rear = [p for p in lost + hurt if p["col"] <= 1]
+        if rear:
+            p = rear[0]
+            stage.setdefault("first_rear_change", dict(ticks=[obs["tick"], after["tick"]], plant=p,
+                after=next((q for q in after["plants"] if q["id"] == p["id"]), None)))
+    if changes:
+        stage.setdefault("mower_changes", []).append([obs["tick"], after["tick"], after["phase"], changes])
+
+
 def summarize(path, details=False):
     with path.open(encoding="utf-8") as stream:
         result, = read_episodes(stream)
     sessions, calls, boundaries, stages = set(), [], [], []
     first_lineup, replaced = {}, set()
     usage = {"cached_input_tokens": 0, "reasoning_output_tokens": 0}
+    measured = {}
     digest = sha256()
     with path.open("rb") as stream:
         for line in stream:
@@ -70,12 +114,13 @@ def summarize(path, details=False):
     report = dict(sha256=digest.hexdigest(), result=result, stages=stages, repicks=boundaries)
     with path.open(encoding="utf-8") as stream:
         start = json.loads(next(stream))
-        check(start["fixture"]["mode"] == SURVIVAL, "Expected Pool Normal")
+        check(start["fixture"]["mode"] in SURVIVAL_MODES, "Expected Pool Survival")
         obs = start["initial"]
         if not obs:
             return report
         config = start["config"]
-        report.update(agent=start["agent"], config=config, budgets=start["budgets"],
+        report.update(mode=obs["mode"], engineering=start["engine"].get("engineering_fixture"),
+                      agent=start["agent"], config=config, budgets=start["budgets"],
                       engine_build=start["engine"]["engine_build"], setup=start["fixture_setup"])
         report["intro_ticks"] = obs["tick"]
         autonomous = obs.get("loadout_control") == "agent"
@@ -92,6 +137,14 @@ def summarize(path, details=False):
                 calls.append(row["elapsed_ns"] / 1e9)
                 stage["calls"] += 1
                 stage["call_s"] += calls[-1]
+                for key, amount in (row.get("usage") or {}).items():
+                    if type(amount) is int:
+                        field = measured.setdefault(key, dict(calls=0, subtotal=0))
+                        field["calls"] += 1
+                        field["subtotal"] += amount
+                if row["error"]:
+                    report.setdefault("failures", []).append(dict(call=row["call"], tick=obs["tick"],
+                        reason=row["error"], timing=row.get("timing"), elapsed_s=calls[-1]))
                 for key, subtotal in usage.items():
                     amount = (row.get("usage") or {}).get(key)
                     usage[key] = None if None in (amount, subtotal) else amount + subtotal
@@ -115,6 +168,8 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
+                if obs["mode"] == HARD:
+                    record_combat(stage, obs, row["observation"], action)
                 stage["steps"] += 1
                 stage["actions"][action["type"]] += 1
                 if autonomous:
@@ -158,7 +213,7 @@ def summarize(path, details=False):
                             continue
                         duration = stages[-2]["transition_ticks"] + stage["entry_ticks"]
                         carried = {p[-1] for p in before["plants"]}
-                        kept = [p for p in obs["plants"] if p["id"] in carried]
+                        kept = [p for p in living(obs) if p["id"] in carried]
                         entry.update(retained=len(kept), off_deck=Counter(p["type"] for p in kept
                                                                        if p["type"] not in entry["chosen"]))
                     check(before and before["stage"] + 1 == after["stage"]
@@ -172,7 +227,7 @@ def summarize(path, details=False):
                         boundary.update(before=before, after=after)
                     boundaries.append(boundary)
                     if len(boundaries) == 1:
-                        first_lineup = {p["id"]: p["type"] for p in obs["plants"]}
+                        first_lineup = {p["id"]: p["type"] for p in living(obs)}
                     before = None
                 # Charge the agent's selection and entry to the stage it configures.
                 if row["stop_reason"] == ("seed_selection" if autonomous else "stage_started"):
@@ -189,11 +244,12 @@ def summarize(path, details=False):
     report.update(last_stage=obs["survival_stage"], flags=obs["wave"]["flags_completed"],
                   valid=sum(s["valid"] for s in stages), sessions=len(sessions))
     if boundaries:
-        missing = first_lineup.keys() - {p["id"] for p in obs["plants"]}
+        missing = first_lineup.keys() - {p["id"] for p in living(obs)}
         report["first_handoff"] = dict(initial=len(first_lineup), retained=len(first_lineup)-len(missing),
                                        upgraded=Counter(first_lineup[i] for i in missing & replaced),
                                        other_absent=Counter(first_lineup[i] for i in missing - replaced))
     if calls:
+        report["measured_usage"] = measured
         report["usage_subcounts"] = usage
         report["latency_s"] = dict(mean=sum(calls)/len(calls), median=median(calls), maximum=max(calls))
     if details:

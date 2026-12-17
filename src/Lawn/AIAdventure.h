@@ -32,6 +32,9 @@ struct AIAdventure
 	const char* Advance(LawnApp& app, int count);
 
 private:
+#ifdef PVZP_AI_HARD_TEST
+	int fixtureAge = 0;
+#endif
 	std::vector<SeedType> deck;
 	bool starting = false;
 	nlohmann::json Selection(LawnApp& app) const;

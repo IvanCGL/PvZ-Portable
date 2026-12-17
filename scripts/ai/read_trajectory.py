@@ -18,6 +18,8 @@ def equal(a, b):
 
 
 SURVIVAL = "pool_survival_normal"
+HARD = "pool_survival_hard"
+SURVIVAL_MODES = (SURVIVAL, HARD)
 DECK = ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad",
         "repeater", "cattail", "gatling_pea", "tall_nut", "jalapeno"]
 
@@ -40,7 +42,7 @@ def seed_action(state, names, accept_warnings=True):
 
 def check_shovel(before, after, action, events):
     check(before.get("shovel_available") is True and before["phase"] == "playing"
-          and before["mode"] == SURVIVAL and len(events) == 1, "Unexpected shovel")
+          and before["mode"] in SURVIVAL_MODES and len(events) == 1, "Unexpected shovel")
     event = events[0]
     target = action["target_id"]
     plants = {p["id"]: p for p in before["plants"]}
@@ -69,7 +71,8 @@ def check_survival_boundary(before, after, step, action=None):
     a, b = before["phase"], after["phase"]
     stage, next_stage = before["survival_stage"], after["survival_stage"]
     flags, held = before["wave"]["flags_completed"], after["wave"]["flags_completed"]
-    check(after["mode"] == SURVIVAL and next_stage in (stage, stage + 1)
+    per = 2 if before["mode"] == HARD else 1
+    check(after["mode"] == before["mode"] and next_stage in (stage, stage + 1)
           and (next_stage == stage or a == "stage_transition")
           and flags <= held <= flags + 1, "Invalid Survival continuation")
     agent = before.get("loadout_control") == "agent"
@@ -84,16 +87,16 @@ def check_survival_boundary(before, after, step, action=None):
     if b == "lost" or (a, b) == ("finishing", "won"):
         reason = "terminal"
     elif (a, b) == ("playing", "stage_transition"):
-        check(held == stage + 1, "Missing intermediate flag")
+        check(held == (stage + 1) * per, "Missing intermediate flag")
         reason = "stage_transition"
     elif agent and (a, b) == ("stage_transition", "seed_selection"):
-        check(next_stage == held == flags and not after["wave"]["spawned"], "Invalid repick")
+        check(next_stage * per == held == flags and not after["wave"]["spawned"], "Invalid repick")
         reason = "seed_selection"
     elif agent and a in ("seed_selection", "starting") and b == "starting":
         check(step["executed_ticks"] == step["requested_ticks"], "Short entry step")
         reason = "budget"
     elif b == "playing" and (a in ("seed_selection", "starting") if agent else a == "stage_transition"):
-        check(next_stage == flags, "Wrong stage after chooser")
+        check(next_stage * per == flags, "Wrong stage after chooser")
         reason = "stage_started"
     elif (a, b) == ("playing", "finishing"):
         reason = "finishing"
@@ -106,11 +109,21 @@ def check_survival_boundary(before, after, step, action=None):
 def check_spatial_state(state):
     """Validate native geometry and the one-to-one occupancy links in a live-format snapshot."""
     board = state["board"]
-    survival = state.get("mode") == SURVIVAL
+    survival = state.get("mode") in SURVIVAL_MODES
     pool = state["adventure_level"] == 21 or survival
     if survival:
         stage, wave, phase = state["survival_stage"], state["wave"], state["phase"]
         flags = wave["flags_completed"]
+        per = 2 if state["mode"] == HARD else 1
+        base = stage * per
+        if state["mode"] == HARD:
+            check(state.get("observation_version") == "pool-hard-v1" and wave["target_flags"] == 10
+                  and state.get("loadout_control") == "agent", "Invalid Hard metadata")
+            for item in board["features"]:
+                check(0 <= item["row"] < 6 and (
+                    item["type"] == "ladder" and 0 <= item["col"] < 9
+                    or item["type"] == "ice" and 0 <= item["left_px"] < item["right_px"] == 800
+                    and (item["first_col"] is None or 0 <= item["first_col"] < 9)), "Wrong field feature")
         deck = DECK
         if phase in ("starting", "seed_selection"):
             check(state.get("loadout_control") == "agent", "Unexpected selection phase")
@@ -118,8 +131,12 @@ def check_spatial_state(state):
             sel = state["seed_selection"]
             deck = [c["seed"] for c in state["seed_packets"]]
             if phase == "seed_selection":
-                check(deck == [] and flags == stage and sel["count"] == 10 and sel["distinct"] is True
-                      and sel["ordered"] is True and sel["imitater"] is False and sel["enemy_preview"] is None
+                preview = sel["enemy_preview"]
+                check(preview is None or state["mode"] == HARD and isinstance(preview, list) and preview
+                      and all(isinstance(t, str) for t in preview) and preview == sorted(set(preview)),
+                      "Invalid street preview")
+                check(deck == [] and flags == base and sel["count"] == 10 and sel["distinct"] is True
+                      and sel["ordered"] is True and sel["imitater"] is False
                       and (valid_names(sel["previous"], CANDIDATES) if stage else sel["previous"] == [])
                       and [c["seed"] for c in sel["candidates"]] == CANDIDATES, "Invalid chooser")
                 for c in sel["candidates"]:
@@ -130,12 +147,15 @@ def check_spatial_state(state):
             else:
                 check(sel is None and valid_names(deck, CANDIDATES), "Invalid active deck")
         check(state["adventure_level"] is None and 0 <= stage <= 4
-              and wave["total"] == 10 and 0 <= wave["spawned"] <= 10
-              and flags in (stage, stage + 1) and (flags == stage or wave["spawned"] == 10)
-              and (phase != "playing" or flags == stage)
-              and (phase != "stage_transition" or 1 <= flags <= 4)
-              and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == 10)
-              and (phase != "won" or flags == 5)
+              and wave["total"] == 10 * per and 0 <= wave["spawned"] <= wave["total"]
+              and (flags == base + max(0, wave["spawned"] - 1) // 10
+                   or phase in ("finishing", "stage_transition", "won")
+                   and wave["spawned"] == wave["total"] and flags == base + per)
+              and (phase not in ("starting", "seed_selection") or wave["spawned"] == 0)
+              and (phase != "stage_transition" or stage < 4 and flags == base + per
+                   or stage > 0 and not wave["spawned"] and flags == base)
+              and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == wave["total"])
+              and (phase != "won" or flags == 5 * per)
               and state["terminal"]["done"] == (phase in ("won", "lost"))
               and [(s["slot"], s["seed"]) for s in state["seed_packets"]] == list(enumerate(deck)),
               "Wrong Survival progress or deck")
@@ -145,11 +165,15 @@ def check_spatial_state(state):
     check(grid == dict(left_px=40, top_px=80, cell_width_px=80, cell_height_px=85 if pool else 100)
           and board["rows"] == (6 if pool else 5) and board["cols"] == 9, "Unexpected board geometry")
     for z in state["zombies"]:
+        if state.get("mode") == HARD:
+            check(z["facing"] in ("left", "right") and type(z["chilled"]) is type(z["eating"]) is bool
+                  and z["space"] in ("air", "ground", "underground", "submerged", "off_ground"),
+                  "Invalid zombie space or facing")
         check(0 <= z["row"] < board["rows"] and abs(z["body_col"] - (z["body_x_px"] - 80) / 80) < 1e-12
               and z["water"] in ("dry", "entering", "in_pool", "leaving"), "Wrong zombie coordinates")
     expected = {p["id"]: (p["row"], p["col"], {"lily_pad": "base", "pumpkin": "armor"}.get(p["type"], "main"))
-                for p in state["plants"]}
-    check(len(expected) == len(state["plants"]) and len(board["occupancy"]) == board["rows"],
+                for p in state["plants"] if p["state"] != "squished"}
+    check(len({p["id"] for p in state["plants"]}) == len(state["plants"]) and len(board["occupancy"]) == board["rows"],
           "Duplicate plant or wrong row count")
     if pool:
         check(board["terrain"] == [["water" if r in (2, 3) else "grass"] * 9 for r in range(6)],
@@ -185,14 +209,16 @@ def compact_choices(prompt, state):
         check_pool_facts(prompt["facts"], state)
     for key in ("adventure_level", "phase", "tick", "tutorial", "sun", "wave"):
         check(equal(view[key], state[key]), f"Wrong {key}")
-    if state.get("mode") == SURVIVAL:
-        check(view["mode"] == SURVIVAL and view["survival_stage"] == state["survival_stage"],
+    if state.get("mode") in SURVIVAL_MODES:
+        check(view["mode"] == state["mode"] and view["survival_stage"] == state["survival_stage"],
               "Wrong Survival model input")
     board = view["board"]
     terrain = [([row] * board["cols"] if isinstance(row, str) else row) for row in board["terrain"]]
     original_board = state["board"]
     spatial = "geometry" in board
     expected_board = {k: original_board[k] for k in ("rows", "cols", "terrain")}
+    if state.get("mode") == HARD:
+        expected_board["features"] = original_board["features"]
     layers = {}
     if spatial:
         expected_board["geometry"] = original_board.get("geometry")
@@ -209,9 +235,11 @@ def compact_choices(prompt, state):
         if spatial and field == "plants":
             columns = "row col layer type hp state asleep"
             for item in expected:
-                item["layer"] = layers[item["id"]]
+                item["layer"] = None if item["state"] == "squished" else layers[item["id"]]
         if spatial and field == "zombies":
             columns = "row body_col x_px y_px type state water body helmet shield flying"
+            if state.get("mode") == HARD:
+                columns += " facing space eating chilled"
             for item in expected:
                 item.setdefault("body_col", None)
                 item.setdefault("water", None)
@@ -243,7 +271,7 @@ def compact_choices(prompt, state):
         add(i, type="collect_sun", id=state["collectible_sun"][token]["id"])
     shovel = legal.get("shovel", [])
     if shovel:
-        check(state.get("shovel_available") and state["phase"] == "playing" and state["mode"] == SURVIVAL,
+        check(state.get("shovel_available") and state["phase"] == "playing" and state["mode"] in SURVIVAL_MODES,
               "Unavailable shovel")
         plants = {p["id"]: p for p in state["plants"]}
         ids = []
@@ -271,6 +299,9 @@ def check_compact_call(row, state, config, plan):
         if choosing:
             check(inputs["seed_ids"] == [c["seed"] for c in state["seed_selection"]["candidates"]
                                           if c["available"]], "Unexpected output enum")
+    if state.get("mode") == HARD:
+        check(inputs["hard_rules"] == "pool-hard-rules-v1" and inputs["hard_encoding"] == "pool-hard-layers-v1",
+              "Unexpected Hard model input version")
     variants = ("pool-roles-v1", "pool-focus-v1", "pool-economy-v1")
     check(("facts" in prompt) == (config["prompt_version"] == "pool-economy-v1")
           and "question" not in prompt, "Unexpected facts or question in game request")
@@ -377,14 +408,14 @@ def read_episodes(lines):
                           and row["fixture"] == dict(mode="adventure", fixture="adventure_pool", level=21)
                           and row["fixture_setup"] == dict(first_adventure=True, fixed_deck=deck,
                                                            purchases=[], selection="fixture"), "Wrong pool fixture")
-                if state.get("mode") == SURVIVAL:
+                if state.get("mode") in SURVIVAL_MODES:
                     setup = row["fixture_setup"]
                     agent = state.get("loadout_control") == "agent"
                     fixture = "pool_survival_agent_10" if agent else "pool_survival_fixed_10"
                     check(state["phase"] == ("seed_selection" if agent else "playing")
                           and state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
                           and state["sun"] == dict(balance=50, pending=0)
-                          and row["fixture"] == dict(mode=SURVIVAL, fixture=fixture)
+                          and row["fixture"] == dict(mode=state["mode"], fixture=fixture)
                           and setup["fixed_deck"] == (None if agent else DECK)
                           and setup["selection"] == ("agent" if agent else "fixture")
                           and (not agent or setup["candidates"] == CANDIDATES)
@@ -425,8 +456,8 @@ def read_episodes(lines):
                   and equal(row["before"], state), "Broken observation chain")
             targets = [a["target_id"] for a in row["legal_actions"] if a["type"] == "shovel"]
             if targets:
-                check(state["mode"] == SURVIVAL and state["phase"] == "playing" and state.get("shovel_available")
-                      and targets == sorted(set(targets)) and set(targets) <= {p["id"] for p in state["plants"]}
+                check(state["mode"] in SURVIVAL_MODES and state["phase"] == "playing" and state.get("shovel_available")
+                      and targets == sorted(set(targets)) and set(targets) <= {p["id"] for p in state["plants"] if p["state"] != "squished"}
                       and equal(row["legal_actions"][-len(targets):],
                                 [dict(type="shovel", target_id=uid) for uid in targets]),
                       "Invalid shovel action suffix")
@@ -459,7 +490,7 @@ def read_episodes(lines):
                   and after["tick"] == state["tick"] + executed, "Broken step accounting")
             check(after["terminal"]["done"] == (row["stop_reason"] == "terminal"),
                   "Unexpected step boundary")
-            if state.get("mode") == SURVIVAL:
+            if state.get("mode") in SURVIVAL_MODES:
                 check_survival_boundary(state, after, row, pending["action"])
                 if state.get("loadout_control") == "agent":
                     expected = ([s["seed"] for s in pending["action"]["seeds"]] if state["phase"] == "seed_selection"
