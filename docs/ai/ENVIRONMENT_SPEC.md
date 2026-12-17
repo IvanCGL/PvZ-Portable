@@ -77,7 +77,9 @@ Use `--mode pool_survival_hard --loadout agent` or
 The underlying mode is `GAMEMODE_SURVIVAL_HARD_STAGE_3`. It retains the same isolated
 49 unlocks, 16 supported seeds, 10 ordered slots, 50 sun, empty initial lawn and purchases.
 The same board persists for five stages of 20 waves, with two flags per stage. See
-[flag and settlement boundaries](PROTOCOL_SPEC.md#pool-survival-hard).
+[flag and settlement boundaries](PROTOCOL_SPEC.md#pool-survival-hard). The
+[Task 018C archive](../reports/TASK_018C_POOL_HARD_SUCCESS.md) links the verified ten-flag
+LLM win and explains how to view the snapshots offline.
 
 - Only at `seed_selection`, `enemy_preview` is the sorted set of living street types
   from `ZOMBIE_WAVE_CUTSCENE`, or null if absent. Pool previews can include an extra

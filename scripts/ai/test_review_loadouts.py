@@ -81,6 +81,23 @@ class ReviewTests(unittest.TestCase):
                     for key in ("row", "col"):
                         self.assertEqual(new["plant_action"][key], event[key])
 
+    def test_hard_archive_sources(self):
+        runs = {r["task"]: r for r in self.data["runs"]}
+        win = runs["018C"]
+        self.assertEqual(win["source"], "logs/task018b/game.jsonl")
+        self.assertEqual((win["agent"], win["controller"], win["engineering"]), ("llm", "model", None))
+        final = win["frames"][-1]
+        self.assertEqual((final["phase"], final["wave"]["flags_completed"], final["wave"]["target_flags"]),
+                         ("won", 10, 10))
+        self.assertEqual([d["observed_diggers"] for d in win["decks"]], [0, 0, 8, 0, 19])
+        self.assertEqual(sum(win["action_counts"].values()), win["result"]["steps"])
+        self.assertEqual(win["action_counts"]["shovel"], len(win["shovels"]))
+        self.assertEqual(runs["018 · 边界"]["engineering"], "hard_boundaries")
+        for task, reason in (("018", "permission"), ("018 · 补跑 01", "api_transport")):
+            self.assertEqual(runs[task]["result"]["reason"], reason)
+            self.assertEqual(runs[task]["frames"][-1]["phase"], "playing")
+            self.assertNotIn("cli_notice_calls", runs[task])
+
     @unittest.skipUnless(all((ROOT / "logs" / name).exists() for _, name in SOURCES),
                          "Full game logs are local only")
     def test_source_lines(self):

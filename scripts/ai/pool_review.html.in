@@ -118,6 +118,7 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 @media(max-width:535px){main{padding:14px 9px}.box{padding:10px}.controls{padding:9px}.head{flex-wrap:wrap;gap:8px}.end{display:flex;align-items:center;gap:10px;text-align:left}h1{font-size:20px}.pill{font-size:12px}.step{min-width:26px}select{min-width:0;font-size:12px;flex:1}.flex{gap:6px}.selector{flex:1;min-width:0}#board{grid-template-columns:13px repeat(9,minmax(0,1fr));gap:2px;min-height:300px;grid-template-rows:16px repeat(6,46px)}.marker{padding:2px;font-size:10px}.base{padding:0 3px;bottom:3px;font-size:9px;line-height:12px}.armor{border-width:2px;inset:1px}.armor:after{right:-1px;top:-2px;font-size:8px;line-height:10px}.card{padding:6px 3px}.card b{font-size:11px}.card small,.card small strong{font-size:10px}.inspect{display:flex}.inspect>div{width:100%}.meta{margin-bottom:9px}.layer{flex-wrap:nowrap}.changes{gap:2px 10px}}
 .head{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0}
 #notice{background:#ffedce;color:#7e4511;padding:9px 12px;border-radius:8px;margin:8px 0}
+#notice.success{background:#e2f1e8;color:#19543f}
 .run[data-test=true][aria-current=true]{background:#ffe5b4;color:#663a0c}
 #task.engineering{color:#974f11}
 .cell.iced{background:repeating-linear-gradient(-50deg,#d5efff 0 6px,#b9dff6 6px 10px)}
@@ -244,10 +245,23 @@ function chooseRun(i){
   txt("task",sourceName(run)+"　/　TASK "+run.task+"　/　"+(hard?"困难十旗":"普通五旗"));
   $("task").classList.toggle("engineering",!official(run));
   const notes=[];
-  if(!runs.some(r=>r.task==="018"&&official(r)))notes.push("未载入 Task 018 正式局记录。当前展示已有来源。");
+  if(!runs.some(r=>goal(r)===10&&official(r)))notes.push("未载入困难十旗正式局记录。当前展示已有来源。");
   if(run.engineering)notes.push(run.task==="018 · 起点"?"隔离工程夹具 · 只验证修复后的首帧坐标，按预设 4 步停止。":"隔离工程夹具 · 预设特殊敌人、压扁残体和梯子，跳至关键波并清敌。仅验证交接与结算，不计模型成绩。");
   if(run.engineering&&run.task==="018 · 边界")notes.push("首个入场快照中，矿工和冰车的身体矩形在下一 tick 才与预设起点同步。");
-  if(hard&&result.reason==="permission")notes.push("第 "+result.model_calls+" 次模型调用返回 permission，未取得动作。保留最后确认的棋盘，未判胜负。");
+  if(hard&&["permission","api_transport"].includes(result.reason)){
+    notes.push("技术中断 · 第 "+result.model_calls+" 次调用的历史分类为 "+result.reason+"，具体原因未确定。保留最后确认的棋盘，游戏未判胜负。");
+  }
+  const success=hard&&official(run)&&result.outcome==="won";
+  $("notice").classList.toggle("success",success);
+  if(run.task==="018C"&&success){
+    const collected=run.action_counts.collect_sun;
+    notes.push("Task 018B 修复后的独立正式局 · "+run.source+"。收阳光 "+collected+" / "+result.decisions+
+      " 次决策（"+(100*collected/result.decisions).toFixed(1)+"%），应用重试 "+result.model_retries+
+      " 次，记录到 CLI 通知的调用 "+run.cli_notice_calls.length+" 次。");
+    const prior=run.frames.at(-2);
+    if(prior.phase==="finishing"&&prior.mowers.length===6&&prior.mowers.every(m=>m[1]==="available")&&!run.frames.at(-1).mowers.length)
+      notes.push("胜利结算前六辆小推车均可用，终局列表已清空。");
+  }
   $("notice").hidden=!notes.length;
   txt("notice",notes.join(" "));
   if(run.engineering)txt("heading","困难模式边界验证");
@@ -382,6 +396,7 @@ function drawIntel(f,d){
   const preview=f.phase==="seed_selection"?f.enemy_preview:d?.enemy_preview;
   line("选卡街头预览",preview?.map(enemyName).join("、")||"未知");
   if(d)line("全阶段观测",d.observed.map(enemyName).join("、")||"还未观测到敌人");
+  if(d?.observed_diggers)line("矿工",d.observed_diggers+" 个不同实体 ID（全阶段已确认快照）");
   node(street,"small","预览仅为当时街头展示的种类。全阶段观测汇总该段所有决策快照，可能包含此刻之后的记录，也可能漏掉短暂出现的敌人。");
   txt("enemyCount","当前敌人快照 · "+f.zombies.length);
   const features=f.features.map(x=>x.type==="ladder"?"梯子 ("+x.row+","+x.col+")":
@@ -444,7 +459,7 @@ runs.forEach((r,i)=>{
 $("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
 $("first").onclick=()=>show(0);$("last").onclick=()=>show(run.frames.length-1);
 $("snapshot").onchange=e=>show(e.target.value);$("timeline").oninput=e=>show(e.target.value);
-const primary=runs.findIndex(r=>r.task==="018"&&official(r));
+const primary=runs.findIndex(r=>r.task==="018C"&&official(r)&&goal(r)===10&&r.result.outcome==="won");
 chooseRun(primary>=0?primary:Math.max(0,runs.findIndex(official)));
 </script>
 </body>

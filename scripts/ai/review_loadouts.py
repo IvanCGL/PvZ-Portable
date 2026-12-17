@@ -2,6 +2,7 @@
 """Build a self-contained Pool Survival review from local traces or the small published JSON."""
 
 import argparse
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -12,6 +13,8 @@ from summarize_survival import combat_changes
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("018C", "task018b/game.jsonl"),
+    ("018 · 补跑 01", "task018/rerun-01.jsonl"),
     ("018", "task018/game.jsonl"),
     ("018 · 边界", "task018/engineering-1.jsonl"),
     ("018 · 起点", "task018/engineering-2.jsonl"),
@@ -83,6 +86,12 @@ def extract(path, task):
     seen = set()
     first_plant = set()
     water_bucket = None
+    # Retain the annotated highlights of the post-diagnostics game without
+    # changing historical snapshots or treating pre-018B logs as diagnostic data.
+    archive = task == "018C"
+    rear, replanted, diggers = set(), set(), set()
+    actions = Counter()
+    notice_calls = []
 
     def save(label):
         if frames and frames[-1]["line"] == line:
@@ -99,6 +108,9 @@ def extract(path, task):
                 obs, line = start["initial"], number
                 check(obs and obs["mode"] in SURVIVAL_MODES, "A confirmed Pool Survival reset is required")
                 hard = obs["mode"] == HARD
+                if archive:
+                    check(start["run_id"] == "7392d36f402946f79f470f0692798968"
+                          and hard and start["agent"] == "llm", "Wrong Task 018C source")
                 if hard:
                     check((start["agent"] == "llm" and "engineering_fixture" not in start["engine"])
                           or (start["agent"] == "hard_test" and
@@ -111,12 +123,15 @@ def extract(path, task):
                 save("initial")
                 if obs["phase"] == "seed_selection":
                     save("selection")
+            elif row["kind"] == "model_call" and row.get("cli_diagnostics"):
+                notice_calls.append(row["call"])
             elif row["kind"] == "decision":
                 action, action_line = row["action"], number
                 if any(a["type"] == "shovel" for a in row["legal_actions"]):
                     shovel_offers += 1
             elif row["kind"] == "transition":
                 new = row["observation"]
+                actions[action["type"]] += 1
                 if action["type"] == "shovel":
                     event, = row["events"]  # validated against this action by read_episodes
                     save("dig_before")
@@ -133,6 +148,7 @@ def extract(path, task):
                     check(order == packet_order(new) and frames[-1]["line"] == line, "Unconfirmed loadout")
                     deck_index = len(decks)
                     decks.append(loadout(obs, order, previous, action_line, number))
+                    diggers.clear()
                     # At this instant the native slots were empty. Link the subsequent choice
                     # separately, leaving both the observation and its source line intact.
                     frames[-1]["choice_index"] = deck_index
@@ -140,11 +156,25 @@ def extract(path, task):
                     seed = packet_order(obs)[action["slot"]]
                     used = decks[deck_index]["planted"]
                     used[seed] = used.get(seed, 0) + 1
+                # The same coordinates and label may recur in a later stage.
+                annotations = []
+                if hard and start["agent"] == "llm" and action["type"] == "plant":
+                    r, c = action["row"], action["col"]
+                    if seed in ("cherry_bomb", "jalapeno") and used[seed] == 1:
+                        title = ("樱桃炸弹" if seed == "cherry_bomb" else "火爆辣椒") + f" ({r},{c})"
+                        save(title + " · 种植前")
+                        annotations.append(title + f" · 推进 {row['executed_ticks']} ticks 后")
+                    if seed == "winter_melon" and obs["board"]["occupancy"][r][c]["main"] in replanted:
+                        save(f"重种的西瓜投手 ({r},{c}) · 升级前")
+                        annotations.append(f"第 {row['index']} 步 · ({r},{c}) 升级为冰西瓜")
                 highlights = []
                 if hard:
                     if deck_index is not None:
                         deck = decks[deck_index]
                         deck["observed"] = sorted(set(deck["observed"]) | {z["type"] for z in new["zombies"]})
+                        if archive:
+                            diggers.update(z["id"] for z in new["zombies"] if z["type"] == "digger")
+                            deck["observed_diggers"] = len(diggers)
                     if start["agent"] == "llm":
                         if new["wave"]["spawned"] == 10:
                             highlights.append("first_flag_wave")
@@ -185,11 +215,28 @@ def extract(path, task):
                             highlights.append("placed_ladder")
                     if any(p["state"] == "squished" for p in new["plants"]):
                         highlights.append("squished")
+                if archive:
+                    if new["phase"] == "won" and obs["phase"] == "finishing":
+                        available = sum(m["state"] == "available" for m in obs["mowers"])
+                        save(f"胜利结算前 · {available} 辆小推车可用")
+                    for p in hurt:
+                        if p["col"] > 1 or p["type"] in rear:
+                            continue
+                        rear.add(p["type"])
+                        hp = next(q["hp"] for q in new["plants"] if q["id"] == p["id"])
+                        cell = f"后排 ({p['row']},{p['col']})"
+                        save(f"{cell} · 受损前 {p['hp']} HP")
+                        annotations.append(f"{cell} · 受损后 {hp} HP")
+                    flags = new["wave"]["flags_completed"]
+                    if new["phase"] == "playing" and flags > max(1, obs["wave"]["flags_completed"]):
+                        annotations.append(f"守住第 {flags} 旗")
                 obs, line = new, number
                 for key in highlights:
                     if key not in seen:
                         seen.add(key)
                         save(key)
+                for label in annotations:
+                    save(label)
                 reason = row["stop_reason"]
                 if reason == "stage_transition":
                     save("handoff")
@@ -217,6 +264,10 @@ def extract(path, task):
                         save("plant")
                     if matches:
                         save("replant")
+                        if archive and seed == "melon_pult":
+                            cell = obs["board"]["occupancy"][action["row"]][action["col"]]
+                            if cell["main"] is not None:
+                                replanted.add(cell["main"])
                         for match in matches:
                             match["replant_frame"] = len(frames) - 1
                             match["replant_tick"] = obs["tick"] - row["executed_ticks"]
@@ -235,6 +286,8 @@ def extract(path, task):
     cfg = start["config"]
     extra = dict(mode=HARD, engineering=start["engine"].get("engineering_fixture"),
                  observation_version=start["initial"]["observation_version"]) if hard else {}
+    if archive:
+        extra.update(action_counts=actions, cli_notice_calls=notice_calls)
     return dict(task=task, source=f"logs/{path.parent.name}/{path.name}", sha256=digest.hexdigest(),
                 run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
                 controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test",
