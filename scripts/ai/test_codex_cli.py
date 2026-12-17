@@ -164,7 +164,7 @@ class CodexTests(unittest.TestCase):
 
     def test_failure_classes_and_timeout(self):
         for text, code in (("401 unauthorized", "authentication"), ("usage limit reached", "quota"),
-                           ("429", "rate_limited"), ("403 forbidden", "permission"),
+                           ("HTTP 429", "rate_limited"), ("403 forbidden", "permission"),
                            ("model_not_found", "model_unavailable"), ("invalid schema", "schema_rejected")):
             self.assertEqual(classify(text), code)
         with TemporaryDirectory() as folder, self.assertRaisesRegex(BackendError, "api_timeout"):

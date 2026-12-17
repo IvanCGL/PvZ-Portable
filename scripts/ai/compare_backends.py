@@ -67,7 +67,8 @@ def trial(case, key, backend, inputs):
         reply = backend.generate(inputs)
     except BackendError as exc:
         reply = dict(error=str(exc), output=None, budget=exc.budget, timing=getattr(exc, "timing", None),
-                     usage=getattr(exc, "usage", None), session_hash=getattr(exc, "session_hash", None))
+                     usage=getattr(exc, "usage", None), session_hash=getattr(exc, "session_hash", None),
+                     error_details=exc.error_details)
     except KeyboardInterrupt:
         reply = dict(error="interrupted", output=None)
     elapsed = time.monotonic() - started
@@ -77,7 +78,8 @@ def trial(case, key, backend, inputs):
         result = {"invalid_output": result["technical"]}
     return dict(id=case["id"], task=key, request_sha256=fingerprint(inputs), seconds=round(elapsed, 6),
                 result=result, usage=reply.get("usage"), budget=reply.get("budget"),
-                session_hash=reply.get("session_hash"), timing=reply.get("timing"))
+                session_hash=reply.get("session_hash"), timing=reply.get("timing"),
+                **({"error_details": reply["error_details"]} if reply.get("error_details") else {}))
 
 
 def valid(result):

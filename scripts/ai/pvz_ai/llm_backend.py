@@ -22,9 +22,10 @@ class Backend(Protocol):
 class BackendError(Exception):
     """A stable public code plus optional SDK preflight diagnostics."""
 
-    def __init__(self, code, budget=None):
+    def __init__(self, code, budget=None, *, error_details=None):
         super().__init__(code)
         self.budget = budget
+        self.error_details = error_details
 
 
 def strict_json(text):

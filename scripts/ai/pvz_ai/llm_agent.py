@@ -112,6 +112,8 @@ class LLMAgent:
                 code = str(exc)
                 if isinstance(exc, BackendError):
                     record["budget"] = exc.budget
+                    if exc.error_details:
+                        record["error_details"] = exc.error_details
                 record["error"] = code
                 retryable = isinstance(exc, AgentError) or code in (
                     "api_timeout", "api_transport", "api_error", "decoding_failure")

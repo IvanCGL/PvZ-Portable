@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 import time
 from typing import Callable, Optional
 
+from .codex_diagnostics import classify, digest, evidence
 from .llm_agent import LLMAgent
 from .llm_backend import BackendError, strict_json
 from .llm_prompt import MIN_TICKS
@@ -104,6 +105,31 @@ class CallTrace:
         self.deadline = min(self.start + timeout, batch_deadline)
         self.times = dict(start_monotonic_s=self.start, limit_s=self.deadline - self.start)
         self.usage = self.session_hash = None
+        self.location = "prepare"
+        self.recent, self.notices = [], []
+        self.failure = self.stderr = self.os_error = None
+        self.request = {}
+        self.process = self.new_process()
+
+    @staticmethod
+    def new_process():
+        return dict(started=False, natural_exit_observed=False, exit_code=None, signal=None,
+                    termination_requested=False, kill_sent=False, termination_reason=None,
+                    cleanup_returncode=None)
+
+    def exited(self, code):
+        self.process.update(natural_exit_observed=True, exit_code=code if code >= 0 else None,
+                            signal=-code if code < 0 else None)
+        self.mark("exit")
+
+    def details(self, error=None):
+        # A failed turn can carry a generic message following a more useful error.
+        # Keep stderr separate. A warning there need not explain a failing turn.
+        return dict(version=1, location=self.location, error=error, request=self.request,
+                    events=self.recent, notices=self.notices, failure=self.failure,
+                    stderr=self.stderr, os_error=self.os_error, process=self.process,
+                    response_seen="response" in self.times, turn_failed="turn_failed" in self.times,
+                    turn_completed="turn_completed" in self.times)
 
     def mark(self, name):
         self.times.setdefault(name, round(time.monotonic() - self.start, 6))
@@ -115,6 +141,7 @@ class CallTrace:
         return left
 
     def event(self, line):
+        self.location = "cli_event"
         if not line.strip():
             return
         try:
@@ -125,6 +152,11 @@ class CallTrace:
             raise BackendError("cli_events")
         self.mark("first_event")
         kind = event["type"]
+        known = ("thread.started", "turn.started", "turn.completed", "turn.failed", "error",
+                 "item.started", "item.updated", "item.completed")
+        self.recent.append(dict(type=kind if kind in known else "unknown",
+                                at_s=round(time.monotonic() - self.start, 6)))
+        del self.recent[:-12]
         if kind == "thread.started" and isinstance(event.get("thread_id"), str):
             self.session_hash = sha256(event["thread_id"].encode()).hexdigest()
         elif kind in ("item.started", "item.updated", "item.completed"):
@@ -137,23 +169,47 @@ class CallTrace:
             self.mark("turn_completed")
             self.usage = usage_of(event)
         elif kind in ("error", "turn.failed"):
-            raise BackendError(classify(json.dumps(event)))
+            item = evidence(event)
+            item.update(event=kind, at_s=self.recent[-1]["at_s"])
+            self.notices.append(item)
+            del self.notices[:-4]
+            # The 0.178.0-alpha.5 JSONL processor also emits error for will_retry
+            # notifications and omits that flag. Never launch another request.
+            # Only a reconnect notice BEFORE the response can precede success.
+            retrying = (kind == "error" and "response" not in self.times
+                        and "turn_completed" not in self.times and event.get("will_retry") is not False
+                        and item["category"] == "api_transport"
+                        and (event.get("will_retry") is True or item["summary"] == "reconnecting"))
+            if kind == "turn.failed":
+                self.mark("turn_failed")
+            if not retrying and (self.failure is None or item["basis"] != "unknown"
+                                 and self.failure["basis"] not in ("error_code", "error_type")):
+                self.failure = item
         elif kind != "turn.started":
             raise BackendError("cli_events")
+        return event
 
 
 def stream(proc, payload, trace):
     """Drain both pipes while sending stdin. Timestamp complete CLI lines as they arrive."""
     out, err = bytearray(), bytearray()
     offset = 0
+    generation = bool(payload)
+    trace.location = "stream"
     with selectors.DefaultSelector() as poll:
         poll.register(proc.stdout, selectors.EVENT_READ)
         poll.register(proc.stderr, selectors.EVENT_READ)
-        poll.register(proc.stdin, selectors.EVENT_WRITE)
-        os.set_blocking(proc.stdin.fileno(), False)
+        if generation:
+            poll.register(proc.stdin, selectors.EVENT_WRITE)
+            os.set_blocking(proc.stdin.fileno(), False)
+        else:
+            proc.stdin.close()
         while poll.get_map():
+            trace.location = "stream"
             for key, _ in poll.select(trace.remaining()):
                 trace.remaining()
+                trace.location = ("stdin" if key.fileobj is proc.stdin else
+                                  "stderr" if key.fileobj is proc.stderr else "stdout")
                 if key.fileobj is proc.stdin:
                     try:
                         payload = payload[os.write(key.fd, payload):]
@@ -168,54 +224,86 @@ def stream(proc, payload, trace):
                 chunk = os.read(key.fd, 65536)
                 if not chunk:
                     poll.unregister(key.fd)
-                    if key.fileobj is proc.stdout:
+                    if generation and key.fileobj is proc.stdout:
                         trace.event(out[offset:])
                     continue
                 if key.fileobj is proc.stderr:
                     err.extend(chunk)
                     del err[:-16384]
+                    if generation:
+                        trace.stderr = stderr_evidence(err)
                     continue
                 out.extend(chunk)
                 if len(out) > 1024 * 1024:
                     raise BackendError("api_response_size")
-                while (end := out.find(b"\n", offset)) >= 0:
+                while generation and (end := out.find(b"\n", offset)) >= 0:
                     trace.event(out[offset:end])
                     offset = end + 1
+    trace.location = "wait_exit"
     proc.wait(timeout=trace.remaining())
     return bytes(out), bytes(err)
 
 
+def stderr_evidence(raw):
+    text = raw[-16384:].decode(errors="replace")
+    # This benign CLI startup warning can occur even on successful invocations.
+    lines = [line for line in text.splitlines() if "could not create PATH aliases" not in line]
+    if lines:
+        detail = evidence({"message": "\n".join(lines)[-8192:]}, "stderr")
+        # stderr can contain routine diagnostics even when the CLI succeeds.
+        if detail["basis"] == "unknown":
+            detail["category"] = "unknown"
+        return detail
+
+
 def run(argv, folder, trace, payload=b""):
     trace.remaining()
+    trace.process = trace.new_process()
+    trace.location = "launch"
     if payload:
         trace.mark("launch_start")
     try:
         with subprocess.Popen(argv, cwd=folder, env=environment(), start_new_session=True,
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+            trace.process["started"] = True
             try:
                 if payload:
                     trace.mark("launch_end")
-                    out, err = stream(proc, payload, trace)
-                    trace.mark("exit")
-                else:
-                    out, err = proc.communicate(timeout=trace.remaining())
+                out, err = stream(proc, payload, trace)
+                if payload:
+                    trace.exited(proc.returncode)
                 return proc.returncode, out, err
             except BaseException as exc:
-                if isinstance(exc, subprocess.TimeoutExpired) or str(exc) == "api_timeout":
+                timed_out = isinstance(exc, subprocess.TimeoutExpired) or str(exc) in ("api_timeout", "wall_limit")
+                if timed_out:
                     trace.mark("timeout")
+                status = proc.poll()
+                if status is not None:
+                    trace.exited(status)
                 trace.mark("cleanup_start")
-                try:
-                    os.killpg(proc.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-                proc.wait()
+                if status is None or timed_out:
+                    reason = str(exc) if isinstance(exc, BackendError) else "interrupted"
+                    if isinstance(exc, OSError):
+                        reason = "cli_io"
+                    if timed_out:
+                        reason = "timeout"
+                    trace.process.update(termination_requested=True, termination_reason=reason)
+                    try:
+                        os.killpg(proc.pid, signal.SIGKILL)
+                        trace.process["kill_sent"] = True
+                    except ProcessLookupError:
+                        pass
+                trace.process["cleanup_returncode"] = proc.wait()
                 if payload:
                     trace.mark("exit")
                 raise
     except subprocess.TimeoutExpired:
         raise BackendError("api_timeout") from None
-    except OSError:
-        raise BackendError("cli_launch") from None
+    except OSError as exc:
+        trace.os_error = dict(source=trace.location, errno=exc.errno)
+        if isinstance(exc, PermissionError):
+            raise BackendError("local_permission") from None
+        raise BackendError("cli_launch" if trace.location == "launch" else "cli_io") from None
 
 
 def login(executable, folder, trace):
@@ -225,54 +313,37 @@ def login(executable, folder, trace):
         raise BackendError("chatgpt_login_required")
 
 
-def classify(message):
-    # Diagnostics can contain identifiers, paths or credentials. Return only fixed codes.
-    text = message.lower()
-    for code, patterns in (
-        ("quota", ("quota", "usage limit", "credits", "insufficient balance")),
-        ("rate_limited", ("rate limit", "429", "too many requests")),
-        ("authentication", ("401", "unauthorized", "log in", "login", "authentication", "refresh token")),
-        ("model_unavailable", ("model_not_found", "model is not supported", "model is not available",
-                               "not supported when using", "does not have access to model")),
-        ("permission", ("403", "forbidden", "permission denied", "operation not permitted", "access denied")),
-        ("context_limit", ("context length", "context window", "context_length_exceeded")),
-        ("schema_rejected", ("invalid schema", "invalid_json_schema", "response_format")),
-        ("cli_config", ("unexpected argument", "unknown feature", "error loading config", "invalid value")),
-        ("api_transport", ("connection", "reconnecting", "network", "dns", "stream disconnected")),
-    ):
-        if any(pattern in text for pattern in patterns):
-            return code
-    return "cli_error"
-
-
-def decode(status, stdout, stderr, spec, *, first_shovel_choice=None):
+def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None):
     if len(stdout) > 1024 * 1024:
         raise BackendError("api_response_size")
-    try:
-        events = [strict_json(line.decode()) for line in stdout.splitlines() if line.strip()]
-    except (ValueError, ProtocolError, RecursionError):
-        events = []
-    if not all(isinstance(e, dict) for e in events):
-        raise BackendError("cli_events")
-    failures = [e for e in events if e.get("type") in ("error", "turn.failed")]
-    if status or failures:
-        raise BackendError(classify(json.dumps(failures) + " " + stderr.decode(errors="ignore")))
-    threads, outputs, turns = [], [], []
-    for event in events:
-        kind = event.get("type")
+    if trace is None:
+        trace = CallTrace(90, float("inf"))
+        trace.exited(status)
+        trace.stderr = stderr_evidence(stderr)
+    # Direct decodes (including offline tests) use exactly the stream validation.
+    streamed = "first_event" in trace.times
+    outputs, threads, turns = [], [], []
+    ordered = True
+    for line in stdout.splitlines():
+        if not line.strip():
+            continue
+        event = strict_json(line.decode()) if streamed else trace.event(line)
+        kind = event["type"]
         if kind == "thread.started":
-            threads.append(event.get("thread_id"))
-        elif kind in ("item.started", "item.updated", "item.completed"):
-            item = event.get("item")
-            if not isinstance(item, dict) or item.get("type") not in ("agent_message", "reasoning"):
-                raise BackendError("unexpected_tool")
-            if kind == "item.completed" and item["type"] == "agent_message":
-                outputs.append(item.get("text"))
+            threads.append(event["thread_id"])
+        elif kind == "item.completed" and event["item"]["type"] == "agent_message":
+            ordered = bool(threads) and not turns
+            outputs.append(event["item"].get("text"))
         elif kind == "turn.completed":
             turns.append(event)
-        elif kind != "turn.started":
-            raise BackendError("cli_events")
-    if (len(threads) != 1 or not isinstance(threads[0], str) or not threads[0] or len(turns) != 1
+    trace.location = "decode"
+    if trace.failure or status or (trace.notices and not turns):
+        if not trace.failure:
+            trace.failure = (trace.notices[-1] if trace.notices else stderr_evidence(stderr))
+        trace.location = trace.failure["source"] if trace.failure else "exit"
+        code = trace.failure["category"] if trace.failure else "cli_error"
+        raise BackendError("cli_error" if code == "unknown" else code, error_details=trace.details())
+    if (not ordered or len(threads) != 1 or not threads[0] or len(turns) != 1
             or len(outputs) != 1 or not isinstance(outputs[0], str)):
         raise BackendError("cli_events")
     try:
@@ -369,17 +440,23 @@ class CodexCLI:
         if self._runtime is None:
             self.preflight()
         trace = CallTrace(self.timeout_seconds, self.batch_deadline)
+        trace.request = dict(cli_version=self._runtime.version, model=MODEL, reasoning_effort=EFFORT,
+                             input_sha256=digest(inputs))
         try:
             response = self._generate(inputs, trace)
             trace.remaining()
-            return dict(response, timing=trace.times)
-        except BackendError as exc:
+            return dict(response, timing=trace.times, cli_diagnostics=trace.details())
+        except (BackendError, OSError) as exc:
+            if isinstance(exc, OSError):
+                trace.os_error = dict(source=trace.location, errno=exc.errno)
+                exc = BackendError("local_permission" if isinstance(exc, PermissionError) else "cli_io")
             if str(exc) == "api_timeout":
                 trace.mark("timeout")
             exc.timing = trace.times
             exc.usage = trace.usage
             exc.session_hash = trace.session_hash
-            raise
+            exc.error_details = trace.details(str(exc))
+            raise exc from None
         finally:
             trace.mark("cleanup_start")
             trace.mark("cleanup_end")
@@ -390,6 +467,7 @@ class CodexCLI:
     def _generate(self, inputs, trace):
         executable = self._runtime.executable
         spec = schema(inputs)
+        trace.request["schema_sha256"] = digest(spec)
         with TemporaryDirectory(prefix="snapshot-") as folder:
             try:
                 if PROJECT in Path(folder).resolve().parents:
@@ -398,7 +476,7 @@ class CodexCLI:
                 path.write_text(json.dumps(spec), encoding="utf-8")
                 payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
                 result = run(command(executable, path), folder, trace, payload)
-                return decode(*result, spec, first_shovel_choice=inputs.get("first_shovel_choice"))
+                return decode(*result, spec, trace=trace, first_shovel_choice=inputs.get("first_shovel_choice"))
             finally:
                 trace.mark("cleanup_start")
 
@@ -431,5 +509,11 @@ class CodexAgent(LLMAgent):
         calls = super().drain_calls()
         trace, self._trace = self._trace, None
         if calls and trace:
-            calls[-1].update(timing=trace.times, session_hash=trace.session_hash, usage=trace.usage)
+            row = calls[-1]
+            row.update(timing=trace.times, session_hash=trace.session_hash, usage=trace.usage)
+            trace.request["call"] = row["call"]
+            if row["error"]:
+                row["error_details"] = trace.details(row["error"])
+            elif trace.notices:
+                row["cli_diagnostics"] = trace.details()
         return calls
