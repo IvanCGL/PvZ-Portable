@@ -152,6 +152,11 @@ def summarize(path, details=False):
                       agent=start["agent"], config=config, budgets=start["budgets"],
                       engine_build=start["engine"]["engine_build"], setup=start["fixture_setup"])
         report["intro_ticks"] = obs["tick"]
+        staged = "stage_planning" in config
+        if staged:
+            report["memory"] = dict(changes=[], operations=Counter(), seen=[], final_plan=None,
+                                    requests_with_plan=0, battle_previews=0, longest=0)
+            memory = report["memory"]
         autonomous = obs.get("loadout_control") == "agent"
         if autonomous:
             report["loadouts"] = [selection_at(obs)]
@@ -161,7 +166,20 @@ def summarize(path, details=False):
         before = None
         for row in map(json.loads, stream):
             if row["kind"] == "model_call":
-                expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1)
+                context = None
+                if staged:
+                    # read_episodes already verified the source observation and the confirmation chain.
+                    prior = memory["final_plan"]
+                    preview = row["seen_preview"]
+                    context = dict(seen_preview=preview, prior_plan=prior)
+                    if obs["phase"] == "seed_selection":
+                        memory["seen"].append(preview)
+                    if obs["phase"] == "playing" and preview is not None:
+                        memory["battle_previews"] += 1
+                    memory["requests_with_plan"] += int(prior is not None)
+                    proposal = row["plan_proposed"]
+                expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
+                                       memory=context)
                 check(equal(expected, row["input"]), "Prompt or choice order changed")
                 calls.append(row["elapsed_ns"] / 1e9)
                 stage["calls"] += 1
@@ -199,6 +217,15 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
+                if staged:
+                    update = row["plan_resolution"]
+                    memory["operations"][update["operation"]] += 1
+                    if update["committed"]:
+                        length = sum(map(len, proposal.values())) if isinstance(proposal, dict) else 0
+                        memory["longest"] = max(memory["longest"], length)
+                        memory["final_plan"] = dict(stage=update["stage"], intent=proposal) if length else None
+                        memory["changes"].append(dict(update, step=row["index"], characters=length,
+                                                      action=action, plan=memory["final_plan"]))
                 if obs["mode"] in TWO_FLAGS or full(obs):
                     record_combat(stage, obs, row["observation"], action)
                 stage["steps"] += 1

@@ -5,17 +5,23 @@ import time
 from .agents import AgentError, AgentLimit, Decision
 from .llm_backend import BackendError, Backend, strict_json
 from .llm_prompt import VERSIONS, ENCODING, MIN_TICKS, SHOVEL_MIN_TICKS, MAX_TICKS, PLAN_LIMIT, build_input
+from .stage_plan import CONFIG, StageMemory, validate_update
 from .transport import ProtocolError
 from .protocol import select_action, valid_deck
 
 
-def parse_output(text, actions, planning=False, *, seed_ids=None):
+def parse_output(text, actions, planning=False, *, seed_ids=None, stage_planning=False):
     try:
         answer = strict_json(text)
     except (ValueError, ProtocolError, RecursionError) as exc:
         raise AgentError("invalid_json") from exc
     if not isinstance(answer, dict):
         raise AgentError("invalid_shape")
+    if stage_planning:
+        if planning or "stage_plan" not in answer:
+            raise AgentError("invalid_shape")
+        update = answer.pop("stage_plan")
+        validate_update(update, seed_ids is not None)
     if seed_ids is not None:
         if set(answer) != {"seeds", "n_ticks"} or planning:
             raise AgentError("invalid_shape")
@@ -23,7 +29,7 @@ def parse_output(text, actions, planning=False, *, seed_ids=None):
             raise AgentError("invalid_seeds")
         if type(answer["n_ticks"]) is not int or not MIN_TICKS <= answer["n_ticks"] <= MAX_TICKS:
             raise AgentError("invalid_ticks")
-        return Decision(select_action(answer["seeds"]), answer["n_ticks"]), None
+        return Decision(select_action(answer["seeds"]), answer["n_ticks"]), update if stage_planning else None
     if planning and "plan" not in answer:
         raise AgentError("missing_plan")
     if set(answer) != ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"}):
@@ -41,13 +47,14 @@ def parse_output(text, actions, planning=False, *, seed_ids=None):
             raise AgentError("invalid_plan")
         if len(plan) > PLAN_LIMIT:
             raise AgentError("plan_too_long")
-    return Decision(actions[choice], ticks), plan
+    return Decision(actions[choice], ticks), update if stage_planning else plan
 
 
 class LLMAgent:
     name = "llm"
 
-    def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline"):
+    def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline",
+                 stage_planning=False):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
@@ -56,22 +63,35 @@ class LLMAgent:
             raise ValueError("planning must be a boolean")
         if variant not in VERSIONS or (variant != "baseline" and planning):
             raise ValueError("Unknown prompt variant or unsupported planning mode")
+        if type(stage_planning) is not bool or stage_planning and (
+                planning or variant != "baseline" or max_retries or backend.config["backend"] != "codex_cli"):
+            raise ValueError("Stage planning requires Codex, baseline and zero retries")
         self.backend = backend
         self.variant = variant
         self.config = {**backend.config, "prompt_version": VERSIONS[variant], "state_encoding": ENCODING,
                        "planning": planning, "plan_limit": PLAN_LIMIT if planning else 0,
                        "max_calls": max_calls, "max_retries": max_retries,
                        "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
+        if stage_planning:
+            self.config["stage_planning"] = dict(CONFIG)
         self.reset(1)
 
     def reset(self, episode_index):
         self.calls = 0
         self._records = []
+        self.stage_memory = StageMemory() if "stage_planning" in self.config else None
         self.plan = "" if self.config["planning"] else None
         self._pending = None
 
-    def confirm_step(self):
-        """Only the runner calls this, after a validated step. Empty text clears memory."""
+    def discard_pending(self):
+        self._pending = None
+        if self.stage_memory:
+            self.stage_memory.pending = None
+
+    def confirm_step(self, step=None):
+        """Only the runner calls this, after a validated step."""
+        if self.stage_memory:
+            return self.stage_memory.confirm(step)
         if self._pending is None:
             return None
         self.plan, self._pending = self._pending, None
@@ -84,16 +104,23 @@ class LLMAgent:
     def decide(self, observation, legal_actions):
         self._pending = None
         planning = self.config["planning"]
+        memory = self.stage_memory
+        if memory is not None:
+            memory.pending = None
+            memory.observe(observation)
         prior = self.plan if planning else None
         for attempt in range(1, self.config["max_retries"] + 2):
             remaining = self.config["max_calls"] - self.calls
             if remaining <= 0:
                 raise AgentLimit("call_limit")
-            inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant)
+            inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant,
+                                 memory=memory.context() if memory else None)
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
                       "plan_before": prior, "plan_proposed": None, "budget": None,
                       "output": None, "usage": None, "error": "interrupted"}
+            if memory:
+                record.update(plan_before=memory.plan, plan_stage=memory.plan_stage, seen_preview=memory.preview)
             start = time.perf_counter_ns()
             try:
                 response = self.backend.generate(inputs)
@@ -104,8 +131,12 @@ class LLMAgent:
                     record["usage"] = {k: usage[k] for k in ("input_tokens", "output_tokens", "total_tokens")
                                        if type(usage.get(k)) is int and usage[k] >= 0} or None
                 decision, proposal = parse_output(response["output"], legal_actions, planning,
-                                                  seed_ids=inputs.get("seed_ids"))
-                record["plan_proposed"] = self._pending = proposal
+                                                  seed_ids=inputs.get("seed_ids"), stage_planning=memory is not None)
+                record["plan_proposed"] = proposal
+                if memory:
+                    memory.propose(observation, self.calls, proposal)
+                else:
+                    self._pending = proposal
                 record["error"] = None
                 return decision
             except (BackendError, AgentError) as exc:

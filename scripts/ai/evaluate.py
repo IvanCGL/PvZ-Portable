@@ -39,6 +39,8 @@ def main():
     parser.add_argument("--max-seconds", type=float, help="Including reset (LLM 300, otherwise 60)")
     parser.add_argument("--llm-config", type=Path, help="Trusted API settings (default llm.example.json)")
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
+    parser.add_argument("--stage-plan", action="store_true",
+                        help="Remember public previews and confirmed model plans in full49 Codex Endless")
     parser.add_argument("--prompt", choices=VERSIONS, default="baseline", help="Pool LLM prompt (default baseline)")
     parser.add_argument("--evaluation-flag-cap", type=int, help="Endless only, stop at next chooser (default 20)")
     parser.add_argument("--max-calls", type=int, help="LLM attempts per episode including retries (default 90)")
@@ -46,6 +48,10 @@ def main():
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
+    if args.stage_plan and not (llm and args.backend == "codex" and args.mode == ENDLESS
+                                and args.catalog == "full49" and args.loadout == "agent" and not args.plan):
+        parser.error("--stage-plan requires --agent llm --backend codex --mode pool_survival_endless "
+                     "--loadout agent --catalog full49 without --plan")
     if args.catalog == "full49" and args.loadout != "agent":
         parser.error("--catalog full49 requires --loadout agent")
     if args.mode in TWO_FLAGS and args.loadout != "agent":
@@ -55,7 +61,7 @@ def main():
     if args.mode != ENDLESS and args.evaluation_flag_cap is not None:
         parser.error("The evaluation flag cap is for Endless only")
     if args.mode in SURVIVAL_MODES and (args.level is not None or args.plan or args.prompt != "baseline"):
-        parser.error("Survival uses baseline, no --level and no plan")
+        parser.error("Survival uses baseline, no --level and no --plan")
     if args.loadout == "agent" and (args.mode not in SURVIVAL_MODES or llm and args.backend != "codex"):
         parser.error("--loadout agent requires Pool Survival and, for LLM, --backend codex")
     if args.prompt != "baseline" and (not llm or args.level != 21 or args.plan):
@@ -68,7 +74,7 @@ def main():
         parser.error("Model settings require --agent llm")
     if args.backend == "codex" and (args.llm_config or args.prompt != "baseline" or args.plan
                                     or args.max_retries not in (None, 0)):
-        parser.error("Codex uses the fixed baseline, no Apple config, no plans and no retries")
+        parser.error("Codex uses the fixed baseline, no Apple config, no --plan and no retries")
     if llm and args.episodes > 3:
         parser.error("LLM validation is limited to three episodes")
     if args.episodes <= 0:
@@ -80,7 +86,8 @@ def main():
             args.max_seconds = 300 if llm else Budgets.max_seconds
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds, args.evaluation_flag_cap)
         if args.backend == "codex":
-            agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls)
+            agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
+                               stage_planning=args.stage_plan)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],
                                   cli_version=agent.config["cli_version"])), file=sys.stderr, flush=True)
         elif llm:

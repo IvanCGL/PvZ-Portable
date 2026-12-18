@@ -17,6 +17,8 @@ from typing import Callable, Optional
 from .codex_diagnostics import classify, digest, evidence
 from .llm_agent import LLMAgent
 from .llm_backend import BackendError, strict_json
+from .agents import AgentError
+from .stage_plan import SCHEMA_VERSION, update_schema, validate_update
 from .llm_prompt import MIN_TICKS
 from .transport import ProtocolError
 
@@ -76,6 +78,10 @@ def schema(inputs):
     else:
         fields = {"choice": dict(integer, minimum=0, maximum=inputs["choice_count"] - 1),
                   "n_ticks": dict(integer, minimum=inputs["min_ticks"], maximum=inputs["max_ticks"])}
+    if "stage_schema_version" in inputs:
+        if inputs["stage_schema_version"] != SCHEMA_VERSION or inputs.get("single_fact"):
+            raise BackendError("unsupported_planning")
+        fields["stage_plan"] = update_schema("seed_ids" in inputs)
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
@@ -354,6 +360,12 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         raise BackendError("invalid_shape")
     for name, value in answer.items():
         bounds = spec["properties"][name]
+        if name == "stage_plan":
+            try:
+                validate_update(value, "seeds" in answer)
+            except AgentError as error:
+                raise BackendError(str(error)) from None
+            continue
         if bounds["type"] == "array":
             if (not isinstance(value, list) or len(value) != 10 or
                     any(seed not in bounds["items"]["enum"] for seed in value) or
@@ -485,10 +497,10 @@ class CodexCLI:
 class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
-    def __init__(self, max_calls):
+    def __init__(self, max_calls, *, stage_planning=False):
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
-        super().__init__(backend, max_calls, max_retries=0)
+        super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning)
 
     def reset(self, episode_index):
         super().reset(episode_index)

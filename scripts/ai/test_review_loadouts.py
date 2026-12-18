@@ -57,6 +57,29 @@ class ReviewTests(unittest.TestCase):
                                                   if old[s] != new[s]})
                 old = new
 
+    def test_confirmed_stage_memory(self):
+        run, *older = self.data["runs"]
+        self.assertEqual((run["task"], run["controller"], run["engineering"]), ("021", "model", None))
+        self.assertTrue(all("stage_memory" not in r for r in older))
+        memory, frames = run["stage_memory"], run["frames"]
+        self.assertEqual(memory["config"]["schema_version"], "stage-plan-v1")
+        self.assertEqual([p["frame"] for p in memory["previews"]],
+                         [i for i, f in enumerate(frames) if f["phase"] == "seed_selection"])
+        if run["result"]["reason"] == "flag_limit":
+            self.assertIsNone(memory["previews"][-1]["first_call"])
+        previous = 0
+        for change in memory["changes"]:
+            self.assertTrue(change["committed"] and not change["cancelled"])
+            self.assertGreater(change["frame"], previous)
+            previous = change["frame"]
+            f = frames[previous]
+            self.assertEqual((change["revision"], change["tick"]), (f["revision"], f["tick"]))
+            self.assertEqual(change["operation"] == "clear", change["intent"] is None)
+            if change["intent"]:
+                self.assertEqual(set(change["intent"]), {"target_lineup", "stage_goal", "build_order", "rethink_if"})
+                self.assertTrue(all(1 <= len(t) <= 300 for t in change["intent"].values()))
+        self.assertEqual(sum(c["action"] == "select_seeds" for c in memory["changes"]), len(run["decks"]))
+
     def test_shovel_snapshots(self):
         runs = {r["task"]: r for r in self.data["runs"]}
         for key in ("015", "016", "016 · 01", "016 · 02", "016B"):
@@ -155,22 +178,29 @@ class ReviewTests(unittest.TestCase):
                 lines.update((d["line"], d["confirmed_line"]))
             digest = sha256()
             source = {}
-            confirmations, placements = [], []
+            confirmations, placements, updates = [], [], []
             offered = 0
             with path.open("rb") as stream:
                 for n, row in enumerate(stream, 1):
                     digest.update(row)
                     if "shovels" in run:
                         record = json.loads(row)
+                        if record["kind"] == "model_call":
+                            proposal = record["plan_proposed"]
                         if record["kind"] == "decision":
                             action = record["action"]
                             offered += int(any(a["type"] == "shovel" for a in record["legal_actions"]))
                         if record["kind"] == "transition":
+                            update = record.get("plan_resolution")
+                            if update and update["committed"]:
+                                updates.append((n, update["call"], proposal if update["operation"] == "replace" else None))
                             confirmations.extend((n, e) for e in record["events"] if e["type"] == "shoveled")
                             if action["type"] == "plant":
                                 placements.append((n, action["row"], action["col"]))
                     if n in lines:
                         source[n] = json.loads(row)
+            self.assertEqual(updates, [(run["frames"][c["frame"]]["line"], c["call"], c["intent"])
+                                       for c in run.get("stage_memory", {}).get("changes", [])])
             self.assertEqual(confirmations, [(d["line"], d["event"]) for d in run.get("shovels", [])])
             self.assertEqual(offered, run.get("shovel_offers", 0))
             for dig in run.get("shovels", []):

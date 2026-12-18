@@ -198,6 +198,41 @@ following illustrative action uses the ID of the firing plant and the target cel
 
 <a id="shovel-in-pool-survival-normal"></a>
 
+### Stage planning in the Python controller
+
+This is an opt-in extension of the Codex model I/O and trajectory. The JSONL v1 game
+request, response, action set and timing are unchanged. `episode_start.config.stage_planning`
+records `prompt_version=pool-stage-memory-v1`, `schema_version=stage-plan-v1`,
+`field_limit=300` and `total_limit=1200`. Its absence selects the original behavior.
+The legacy `planning` boolean controls the 96-character plan only and remains false here.
+
+| Field | Meaning |
+| --- | --- |
+| `input.stage_prompt_version`, `input.stage_schema_version` | Versions applied alongside the original full49 encoding. |
+| `seen_preview` in the prompt | Null if there is no source in this stage. Otherwise the public chooser record with `episode_id,stage,source,tick,revision,enemy_preview`. The last field preserves null (unknown), [] (empty) or the observed types. |
+| `prior_plan` in the prompt | Null or `{stage,intent}` from the last committed replacement. The stage identifies the source, even across a handoff. |
+| Selection response | Exactly `seeds,n_ticks,stage_plan`. The ordered ten-card choice and complete plan must both validate. |
+| All other responses | Exactly `choice,n_ticks,stage_plan`. Null keeps the previous plan, the string `"clear"` discards it and a complete object replaces it. |
+
+A complete plan has exactly four nonblank printable single-line strings
+`target_lineup,stage_goal,build_order,rethink_if`, each 1–300 Unicode code points
+(≤1,200 total). No lists, patches or truncation. Refer to plants by stable name or
+position. Temporary action and slot numbers do not identify goals. Targets need not
+belong to the current deck. Actual choices still use the complete current legal set.
+
+Each `model_call` records `seen_preview,plan_before,plan_stage,plan_proposed`. A valid
+proposal is pending until the matching step has passed the environment checks.
+Only a confirmed `transition.plan_resolution` can update memory. It links `call`
+and source `stage` to the resulting `revision,tick`, with `operation` (keep, clear,
+replace), `committed` and `cancelled`. A keep or a `cob_cancelled` event preserves the
+previous plan. Errors and missing acknowledgements never commit or replay a request.
+A commit records intent. Only the observed board and events establish actual effects.
+
+`read_trajectory.py` verifies provenance and the confirmation chain. The survival
+summary also reconstructs requests and checks the prompt and action order. The
+portable review links plan changes to confirmed frames and shows each preview's first
+request when available. A final chooser can have a public preview without a model call.
+
 ### Shovel in Pool Survival
 
 All Pool Survival fixtures support the tool. The Survival observation includes boolean

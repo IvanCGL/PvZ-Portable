@@ -128,6 +128,16 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 .fieldTag.air{bottom:auto;top:1px;background:#763e86}
 #stages{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 12px}
 #stages:empty{display:none}
+#stages a{margin-left:auto;color:#76521a;background:#f7eacd;padding:5px 10px;border-radius:6px;text-decoration:none;font-size:12px}
+#memory{scroll-margin-top:145px;margin-top:16px}
+#memory .deckHead{flex-wrap:wrap;gap:8px}
+#planJump{border:1px solid var(--line);border-radius:7px;padding:5px 9px;max-width:100%;background:#f4f7f2}
+#previewSource{margin:10px 0;padding:9px 12px;border-radius:7px;background:#edf4ed;font-size:13px}
+#intent{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;margin:12px 0}
+#intent:empty{display:none}
+#intent div{border-left:3px solid #d9ae5e;padding-left:11px;overflow-wrap:anywhere}
+#intent b{color:#79541e;font-size:12px}
+#intent p{margin-top:4px;white-space:pre-wrap}
 #stages button{background:#edf2e8;color:#315742;border-radius:6px;padding:5px 9px;font-size:12px}
 #stages button[aria-current=true]{background:#245644;color:#fff}
 .fieldTag{position:absolute;bottom:1px;left:2px;font-size:10px;background:#804630;color:white;border-radius:4px;padding:0 3px;z-index:2}
@@ -187,6 +197,13 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
     <div class="deckHead"><h2 id="deckTitle"></h2><small id="deckNote"></small></div>
     <div id="street"></div>
     <div class="cards" id="cards"></div><div class="changes" id="changes"></div>
+  </section>
+  <section class="box" id="memory" hidden>
+    <div class="deckHead"><h2>阶段记忆</h2><select id="planJump" aria-label="跳到计划提交快照"></select></div>
+    <div id="previewSource"></div>
+    <p id="planStatus" class="muted"></p>
+    <div id="intent"></div>
+    <small>计划是模型的意图。实际植物和资源以同一快照上方的棋盘为准。只有引擎确认后生效的变化才列入时间线。</small>
   </section>
   <section class="box" id="intel" hidden>
     <div class="deckHead"><h2 id="enemyCount"></h2><small>横坐标为身体中心列，未裁剪。朝向不表示正在移动或必能命中。</small></div>
@@ -269,7 +286,7 @@ Object.assign(tags,enemyNames,mining,{loss:"植物离场或压扁",before_loss:"
   water_armor:"水路铁桶 · 仍有护甲",water_unarmored:"水路铁桶 · 护甲耗尽",water_dying:"水路铁桶 · 死亡阶段",
   rear:"后排受损或离场",ice:"冰道",placed_ladder:"梯子落地",squished:"压扁残体",mower:"小推车变化"});
 const official=r=>r.agent==="llm";
-const sourceName=r=>official(r)?(r.plant_catalog?"LLM 短冒烟":"LLM 正式对局"):"工程验证脚本";
+const sourceName=r=>official(r)?(r.stage_memory?"LLM 阶段规划验证":r.plant_catalog?"LLM 短冒烟":"LLM 正式对局"):"工程验证脚本";
 const endless=r=>r.mode==="pool_survival_endless";
 const goal=r=>endless(r)?null:(r.frames.at(-1).wave.target_flags??5);
 const flags=(r,f=r.frames.at(-1))=>f.wave.flags_completed+(endless(r)?"":" / "+goal(r))+" 旗";
@@ -350,6 +367,19 @@ function chooseRun(i){
     const b=node($("stages"),"button",f.stage?flags(run,f)+"后":"初选");
     b.dataset.stage=f.stage;b.onclick=()=>show(j);
   });
+  const memory=run.stage_memory, jump=$("planJump");
+  $("memory").hidden=!memory;
+  jump.replaceChildren();
+  if(memory){
+    const link=node($("stages"),"a","查看阶段计划 · "+memory.changes.length+" 次变化 ↓");
+    link.href="#memory";
+    node(jump,"option","跳到计划变化 · "+memory.changes.length+" 次").value="";
+    for(const c of memory.changes){
+      node(jump,"option","阶段 "+c.stage+" · "+(c.intent?"更新":"清空")+" · Rev "+c.revision).value=c.frame;
+    }
+    jump.disabled=!memory.changes.length;
+    jump.onchange=()=>{if(jump.value!=="")show(+jump.value)};
+  }
   activeCell=null;
   drawShovels();
   show(run.frames.length-1);
@@ -390,7 +420,7 @@ function show(j,target){
   txt("funds",pretty(f.sun.balance+f.sun.pending));
   txt("countLabel",f.working_count!=null?"可工作植物":"在场植物");
   txt("count",f.working_count??f.plants.length);
-  for(const b of $("stages").children)b.setAttribute("aria-current",String(+b.dataset.stage===f.stage));
+  for(const b of $("stages").querySelectorAll("button"))b.setAttribute("aria-current",String(+b.dataset.stage===f.stage));
   txt("tick","Tick "+pretty(f.tick));
   txt("revision","Rev "+f.revision);
   const meta=$("progress");meta.replaceChildren();
@@ -403,6 +433,7 @@ function show(j,target){
   const d=run.decks[f.choice_index ?? f.deck_index];
   drawDeck(f,d);
   drawIntel(f,d);
+  drawMemory(f);
   const origin=$("source");origin.replaceChildren();
   node(origin,"code",run.source+"　快照行 "+f.line+(d?"　卡组行 "+d.line+"　确认行 "+d.confirmed_line:""));
   if(f.cannon_event)node(origin,"code","瞄准动作行 "+f.cannon_event.action_line+" · "+f.cannon_event.target_id);
@@ -410,6 +441,29 @@ function show(j,target){
   node(origin,"code","Run "+run.run_id+" · "+run.episode_id+" · "+f.phase);
   if(run.cli_min_version)node(origin,"code","CLI 最低版本 "+run.cli_min_version+" · 实际版本 "+run.cli_version);
   node(origin,"code","SHA-256 "+run.sha256);
+}
+function previewText(list){
+  return list==null?"未知":list.length?list.map(enemyName).join("、"):"空列表";
+}
+function drawMemory(f){
+  const m=run.stage_memory;
+  $("intent").replaceChildren();
+  if(!m)return;
+  const preview=m.previews.findLast(p=>p.frame<=index && run.frames[p.frame].stage===f.stage);
+  const source=preview && run.frames[preview.frame];
+  txt("previewSource",source?"阶段 "+source.stage+" 选卡预告 · Rev "+source.revision+"　"+
+    previewText(source.enemy_preview)+(preview.first_call==null?"　未再请求模型":"　首次传入调用 #"+preview.first_call)
+    :"本阶段尚无选卡预告记录");
+  const current=m.changes.findLast(c=>c.frame<=index);
+  $("planJump").value=current?.frame===index?String(index):"";
+  txt("planStatus",current ? (current.intent?(current.stage===f.stage?"生效计划":"沿用上一阶段的目标"):"已清空计划")+
+    " · 来源阶段 "+current.stage+" · 调用 #"+current.call+" · 确认 Rev "+current.revision+" / Tick "+pretty(current.tick)
+    :"尚无已确认计划");
+  if(!current?.intent)return;
+  for(const [k,title] of [["target_lineup","长期目标阵容"],["stage_goal","阶段目标与准备"],["build_order","建设优先顺序"],["rethink_if","重新评估条件"]]){
+    const item=node($("intent"),"div");
+    node(item,"b",title);node(item,"p",current.intent[k]);
+  }
 }
 function drawBoard(f){
   const board=$("board");board.replaceChildren();
@@ -485,8 +539,9 @@ function drawIntel(f,d){
   rows.replaceChildren();street.replaceChildren();box.hidden=!f.zombies;
   if(!f.zombies)return;
   function line(label,text){const item=node(street,"div");node(item,"b",label);node(item,"span",text)}
-  const preview=f.phase==="seed_selection"?f.enemy_preview:d?.enemy_preview;
-  line("选卡街头预览",preview?.map(enemyName).join("、")||"未知");
+  const preview=f.phase==="seed_selection"?f.enemy_preview:
+    run.stage_memory&&d?.stage!==f.stage?null:d?.enemy_preview;
+  line("选卡街头预览",previewText(preview));
   if(d)line("全阶段观测",d.observed.map(enemyName).join("、")||"还未观测到敌人");
   if(d?.observed_diggers)line("矿工",d.observed_diggers+" 个不同实体 ID（全阶段已确认快照）");
   if(f.held?.length)line("蹦极抓取",f.held.map(p=>"("+p.row+","+p.col+") "+heldText(p)).join("；"));
@@ -569,7 +624,8 @@ runs.forEach((r,i)=>{
 $("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
 $("first").onclick=()=>show(0);$("last").onclick=()=>show(run.frames.length-1);
 $("snapshot").onchange=e=>show(e.target.value);$("timeline").oninput=e=>show(e.target.value);
-let primary=runs.findIndex(r=>r.task==="020"&&official(r));
+let primary=runs.findIndex(r=>r.task==="021"&&official(r));
+if(primary<0)primary=runs.findIndex(r=>r.task==="020"&&official(r));
 if(primary<0)primary=runs.findIndex(r=>r.task==="019"&&official(r)&&endless(r));
 if(primary<0)primary=runs.findIndex(r=>r.task==="018C"&&official(r)&&goal(r)===10&&r.result.outcome==="won");
 chooseRun(primary>=0?primary:Math.max(0,runs.findIndex(official)));

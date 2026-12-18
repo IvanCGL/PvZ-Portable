@@ -5,6 +5,7 @@ import argparse
 from collections import Counter
 import json
 from pathlib import Path
+import re
 import sys
 
 
@@ -206,7 +207,7 @@ def check_spatial_state(state):
             labels = FULL[:-1] + ["imitater:" + n for n in FULL[:40]] if full(state) else CANDIDATES
             if phase == "seed_selection":
                 preview = sel["enemy_preview"]
-                check(preview is None or (state["mode"] in TWO_FLAGS or full(state)) and isinstance(preview, list) and preview
+                check(preview is None or (state["mode"] in TWO_FLAGS or full(state)) and isinstance(preview, list)
                       and all(isinstance(t, str) for t in preview) and preview == sorted(set(preview)),
                       "Invalid street preview")
                 check(deck == [] and flags == base and sel["count"] == 10 and sel["distinct"] is True
@@ -423,7 +424,27 @@ def compact_choices(prompt, state):
     return [indexed[i] for i in range(len(indexed))]
 
 
-def check_compact_call(row, state, config, plan):
+def preview_at(state, previous):
+    """Reconstruct public provenance from engine observations alone."""
+    if state["phase"] == "seed_selection":
+        return dict(episode_id=state["episode_id"], stage=state["survival_stage"], source="seed_selection",
+                    tick=state["tick"], revision=state["revision"],
+                    enemy_preview=state["seed_selection"]["enemy_preview"])
+    if previous and (previous["episode_id"], previous["stage"]) == (state["episode_id"], state["survival_stage"]):
+        return previous
+    return None
+
+
+def check_stage_update(value, choosing):
+    if not choosing and value in (None, "clear"):
+        return
+    check(isinstance(value, dict) and set(value) == {"target_lineup", "stage_goal", "build_order", "rethink_if"}
+          and all(isinstance(text, str) and text.strip() and text.isprintable() and len(text) <= 300
+                  and not re.search(r"\b(?:choices?|slots?)\s*(?:#|:|=|index)?\s*\d|(?:卡槽|槽位|选项)\s*\d", text, re.I)
+                  for text in value.values()), "Invalid stage plan")
+
+
+def check_compact_call(row, state, config, plan, preview=None, plan_stage=None):
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
     choices = compact_choices(prompt, state)
@@ -464,8 +485,20 @@ def check_compact_call(row, state, config, plan):
           and 1 <= row["attempt"] <= 1 + config["max_retries"]
           and prompt["n_ticks_range"] == [config["min_ticks"], inputs["max_ticks"]]
           == [config["min_ticks"], config["max_ticks"]], "Wrong compact request")
+    staged = "stage_planning" in config
     check(inputs["planning"] is planning and ("plan" in prompt) == planning
-          and prompt.get("plan") == plan == row["plan_before"], "Incorrect prior plan")
+          and equal(row["plan_before"], plan), "Incorrect prior plan")
+    if staged:
+        prior = None if plan is None else dict(stage=plan_stage, intent=plan)
+        check(inputs["stage_prompt_version"] == "pool-stage-memory-v1"
+              and inputs["stage_schema_version"] == "stage-plan-v1" and not planning
+              and equal(row["plan_stage"], plan_stage) and equal(prompt["prior_plan"], prior)
+              and equal(row["seen_preview"], preview) and equal(prompt["seen_preview"], preview),
+              "Stage memory does not match observed facts or confirmed plan")
+    else:
+        check(prompt.get("plan") == plan and not ({"seen_preview", "prior_plan"} & prompt.keys())
+              and "stage_schema_version" not in inputs and "stage_prompt_version" not in inputs,
+              "Unexpected memory in request")
     budget = row["budget"]
     if budget is not None:
         estimate = budget.get("estimated_input")
@@ -482,13 +515,17 @@ def check_compact_call(row, state, config, plan):
         check(row["plan_proposed"] is None, "Proposal accepted on failed call")
         return None
     output = json.loads(row["output"])
+    if staged:
+        check("stage_plan" in output and equal(output["stage_plan"], row["plan_proposed"]),
+              "Missing or changed stage proposal")
+        check_stage_update(output.pop("stage_plan"), choosing)
     if choosing:
         check(set(output) == {"seeds", "n_ticks"} and type(output["n_ticks"]) is int
-              and 100 <= output["n_ticks"] <= 1000 and row["plan_proposed"] is None, "Invalid loadout output")
+              and 100 <= output["n_ticks"] <= 1000 and (staged or row["plan_proposed"] is None), "Invalid loadout output")
         return [], seed_action(state, output["seeds"]), output["n_ticks"]
     proposal = output.get("plan")
     check(set(output) == ({"choice", "n_ticks", "plan"} if planning else {"choice", "n_ticks"})
-          and proposal == row["plan_proposed"]
+          and (staged or proposal == row["plan_proposed"])
           and (not planning or isinstance(proposal, str) and proposal.isprintable()
                and len(proposal) <= config["plan_limit"]), "Invalid proposal")
     choice, ticks = output["choice"], output["n_ticks"]
@@ -498,9 +535,9 @@ def check_compact_call(row, state, config, plan):
     return choices, choices[choice], ticks
 
 
-def check_call(row, state, config, plan=None):
+def check_call(row, state, config, plan=None, preview=None, plan_stage=None):
     if "state_encoding" in config:
-        return check_compact_call(row, state, config, plan)
+        return check_compact_call(row, state, config, plan, preview, plan_stage)
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
     visible = prompt["state"]
@@ -534,6 +571,7 @@ def read_episodes(lines):
     for line_no, line in enumerate(lines, 1):
         row = json.loads(line)
         kind = row["kind"]
+        check(kind == "transition" or "plan_resolution" not in row, "Unconfirmed stage resolution")
         identity = row["run_id"], row["episode_index"], row["episode_id"]
         if kind == "episode_start":
             run_id = run_id or row["run_id"]
@@ -579,6 +617,16 @@ def read_episodes(lines):
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
             config = row["config"]
+            staged = "stage_planning" in config
+            if staged:
+                check(llm and config["backend"] == "codex_cli" and not config["planning"]
+                      and config["max_retries"] == 0 and config["state_encoding"] == "lawn-layers-v2"
+                      and config["prompt_version"] == "adventure-spatial-v4"
+                      and row["fixture"] == dict(mode=ENDLESS, fixture="pool_survival_full_10")
+                      and equal(config["stage_planning"], dict(prompt_version="pool-stage-memory-v1",
+                          schema_version="stage-plan-v1", field_limit=300, total_limit=1200)),
+                      "Invalid stage planning configuration")
+            preview = plan_stage = None
             plan = "" if llm and config.get("planning") else None
             proposal = None
             usage = {}
@@ -595,7 +643,9 @@ def read_episodes(lines):
             retries += int(attempt > 1)
             check(llm and pending is None and accepted is None and row["call"] == calls
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
-            accepted = check_call(row, state, config, plan)
+            if staged:
+                preview = preview_at(state, preview)
+            accepted = check_call(row, state, config, plan, preview, plan_stage)
             proposal = row.get("plan_proposed")
             for key in ("input_tokens", "output_tokens", "total_tokens"):
                 tokens = (row["usage"] or {}).get(key)
@@ -661,7 +711,20 @@ def read_episodes(lines):
                             check(type(card["cooldown_ticks"]) is int and card["cooldown_ticks"] == left
                                   and card["active"] is (left == 0), "Wrong entry cooldown by seed")
                         install = None
-            if plan is not None:
+            check(("plan_resolution" in row) == staged, "Missing or unexpected stage resolution")
+            if staged:
+                cancelled = any(e["type"] == "cob_cancelled" for e in row["events"])
+                operation = "keep" if proposal is None else "clear" if proposal == "clear" else "replace"
+                committed = not cancelled and operation != "keep"
+                check("plan_commit" not in row and equal(row["plan_resolution"],
+                      dict(call=calls, operation=operation, committed=committed, cancelled=cancelled,
+                           stage=state["survival_stage"], revision=after["revision"], tick=after["tick"])),
+                      "Incorrect stage confirmation")
+                if committed:
+                    plan = proposal if operation == "replace" else None
+                    plan_stage = state["survival_stage"] if plan else None
+                preview = preview_at(after, preview)
+            elif plan is not None:
                 check(equal(row["plan_commit"], {"call": calls, "plan": proposal}), "Incorrect plan commit")
                 plan = proposal
             else:

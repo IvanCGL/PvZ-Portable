@@ -13,6 +13,7 @@ from summarize_survival import UPGRADES, combat_changes, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("021", "task021/game.jsonl"),
     ("020", "task020/game.jsonl"),
     ("020 · 工程", "task020/engineering/check-1.jsonl"),
     ("019", "task019/game.jsonl"),
@@ -113,6 +114,7 @@ def extract(path, task):
     actions = Counter()
     notice_calls = []
     held_cells = set()
+    changes, preview_calls = [], {}
 
     def save(label):
         if frames and frames[-1]["line"] == line:
@@ -147,6 +149,9 @@ def extract(path, task):
                     check(test or official, "Unknown controller")
                     if task.startswith("019"):
                         check(endless and official == (task == "019"), "Unexpected Task 019 source")
+                staged = "stage_planning" in start["config"]
+                if task == "021":
+                    check(staged and endless and full(obs) and official, "Unexpected Task 021 source")
                 fixed = start["fixture_setup"]["selection"] == "fixture"
                 if fixed:
                     decks.append(loadout(obs, packet_order(obs), [], line, line))
@@ -154,8 +159,14 @@ def extract(path, task):
                 save("initial")
                 if obs["phase"] == "seed_selection":
                     save("selection")
-            elif row["kind"] == "model_call" and row.get("cli_diagnostics"):
-                notice_calls.append(row["call"])
+            elif row["kind"] == "model_call":
+                if row.get("cli_diagnostics"):
+                    notice_calls.append(row["call"])
+                if staged:
+                    proposed = row["plan_proposed"]
+                    preview = row["seen_preview"]
+                    if preview:
+                        preview_calls.setdefault(preview["revision"], row["call"])
             elif row["kind"] == "decision":
                 action, action_line = row["action"], number
                 if any(a["type"] == "shovel" for a in row["legal_actions"]):
@@ -364,6 +375,12 @@ def extract(path, task):
                     save("settling")
                 elif action["type"] == "select_seeds":
                     save("starting")
+                if staged and row["plan_resolution"]["committed"]:
+                    resolution = row["plan_resolution"]
+                    cleared = resolution["operation"] == "clear"
+                    save("清空计划" if cleared else "更新计划")
+                    changes.append(dict(resolution, frame=len(frames) - 1, action=action["type"],
+                                        intent=None if cleared else proposed))
                 if action["type"] == "shovel":
                     save("dig_after")
                     dig["after_frame"] = len(frames) - 1
@@ -407,6 +424,11 @@ def extract(path, task):
         extra["plant_catalog"] = obs["plant_catalog"]
     if endless:
         extra["evaluation_flag_cap"] = start["budgets"]["evaluation_flag_cap"]
+    if staged:
+        # A boundary can be observed without requesting another selection.
+        previews = [dict(frame=i, first_call=preview_calls.get(f["revision"]))
+                    for i, f in enumerate(frames) if f["phase"] == "seed_selection"]
+        extra["stage_memory"] = dict(config=cfg["stage_planning"], previews=previews, changes=changes)
     if archive or receipts:
         extra.update(action_counts=actions, cli_notice_calls=notice_calls)
     source = Path(*path.parts[-3:]) if path.parent.name == "engineering" else Path(*path.parts[-2:])
@@ -428,7 +450,7 @@ def extract(path, task):
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith(("018", "019", "020")) or (root / name).exists()])
+                      if not task.startswith(("018", "019", "020", "021")) or (root / name).exists()])
 
 
 def dump(data):

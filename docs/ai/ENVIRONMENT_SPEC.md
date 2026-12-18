@@ -196,6 +196,31 @@ The cap is recorded in the episode budgets and never sent as a game rule.
   `[choice,seed,row,col,type_layer,occupied_layer,plant_id]`. Use the full legal list
   even if an offered target has left the occupancy grid.
 
+### Optional stage planning in Endless
+
+[Task 021](../reports/TASK_021_STAGE_PLANNING_MEMORY.md) adds `--stage-plan` to
+`scripts/ai/evaluate.py`. It requires `--backend codex --agent llm --mode pool_survival_endless
+--loadout agent --catalog full49`, the baseline prompt and zero retries. Omitting it keeps
+the existing independent requests without controller memory. The older `--plan` option
+remains separate. Each decision starts a fresh isolated CLI session in either mode.
+
+- `StageMemory.observe` takes a copy of the current chooser preview from the public
+  observation before the model replies. Its source includes episode, stage, tick and
+  revision. It expires on a stage change. A null preview means unknown. An explicit
+  empty list means no types were shown. The controller never fills gaps from waves.
+- `prior_plan` carries only the last confirmed intention and its source stage. It can
+  refer to a future deck. During a handoff the next chooser gets that intention and
+  the **new** preview. It must supply an updated plan with its own ordered ten cards.
+  A wait, entry animation or stage change does not itself replace the intention.
+- At most four strings of 300 characters each are sent alongside current public state
+  and all legal actions. A goal has no effect on placement, legality or budgets. Each
+  response supplies exactly one decision. No separate planning call occurs.
+- Reset drops the preview, pending update and committed intention even when a new
+  worker reuses an episode ID. An evaluation flag cap ends the run at the chooser
+  before asking for more cards. Trace and review files are output only.
+
+See [the model and log contract](PROTOCOL_SPEC.md#stage-planning-in-the-python-controller).
+
 ### Implemented Adventure episodes
 
 | Fixture | Integer level | Playable rows | Starting sun | Waves | Reset tutorial | Reward |

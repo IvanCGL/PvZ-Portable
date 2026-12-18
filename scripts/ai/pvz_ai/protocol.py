@@ -239,7 +239,7 @@ def check_types(obs):
         deck = [card_name(card) for card in obs["seed_packets"]]
         if phase == "seed_selection":
             preview = selection["enemy_preview"]
-            require(preview is None or (obs["mode"] in TWO_FLAGS or full) and isinstance(preview, list) and preview
+            require(preview is None or (obs["mode"] in TWO_FLAGS or full) and isinstance(preview, list)
                     and all(name in (ENDLESS_TYPES if obs["mode"] == ENDLESS else HARD_TYPES) for name in preview) and preview == sorted(set(preview)),
                     "Invalid street preview")
             require(not deck and selection["count"] == 10 and selection["distinct"] is True

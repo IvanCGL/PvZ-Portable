@@ -170,6 +170,10 @@ class Runner:
             else:
                 result.reason = type(error).__name__
             result.detail = str(error)
+        finally:
+            discard = getattr(self.agent, "discard_pending", None)
+            if discard:
+                discard()
         result.elapsed_s = time.monotonic() - started
         if obs is None:
             record_start()
@@ -231,10 +235,13 @@ class Runner:
             step = self.env.step(decision.action, requested, deadline=deadline)
             # Environment has confirmed identity, revision and executed ticks.
             confirm = getattr(self.agent, "confirm_step", None)
-            commit = confirm() if confirm else None
+            staged = bool(self.agent.config.get("stage_planning"))
+            commit = (confirm(step) if staged else confirm()) if confirm else None
             result.steps += 1
             result.ticks += step["executed_ticks"]
-            metadata = {"plan_commit": commit} if commit is not None else {}
+            metadata = {}
+            if commit is not None:
+                metadata["plan_resolution" if staged else "plan_commit"] = commit
             if obs.get("mode") in SURVIVAL_MODES:
                 metadata["episode_elapsed_s"] = time.monotonic() - (deadline - self.budgets.max_seconds)
             self._record("transition", result, index=result.steps, **step, **metadata)

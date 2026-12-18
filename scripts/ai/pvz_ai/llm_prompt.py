@@ -2,6 +2,7 @@
 
 import json
 
+from .stage_plan import FIELD_LIMIT, PROMPT_VERSION, SCHEMA_VERSION
 from .protocol import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, full_catalog, selectable_names
 
 VERSION = "adventure-spatial-v4"
@@ -306,7 +307,20 @@ def serialize_prompt(fields):
                                          ensure_ascii=False)[1:-1] for key, value in fields.items()) + "\n}"
 
 
-def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline"):
+STAGE_RULES = f"""seen_preview is a public observation from this stage's chooser. Null means unknown,
+[] means no types shown. It is not a complete spawn schedule. prior_plan is your earlier
+intent, not evidence of existing plants or completed actions. It can be from a prior stage.
+Use current facts and legal choices first. Assess risks from what is known. Consider resources,
+cooldowns, space and build time so you can prepare before threats develop. Maintain an
+adjustable long-term target lineup and revise priorities as conditions change.
+A full stage_plan has four nonblank single-line strings of at most {FIELD_LIMIT} printable
+characters each (1200 total). target_lineup is your longer-term goal, possibly beyond the
+current deck. stage_goal describes this stage's objectives and preparation. build_order
+gives current priorities. rethink_if gives conditions to reconsider. Refer to plants by
+stable seed names or board positions, never choice or slot numbers. No explanations."""
+
+
+def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline", memory=None):
     rules = (SURVIVAL_RULES if observation.get("mode") in SURVIVAL_MODES
              else LEVEL_RULES[observation["adventure_level"]])
     instructions = rules + "\n" + INSTRUCTIONS
@@ -373,6 +387,20 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
             fields["facts"] = pool_facts(observation)
         else:
             instructions = ADDITIONS[variant] + "\n" + instructions
+    if memory is not None:
+        if (not full_catalog(observation) or observation["mode"] != ENDLESS
+                or observation.get("loadout_control") != "agent" or plan is not None or variant != "baseline"):
+            raise ValueError("Stage memory requires full49 autonomous Endless with baseline")
+        fields.update(seen_preview=memory["seen_preview"], prior_plan=memory["prior_plan"])
+        extra.update(stage_prompt_version=PROMPT_VERSION, stage_schema_version=SCHEMA_VERSION)
+        if observation["phase"] == "seed_selection":
+            instructions = instructions.replace("Return only seeds (array of strings) and integer n_ticks",
+                                                "Return seeds (array of strings), a full stage_plan and integer n_ticks")
+            instructions += "\n" + STAGE_RULES + "\nReturn a complete stage_plan with this selection."
+        else:
+            instructions += "\n" + STAGE_RULES + """
+Also return stage_plan with your single action. Use null to keep it unchanged, the string
+"clear" to discard it, or a complete object to replace it. Plans never execute actions."""
     if plan is not None:
         fields["plan"] = plan
         instructions += PLAN_INSTRUCTIONS
