@@ -29,16 +29,45 @@ DECK = ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad",
 CANDIDATES = sorted(DECK + ["twin_sunflower", "torchwood", "snow_pea", "melon_pult", "winter_melon", "pumpkin"])
 
 
+FULL = """peashooter sunflower cherry_bomb wall_nut potato_mine snow_pea chomper repeater
+puff_shroom sun_shroom fume_shroom grave_buster hypno_shroom scaredy_shroom ice_shroom doom_shroom
+lily_pad squash threepeater tangle_kelp jalapeno spikeweed torchwood tall_nut
+sea_shroom plantern cactus blover split_pea starfruit pumpkin magnet_shroom
+cabbage_pult flower_pot kernel_pult coffee_bean garlic umbrella_leaf marigold melon_pult
+gatling_pea twin_sunflower gloom_shroom cattail winter_melon gold_magnet spikerock cob_cannon
+imitater""".split()
+
+
+def full(state):
+    return state.get("plant_catalog") == "full49-v1"
+
+
+def label(card):
+    return card["seed"] if card.get("imitates") is None else card["seed"] + ":" + card["imitates"]
+
+
+def choices_by_seed(selection):
+    cards = {}
+    for c in selection["candidates"]:
+        if c["seed"] == "imitater":
+            check([t["seed"] for t in c["targets"]] == FULL[:40], "Invalid copy targets")
+            for t in c["targets"]:
+                cards["imitater:" + t["seed"]] = dict(t, available=c["available"] and t["available"])
+        else:
+            cards[c["seed"]] = c
+    return cards
+
+
 def valid_names(names, candidates):
     return (isinstance(names, list) and len(names) == 10 and all(n in candidates for n in names)
-            and len(set(names)) == 10)
+            and len({n.partition(":")[0] for n in names}) == 10)
 
 
 def seed_action(state, names, accept_warnings=True):
-    available = [c["seed"] for c in state["seed_selection"]["candidates"] if c["available"]]
+    available = [n for n, c in choices_by_seed(state["seed_selection"]).items() if c["available"]]
     check(valid_names(names, available), "Invalid selected seeds")
     check(type(accept_warnings) is bool, "Invalid warning confirmation")
-    return dict(type="select_seeds", seeds=[dict(seed=s, imitates=None) for s in names],
+    return dict(type="select_seeds", seeds=[dict(seed=s.partition(":")[0], imitates=s.partition(":")[2] or None) for s in names],
                 accept_warnings=accept_warnings)
 
 
@@ -51,7 +80,7 @@ def check_shovel(before, after, action, events):
     check(target in plants and all(p["id"] != target for p in after["plants"]), "Shovel target mismatch")
     p = plants[target]
     cell = before["board"]["occupancy"][p["row"]][p["col"]]
-    if before["mode"] == ENDLESS:
+    if before["mode"] == ENDLESS or full(before):
         check(event["layer"] == p["type_layer"] and event["occupied_layer"] == p["occupied_layer"],
               "Wrong shovel identity layer")
     else:
@@ -73,6 +102,22 @@ def check_shovel(before, after, action, events):
         check(pad is None, "Unexpected restored Lily Pad")
 
 
+def check_cannon_actions(state, actions):
+    """A whole row-major grid per reachable cannon, with original IDs in order."""
+    shots = [a for a in actions if a["type"] == "fire_cob"]
+    if not shots:
+        return
+    ready = {p["id"] for p in state["plants"] if p["type"] == "cob_cannon"
+             and p["state"] == "cobcannon_ready" and p["working"]}
+    ids = sorted({a["target_id"] for a in shots})
+    first = actions.index(shots[0])
+    check(full(state) and state["phase"] == "playing" and set(ids) <= ready
+          and all(a["type"] == "shovel" for a in actions[first + len(shots):])
+          and equal(actions[first:first + len(shots)], [
+              dict(type="fire_cob", target_id=uid, row=r, col=c)
+              for uid in ids for r in range(6) for c in range(9)]), "Invalid cannon choices")
+
+
 def check_survival_boundary(before, after, step, action=None):
     """A step can stop at either edge of the countdown + chooser, including mid-repick budgets."""
     a, b = before["phase"], after["phase"]
@@ -84,14 +129,21 @@ def check_survival_boundary(before, after, step, action=None):
           and flags <= held <= flags + 1, "Invalid Survival continuation")
     agent = before.get("loadout_control") == "agent"
     check(agent == (after.get("loadout_control") == "agent"), "Changed selection control")
-    if action and action["type"] == "plant" and before["mode"] == ENDLESS:
+    check(full(before) == full(after), "Changed plant catalog")
+    if action and action["type"] == "fire_cob":
+        event, = step["events"]
+        check(full(before) and a == "playing" and step["requested_ticks"] >= 31 and type(event["tick"]) is int and
+              event["type"] in ("cob_fired", "cob_cancelled") and
+              before["tick"] <= event["tick"] <= after["tick"] and
+              equal(event, dict(action, type=event["type"], tick=event["tick"])), "Wrong cannon receipt")
+    elif action and action["type"] == "plant" and (before["mode"] == ENDLESS or full(before)):
         card = before["seed_packets"][action["slot"]]
         event, = step["events"]
         uid = event["plant_id"]
         check(uid.startswith(before["episode_id"] + "-plant-") and all(p["id"] != uid for p in before["plants"])
               and equal(event, dict(type="planted", tick=before["tick"], seed=card["seed"], plant_id=uid,
                                     row=action["row"], col=action["col"], cost_sun=card["cost_sun"],
-                                    sun_delta=-card["cost_sun"])), "Wrong native debit")
+                                    sun_delta=-card["cost_sun"], **({"imitates": card["imitates"]} if full(before) else {}))), "Wrong native debit")
         for p in after["plants"]:
             if p["id"] == uid:
                 check(all(event[k] == p[k] for k in ("row", "col")) and p["type"] == card["seed"], "Wrong new plant")
@@ -125,7 +177,7 @@ def check_survival_boundary(before, after, step, action=None):
 
 
 def check_spatial_state(state):
-    """Validate native geometry and the one-to-one occupancy links in a live-format snapshot."""
+    """Cross-check occupied cells against entity footprints and native geometry."""
     board = state["board"]
     survival = state.get("mode") in SURVIVAL_MODES
     pool = state["adventure_level"] == 21 or survival
@@ -141,7 +193,7 @@ def check_spatial_state(state):
                   and state.get("loadout_control") == "agent", "Invalid pool metadata")
             for item in board["features"]:
                 check(0 <= item["row"] < 6 and (
-                    item["type"] == "ladder" and 0 <= item["col"] < 9
+                    (item["type"] == "ladder" or full(state) and item["type"] == "crater") and 0 <= item["col"] < 9
                     or item["type"] == "ice" and 0 <= item["left_px"] < item["right_px"] == 800
                     and (item["first_col"] is None or 0 <= item["first_col"] < 9)), "Wrong field feature")
         deck = DECK
@@ -149,23 +201,26 @@ def check_spatial_state(state):
             check(state.get("loadout_control") == "agent", "Unexpected selection phase")
         if state.get("loadout_control") == "agent":
             sel = state["seed_selection"]
-            deck = [c["seed"] for c in state["seed_packets"]]
+            deck = [label(c) for c in state["seed_packets"]]
+            candidates = FULL if full(state) else CANDIDATES
+            labels = FULL[:-1] + ["imitater:" + n for n in FULL[:40]] if full(state) else CANDIDATES
             if phase == "seed_selection":
                 preview = sel["enemy_preview"]
-                check(preview is None or state["mode"] in TWO_FLAGS and isinstance(preview, list) and preview
+                check(preview is None or (state["mode"] in TWO_FLAGS or full(state)) and isinstance(preview, list) and preview
                       and all(isinstance(t, str) for t in preview) and preview == sorted(set(preview)),
                       "Invalid street preview")
                 check(deck == [] and flags == base and sel["count"] == 10 and sel["distinct"] is True
-                      and sel["ordered"] is True and sel["imitater"] is False
-                      and (valid_names(sel["previous"], CANDIDATES) if stage else sel["previous"] == [])
-                      and [c["seed"] for c in sel["candidates"]] == CANDIDATES, "Invalid chooser")
-                for c in sel["candidates"]:
+                      and sel["ordered"] is True and sel["imitater"] is full(state)
+                      and (valid_names(sel["previous"], labels) if stage else sel["previous"] == [])
+                      and [c["seed"] for c in sel["candidates"]] == candidates, "Invalid chooser")
+                for n, c in choices_by_seed(sel).items():
                     check(type(c["available"]) is bool and all(type(c[k]) is int and c[k] >= 0 for k in
                           ("cost_sun", "recharge_ticks", "carried_ticks", "on_install_ticks"))
                           and (not stage or c["carried_ticks"] == c["on_install_ticks"])
-                          and (c["seed"] in sel["previous"] or not c["carried_ticks"]), "Invalid recharge")
+                          and (n.partition(":")[0] in {p.partition(":")[0] for p in sel["previous"]} or not c["carried_ticks"]), "Invalid recharge")
             else:
-                check(sel is None and valid_names(deck, CANDIDATES), "Invalid active deck")
+                check(sel is None and valid_names(deck, labels) and all(
+                    (p["seed"] == "imitater") == (p.get("imitates") is not None) for p in state["seed_packets"]), "Invalid active deck")
         check(state["adventure_level"] is None and type(stage) is int and stage >= 0
               and (stage < 5 or state["mode"] == ENDLESS)
               and (state["mode"] != ENDLESS or phase not in ("finishing", "won"))
@@ -179,7 +234,7 @@ def check_spatial_state(state):
               and (phase not in ("finishing", "won") or stage == 4 and wave["spawned"] == wave["total"])
               and (phase != "won" or flags == 5 * per)
               and state["terminal"]["done"] == (phase in ("won", "lost"))
-              and [(s["slot"], s["seed"]) for s in state["seed_packets"]] == list(enumerate(deck)),
+              and [(s["slot"], label(s)) for s in state["seed_packets"]] == list(enumerate(deck)),
               "Wrong Survival progress or deck")
     if "geometry" not in board and not pool:
         return  # Older day fixtures did not expose body centers.
@@ -199,19 +254,33 @@ def check_spatial_state(state):
                   and type(z["altitude_px"]) in (int, float), "Invalid crosshair")
             if uid is not None:
                 check(z["state"] not in ("bungee_diving", "bungee_diving_screaming", "bungee_at_bottom")
-                      and any(p["id"] == uid and (p["row"], p["col"]) == (z["row"], z["target_col"])
+                      and any(p["id"] == uid and p["row"] == z["row"]
+                              and p["col"] <= z["target_col"] < p["col"] + p.get("width", 1)
                               and p["bungee_state"] in ("grabbed", "rising") for p in state["plants"]),
                       "Unconfirmed bungee grab")
-    if state.get("mode") == ENDLESS:
-        for p in state["plants"]:
-            layer = {"lily_pad": "base", "pumpkin": "armor"}.get(p["type"], "main")
-            held = p["bungee_state"]
+        if full(state):
+            check(z["side"] in ("hostile", "friendly") and type(z["buttered"]) is type(z["frozen"]) is bool,
+                  "Invalid zombie status")
+    expected = {}
+    for p in state["plants"]:
+        layer = {"lily_pad": "base", "flower_pot": "base", "coffee_bean": "overlay",
+                 "pumpkin": "armor"}.get(p.get("imitates") or p["type"], "main")
+        held = p.get("bungee_state", "none")
+        occupies = held != "rising" and p["state"] not in (
+            "squished", "squash_rising", "squash_falling", "squash_done_falling")
+        if full(state):
+            check(p["type"] in FULL and p["width"] == (2 if p["type"] == "cob_cannon" else 1)
+                  and (p["imitates"] in FULL[:40] if p["type"] == "imitater" else p["imitates"] is None)
+                  and type(p["imitated"]) is bool, "Invalid form or footprint")
+        if state.get("mode") == ENDLESS or full(state):
             check(held in ("none", "grabbed", "rising") and p["type_layer"] == layer
-                  and p["occupied_layer"] == (None if p["state"] == "squished" or held == "rising" else layer)
-                  and p["working"] is (held == "none" and not p["asleep"] and p["state"] != "squished"),
+                  and p["occupied_layer"] == (layer if occupies else None)
+                  and p["working"] is (occupies and held == "none" and not p["asleep"]
+                                       and not p.get("wake_ticks") and p["type"] != "imitater"),
                   "Wrong plant activity")
-    expected = {p["id"]: (p["row"], p["col"], {"lily_pad": "base", "pumpkin": "armor"}.get(p["type"], "main"))
-                for p in state["plants"] if p["state"] != "squished" and p.get("bungee_state") != "rising"}
+        if occupies:
+            for c in range(p["col"], p["col"] + p.get("width", 1)):
+                expected[p["id"], c] = (p["row"], layer)
     check(len({p["id"] for p in state["plants"]}) == len(state["plants"]) and len(board["occupancy"]) == board["rows"],
           "Duplicate plant or wrong row count")
     if pool:
@@ -223,7 +292,7 @@ def check_spatial_state(state):
             check(set(cell) == {"base", "main", "armor", "overlay"}, "Wrong layers")
             for layer, entity in cell.items():
                 if entity is not None:
-                    check(expected.pop(entity, None) == (r, c, layer), "Wrong occupancy reference")
+                    check(expected.pop((entity, c), None) == (r, layer), "Wrong occupancy reference")
     check(not expected, "Missing plant in occupancy")
 
 
@@ -256,7 +325,7 @@ def compact_choices(prompt, state):
     original_board = state["board"]
     spatial = "geometry" in board
     expected_board = {k: original_board[k] for k in ("rows", "cols", "terrain")}
-    if state.get("mode") in TWO_FLAGS:
+    if state.get("mode") in TWO_FLAGS or full(state):
         expected_board["features"] = original_board["features"]
     layers = {}
     if spatial:
@@ -275,12 +344,18 @@ def compact_choices(prompt, state):
             columns = "row col layer type hp state asleep"
             for item in expected:
                 item["layer"] = layers.get(item["id"])
-            if state.get("mode") == ENDLESS:
+            if state.get("mode") == ENDLESS or full(state):
                 columns += " id type_layer bungee_state working"
+            if full(state):
+                columns += " width imitates imitated state_ticks special_ticks shooting_ticks wake_ticks"
+        if field == "cards" and full(state):
+            columns += " imitates"
         if spatial and field == "zombies":
             columns = "row body_col x_px y_px type state water body helmet shield flying"
-            if state.get("mode") in TWO_FLAGS:
+            if state.get("mode") in TWO_FLAGS or full(state):
                 columns += " facing space eating chilled"
+            if full(state):
+                columns += " side frozen buttered"
             for item in expected:
                 item.setdefault("body_col", None)
                 item.setdefault("water", None)
@@ -295,11 +370,13 @@ def compact_choices(prompt, state):
     if state.get("loadout_control") == "agent":
         if state["phase"] == "seed_selection":
             check(legal == {} and equal(prompt["selection"], state["seed_selection"])
-                  and list(prompt["plant_rules"]) == CANDIDATES, "Changed chooser or candidate rules")
+                  and list(prompt["plant_rules"]) == (FULL if full(state) else CANDIDATES), "Changed chooser or candidate rules")
             return []
         names = {p["type"] for p in state["plants"]} | {p["seed"] for p in state["seed_packets"]}
+        if full(state):
+            names.update(p["imitates"] for p in state["plants"] + state["seed_packets"] if p["imitates"])
         check("selection" not in prompt and sorted(names) == list(prompt["plant_rules"]), "Wrong battle facts")
-    check(set(legal) <= {"wait", "plant", "collect_sun", "shovel"}, "Unknown legal action")
+    check(set(legal) <= {"wait", "plant", "collect_sun", "shovel", "fire_cob"}, "Unknown legal action")
     indexed = {}
 
     def add(index, **action):
@@ -315,6 +392,12 @@ def compact_choices(prompt, state):
     for i, token in legal.get("collect_sun", []):
         check(type(token) is int and 0 <= token < len(state["collectible_sun"]), "Invalid token")
         add(i, type="collect_sun", id=state["collectible_sun"][token]["id"])
+    for start, uid in legal.get("fire_cob", []):
+        check(full(state) and state["phase"] == "playing" and start == len(indexed)
+              and any(p["id"] == uid and p["type"] == "cob_cannon" and p["working"]
+                      and p["state"] == "cobcannon_ready" for p in state["plants"]), "Bad cannon group")
+        for offset in range(54):
+            add(start + offset, type="fire_cob", target_id=uid, row=offset // 9, col=offset % 9)
     shovel = legal.get("shovel", [])
     if shovel:
         check(state.get("shovel_available") and state["phase"] == "playing" and state["mode"] in SURVIVAL_MODES,
@@ -324,7 +407,7 @@ def compact_choices(prompt, state):
         for i, seed, r, c, layer, *extra in shovel:
             check(i == len(indexed) and type(r) is int and type(c) is int and 0 <= r < 6 and 0 <= c < 9,
                   "Wrong shovel position")
-            if state["mode"] == ENDLESS:
+            if state["mode"] == ENDLESS or full(state):
                 occupied, uid = extra
                 p = plants[uid]
                 check([r, c, layer, occupied] == [p["row"], p["col"], p["type_layer"], p["occupied_layer"]],
@@ -347,10 +430,13 @@ def check_compact_call(row, state, config, plan):
     planning = config["planning"]
     choosing = state["phase"] == "seed_selection"
     if state.get("loadout_control") == "agent":
-        check(inputs["loadout_version"] == "pool-loadout-v1" and not planning
+        if full(state):
+            check(inputs["plant_rules_version"] == "pool-full-rules-v1"
+                  and inputs["plant_encoding"] == "pool-full-layers-v1", "Wrong full input version")
+        check(inputs["loadout_version"] == ("pool-loadout-v2" if full(state) else "pool-loadout-v1") and not planning
               and ("seed_ids" in inputs) == choosing, "Unexpected loadout format")
         if choosing:
-            check(inputs["seed_ids"] == [c["seed"] for c in state["seed_selection"]["candidates"]
+            check(inputs["seed_ids"] == [n for n, c in choices_by_seed(state["seed_selection"]).items()
                                           if c["available"]], "Unexpected output enum")
     if state.get("mode") == ENDLESS:
         check(inputs["endless_rules"] == "pool-endless-rules-v1"
@@ -460,7 +546,7 @@ def read_episodes(lines):
                       and state["revision"] == 0 and not state["terminal"]["done"], "Invalid reset")
                 check_spatial_state(state)
                 if state["adventure_level"] == 21:
-                    deck = [s["seed"] for s in state["seed_packets"]]
+                    deck = [label(s) for s in state["seed_packets"]]
                     check(deck == ["peashooter", "sunflower", "cherry_bomb", "wall_nut", "lily_pad", "repeater"]
                           and row["fixture"] == dict(mode="adventure", fixture="adventure_pool", level=21)
                           and row["fixture_setup"] == dict(first_adventure=True, fixed_deck=deck,
@@ -473,13 +559,17 @@ def read_episodes(lines):
                               type(cap) is int and cap > 0 and cap % 2 == 0), "Invalid Endless fixture")
                     agent = state.get("loadout_control") == "agent"
                     fixture = "pool_survival_agent_10" if agent else "pool_survival_fixed_10"
+                    if full(state):
+                        fixture = "pool_survival_full_10"
+                        check(setup["plant_catalog"] == "full49-v1" and "fire_cob" in row["engine"]["step_actions"],
+                              "Missing catalog or fire action")
                     check(state["phase"] == ("seed_selection" if agent else "playing")
                           and state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
                           and state["sun"] == dict(balance=50, pending=0)
                           and row["fixture"] == dict(mode=state["mode"], fixture=fixture)
                           and setup["fixed_deck"] == (None if agent else DECK)
                           and setup["selection"] == ("agent" if agent else "fixture")
-                          and (not agent or setup["candidates"] == CANDIDATES)
+                          and (not agent or setup["candidates"] == (FULL if full(state) else CANDIDATES))
                           and setup["slots"] == 10 and setup["unlocked_seeds"] == 49
                           and setup["finished_adventure"] == 1 and setup["purchases"]["packet_upgrade"] == 4
                           and setup["purchases"]["imitater"] == 1 and not setup["purchases"].get("pool_cleaner"),
@@ -517,6 +607,7 @@ def read_episodes(lines):
         elif kind == "decision":
             check(pending is None and state and not state["terminal"]["done"]
                   and equal(row["before"], state), "Broken observation chain")
+            check_cannon_actions(state, row["legal_actions"])
             targets = [a["target_id"] for a in row["legal_actions"] if a["type"] == "shovel"]
             if targets:
                 check(state["mode"] in SURVIVAL_MODES and state["phase"] == "playing" and state.get("shovel_available")
@@ -526,10 +617,10 @@ def read_episodes(lines):
                       "Invalid shovel action suffix")
             decisions += 1
             if state["phase"] == "seed_selection":
-                names = [card["seed"] for card in row["action"]["seeds"]]
+                names = [label(card) for card in row["action"]["seeds"]]
                 selection = seed_action(state, names, row["action"]["accept_warnings"])
                 valid = row["legal_actions"] == [] and equal(row["action"], selection)
-                install = {c["seed"]: c["on_install_ticks"] for c in state["seed_selection"]["candidates"]}
+                install = {n: c["on_install_ticks"] for n, c in choices_by_seed(state["seed_selection"]).items()}
             else:
                 valid = any(equal(row["action"], a) for a in row["legal_actions"])
                 if state["phase"] == "starting":
@@ -556,17 +647,17 @@ def read_episodes(lines):
             if state.get("mode") in SURVIVAL_MODES:
                 check_survival_boundary(state, after, row, pending["action"])
                 if state.get("loadout_control") == "agent":
-                    expected = ([s["seed"] for s in pending["action"]["seeds"]] if state["phase"] == "seed_selection"
-                                else [s["seed"] for s in state["seed_packets"]])
+                    expected = ([label(s) for s in pending["action"]["seeds"]] if state["phase"] == "seed_selection"
+                                else [label(s) for s in state["seed_packets"]])
                     actual = (after["seed_selection"]["previous"] if after["phase"] == "seed_selection"
-                              else [s["seed"] for s in after["seed_packets"]])
+                              else [label(s) for s in after["seed_packets"]])
                     check(expected == actual, "Selection order changed")
                     if row["stop_reason"] == "stage_started":
                         # SeedPacket::Update runs once on the entry tick. It does
                         # not decrement carried counters during chooser animations.
                         check(install is not None, "No chooser before entry")
                         for card in after["seed_packets"]:
-                            left = max(0, install[card["seed"]] - 1)
+                            left = max(0, install[label(card)] - 1)
                             check(type(card["cooldown_ticks"]) is int and card["cooldown_ticks"] == left
                                   and card["active"] is (left == 0), "Wrong entry cooldown by seed")
                         install = None

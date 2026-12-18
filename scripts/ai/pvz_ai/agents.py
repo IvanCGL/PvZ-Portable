@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import random
 from typing import Protocol
 
-from .protocol import SURVIVAL_MODES, select_action
+from .protocol import SURVIVAL_MODES, MIN_COB_TICKS, select_action
 
 
 class AgentLimit(Exception):
@@ -69,7 +69,8 @@ class RuleAgent:
         options = defaultdict(list)
         for action in plants:
             options[seeds[action["slot"]]].append(action)
-        enemies = sorted((z for z in obs["zombies"] if z["state"] in ("walking", "eating", "rising")),
+        enemies = sorted((z for z in obs["zombies"] if z.get("side") != "friendly"
+                          and z["state"] in ("walking", "eating", "rising")),
                          key=lambda z: z["body_col"])
         if obs["adventure_level"] == 21 or obs.get("mode") in SURVIVAL_MODES:
             return self._pool(obs, options, enemies)
@@ -183,7 +184,13 @@ class RandomAgent:
         if observation["phase"] == "seed_selection":
             spec = observation["seed_selection"]
             seeds = [c["seed"] for c in spec["candidates"] if c["available"]]
-            return Decision(select_action(self.rng.sample(seeds, spec["count"])), 1000)
+            chosen = self.rng.sample(seeds, spec["count"])
+            if "imitater" in chosen:
+                copy = next(c for c in spec["candidates"] if c["seed"] == "imitater")
+                chosen[chosen.index("imitater")] += ":" + self.rng.choice(
+                    [t["seed"] for t in copy["targets"] if t["available"]])
+            return Decision(select_action(chosen), 1000)
         action = self.rng.choice(legal_actions)
         key = "wait_range" if action["type"] == "wait" else "action_range"
-        return Decision(action, self.rng.randint(*self.config[key]))
+        ticks = self.rng.randint(*self.config[key])
+        return Decision(action, max(MIN_COB_TICKS, ticks) if action["type"] == "fire_cob" else ticks)

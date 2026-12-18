@@ -6,8 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 
-from .protocol import (AGENT_FIXTURE, AGENT_FIXTURES, CANDIDATES, ENDLESS, HARD, HARD_FIXTURE, TWO_FLAGS, POOL_DECK, SHOP_SEEDS,
-                       SURVIVAL_MODES, SURVIVAL_DECK, SURVIVAL_FIXTURE,
+from .protocol import (AGENT_FIXTURE, AGENT_FIXTURES, CANDIDATES, ENDLESS, HARD, MIN_COB_TICKS, TWO_FLAGS, POOL_DECK, SHOP_SEEDS,
+                       SURVIVAL_MODES, SURVIVAL_DECK, SURVIVAL_FIXTURE, FULL_FIXTURE, FULL_SEEDS, FULL_VERSION,
                        check_hello, check_shovel_actions, check_step, check_types, fixture_for_level,
                        step_args, valid_action)
 from .transport import Game, ProtocolError, require, same_json
@@ -26,13 +26,17 @@ class CommandError(Exception):
 class Environment:
     engineering_fixture = None
 
-    def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed"):
+    def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed", catalog="legacy16"):
+        if catalog not in ("legacy16", "full49") or catalog == "full49" and loadout != "agent":
+            raise ValueError("Full catalog requires agent selection")
         if loadout not in ("fixed", "agent") or loadout == "agent" and mode not in SURVIVAL_MODES:
             raise ValueError("Agent selection requires Pool Survival")
         if mode in TWO_FLAGS and loadout != "agent":
             raise ValueError("Pool Hard or Endless requires autonomous selection")
         if mode in SURVIVAL_MODES and level is None:
             self._fixture = dict(AGENT_FIXTURE if loadout == "agent" else SURVIVAL_FIXTURE, mode=mode)
+            if catalog == "full49":
+                self._fixture["fixture"] = FULL_FIXTURE
         elif mode == "adventure":
             self._fixture = fixture_for_level(1 if level is None else level)
         else:
@@ -54,10 +58,13 @@ class Environment:
                                            selection="fixture", slots=10, unlocked_seeds=49,
                                            purchases={**dict.fromkeys(SHOP_SEEDS, 1), "packet_upgrade": 4})
             if self._fixture in AGENT_FIXTURES:
-                config["fixture_setup"].update(fixed_deck=None, selection="agent", candidates=list(CANDIDATES))
+                full = self._fixture["fixture"] == FULL_FIXTURE
+                config["fixture_setup"].update(fixed_deck=None, selection="agent",
+                                               plant_catalog=FULL_VERSION if full else "legacy16-v1",
+                                               candidates=list(FULL_SEEDS if full else CANDIDATES))
             if self._fixture["mode"] == ENDLESS:
                 config["fixture_setup"].update(target_flags=None, stages=None, waves_per_stage=20)
-            elif self._fixture == HARD_FIXTURE:
+            elif self._fixture["mode"] == HARD:
                 config["fixture_setup"].update(target_flags=10, stages=5, waves_per_stage=20)
         elif self._fixture["level"] == 21:
             config["fixture_setup"] = {"first_adventure": True, "fixed_deck": list(POOL_DECK),
@@ -143,6 +150,10 @@ class Environment:
                 key = {HARD: "hard_fixtures", ENDLESS: "endless_fixtures"}.get(self._fixture["mode"], "survival_fixtures")
                 require(self._fixture["fixture"] in result.get(key, [])
                         and "select_seeds" in result["step_actions"], "Worker lacks agent loadouts")
+                if self._fixture["fixture"] == FULL_FIXTURE:
+                    require(result.get("plant_catalogs", {}).get(FULL_FIXTURE) == FULL_VERSION
+                            and result.get("fire_cob_min_ticks", MIN_COB_TICKS) == MIN_COB_TICKS
+                            and "fire_cob" in result["step_actions"], "Worker lacks full catalog")
         elif command == "get_legal_actions":
             require(old is not None and result["episode_id"] == old["episode_id"]
                     and type(result["revision"]) is int and result["revision"] == old["revision"]
@@ -155,6 +166,8 @@ class Environment:
             obs = result["observation"]
             check_types(obs)
             expected = args if command == "reset" else self._fixture
+            require((obs.get("plant_catalog") == FULL_VERSION) == (expected["fixture"] == FULL_FIXTURE),
+                    "Catalog mismatch")
             require(obs["mode"] == expected["mode"] and obs["adventure_level"] == expected.get("level"),
                     "Unexpected fixture")
             require((obs.get("loadout_control") == "agent") == (expected in AGENT_FIXTURES), "Loadout mismatch")

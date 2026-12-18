@@ -2,7 +2,7 @@
 
 import json
 
-from .protocol import ENDLESS, TWO_FLAGS, SURVIVAL_MODES
+from .protocol import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, full_catalog, selectable_names
 
 VERSION = "adventure-spatial-v4"
 VERSIONS = {"baseline": VERSION, "roles": "pool-roles-v1", "focus": "pool-focus-v1",
@@ -94,7 +94,59 @@ PLANT_RULES = {
     "twin_sunflower": "replaces Sunflower, produces two sun tokens at a time",
     "wall_nut": "blocks, no attack",
     "winter_melon": "replaces Melon-pult, lobs slowing splash melons right",
+    "potato_mine": "ground mine, needs arming time, one close blast",
+    "chomper": "swallows at close range then digests, can bite large targets",
+    "puff_shroom": "nocturnal, short range spores right",
+    "sun_shroom": "nocturnal, produces small sun then grows and gives larger sun",
+    "fume_shroom": "nocturnal, piercing mist right",
+    "grave_buster": "consumes a grave, requires one (normally absent in pool)",
+    "hypno_shroom": "nocturnal, when eaten awake turns the eater friendly",
+    "scaredy_shroom": "nocturnal, long range right, hides at close range",
+    "ice_shroom": "nocturnal, one board-wide freeze",
+    "doom_shroom": "nocturnal, one large blast leaves temporary unplantable crater",
+    "squash": "leaps at a nearby target once",
+    "threepeater": "fires right in this and adjacent lanes",
+    "tangle_kelp": "open water, pulls one target under",
+    "spikeweed": "ground spikes damage targets passing over",
+    "sea_shroom": "nocturnal, open water short range spores right",
+    "plantern": "illuminates nearby fog",
+    "cactus": "shoots right, changes height for airborne targets",
+    "blover": "one gust clears balloons and temporarily pushes back fog",
+    "split_pea": "fires peas both left and right",
+    "starfruit": "shoots stars in five directions",
+    "magnet_shroom": "nocturnal, removes nearby metal items then recharges",
+    "cabbage_pult": "lobs cabbages right",
+    "flower_pot": "base for land plants",
+    "kernel_pult": "lobs kernels or immobilizing butter right",
+    "coffee_bean": "temporary overlay wakes a sleeping plant on its tile",
+    "garlic": "bites divert eaters into another lane",
+    "umbrella_leaf": "deflects nearby airborne grabs and basketballs",
+    "marigold": "produces coins, not sun",
+    "gloom_shroom": "nocturnal, replaces Fume-shroom, inherits wake, attacks around itself",
+    "gold_magnet": "replaces Magnet-shroom, collects coins",
+    "spikerock": "replaces Spikeweed, stronger ground spikes",
+    "cob_cannon": "replaces two adjacent Kernel-pults in one row at left tile, occupies both. "
+                   "Manual blast at any listed cell centre, reloads after firing",
+    "imitater": "one extra copy of a listed ordinary seed, may coexist with original. "
+                "Separate packet, transforms after planting with new entity ID",
 }
+FULL_RULES = """Day pool. Nocturnal plants sleep until awakened. Craters block planting.
+Plant rows append [id,type_layer,bungee_state,working,width,imitates,imitated,state_ticks,
+special_ticks,shooting_ticks,wake_ticks]. Width counts cells to the right including origin.
+Null occupied layer includes lifted, squished or jumping plants. working means present and
+enabled, not necessarily firing or ready. notready is the native default state, not a
+cooldown. Timers are current counters, 0 may mean animation controlled. imitates is the
+pending copy target. imitated marks a transformed copy. Cards append imitates.
+Zombie rows append [side,frozen,buttered] before optional Bungee [target_col,target_plant_id,
+altitude_px]. Friendly zombies fight hostiles."""
+FULL_SELECTION = """For the single optional imitater slot use exactly "imitater:<seed>" with an
+available targets entry. It can be selected even with its original. Costs and cooldowns are
+listed per target. Changing targets carries the imitater packet counter, not the original's.
+Selection does not imply there is a planting site."""
+FIRE = """fire_cob lists [first_choice,cannon_plant_id] groups. Each covers all 54 aim cells.
+Choose first_choice + 9*row + col. The shot aims at that cell centre, uses normal 100..1000
+ticks, includes a 30 tick near-click guard and may cancel if the cannon becomes unavailable."""
+
 SELECTION = """Choose exactly ten distinct available seed strings in slot order, slots 0..9.
 Return only seeds (array of strings) and integer n_ticks in range for the selection animation
 and entry. Time is frozen until you decide. Each tick is 0.01 s. Execution stops at playing.
@@ -158,27 +210,31 @@ def compact_state(obs):
     state["board"] = {"rows": board["rows"], "cols": board["cols"], "geometry": board.get("geometry"),
                       "terrain": [row[0] if len(set(row)) == 1 else row for row in board["terrain"]]}
 
-    hard = obs.get("mode") in TWO_FLAGS
+    full = full_catalog(obs)
+    hard = obs.get("mode") in TWO_FLAGS or full
     if hard:
         state["board"]["features"] = board["features"]
 
     def columns(key, fields):
         return [[obj[field] for field in fields.split()] for obj in obs[key]]
 
-    state["cards"] = columns("seed_packets", "slot seed cost_sun active cooldown_ticks")
+    state["cards"] = columns("seed_packets", "slot seed cost_sun active cooldown_ticks" + (" imitates" if full else ""))
     state["plants"] = []
     for plant in obs["plants"]:
         r, c = plant["row"], plant["col"]
         cell = board["occupancy"][r][c]
-        if plant["state"] == "squished" or plant.get("bungee_state") == "rising":
+        if plant["state"] == "squished" or plant.get("bungee_state") == "rising" or (full and plant["occupied_layer"] is None):
             if plant["id"] in cell.values():
                 raise ValueError("Off-board plant occupies a layer")
             layer = None
         else:
             layer, = (key for key, value in cell.items() if value == plant["id"])
         state["plants"].append([r, c, layer, plant["type"], plant["hp"], plant["state"], plant["asleep"]])
-        if obs.get("mode") == ENDLESS:
+        if full or obs.get("mode") == ENDLESS:
             state["plants"][-1].extend(plant[k] for k in ("id", "type_layer", "bungee_state", "working"))
+        if full:
+            state["plants"][-1].extend(plant[k] for k in ("width", "imitates", "imitated", "state_ticks",
+                                                          "special_ticks", "shooting_ticks", "wake_ticks"))
     # Archived day observations predate geometry and body centers. Never infer these from sprite x.
     state["zombies"] = [[z["row"], z.get("body_col"), z["x_px"], z["y_px"], z["type"], z["state"], z.get("water"),
                          *(z["health"][k] for k in ("body", "helmet", "shield", "flying"))]
@@ -186,6 +242,8 @@ def compact_state(obs):
     if hard:
         for row, z in zip(state["zombies"], obs["zombies"]):
             row.extend(z[k] for k in ("facing", "space", "eating", "chilled"))
+            if full:
+                row.extend(z[k] for k in ("side", "frozen", "buttered"))
             if z["type"] == "bungee":
                 row.extend(z[k] for k in ("target_col", "target_plant_id", "altitude_px"))
     state["mowers"] = columns("mowers", "row type state x_px y_px")
@@ -208,10 +266,16 @@ def compact_actions(obs, actions):
             cells.append([i, action["row"], action["col"]])
         elif kind == "collect_sun":
             legal.setdefault(kind, []).append([i, tokens[action["id"]]])
+        elif kind == "fire_cob":
+            if action["row"] == action["col"] == 0:
+                legal.setdefault(kind, []).append([i, action["target_id"]])
+            start, uid = legal[kind][-1]
+            if uid != action["target_id"] or i != start + 9 * action["row"] + action["col"]:
+                raise ValueError("Cannon choices out of order")
         elif kind == "shovel":
             p = plants[action["target_id"]]
             r, c = p["row"], p["col"]
-            if obs["mode"] == ENDLESS:
+            if obs["mode"] == ENDLESS or full_catalog(obs):
                 legal.setdefault(kind, []).append([i, p["type"], r, c, p["type_layer"], p["occupied_layer"], p["id"]])
             else:
                 layer, = (k for k, uid in obs["board"]["occupancy"][r][c].items() if uid == p["id"])
@@ -253,6 +317,7 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
         if plan is not None or variant != "baseline":
             raise ValueError("Agent loadouts require baseline without planning")
         extra["loadout_version"] = LOADOUT_VERSION
+        full = full_catalog(observation)
         hard = observation["mode"] in TWO_FLAGS
         endless = observation["mode"] == ENDLESS
         advanced_rules = ENDLESS_RULES if endless else HARD_RULES
@@ -266,16 +331,28 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
             selection = observation["seed_selection"]
             fields["selection"] = selection
             ids = [c["seed"] for c in selection["candidates"]]
-            extra["seed_ids"] = [c["seed"] for c in selection["candidates"] if c["available"]]
+            extra["seed_ids"] = selectable_names(selection)
             instructions = (advanced_rules + "\n" + SELECTION.replace("No enemy preview.", PREVIEW)
                             if hard else LOADOUT_RULES + "\n" + SELECTION)
         else:
             ids = sorted({p["seed"] for p in observation["seed_packets"]}
                          | {p["type"] for p in observation["plants"]})
-            instructions = advanced_rules + "\n" + HARD_SPATIAL if hard else LOADOUT_RULES + "\n" + INSTRUCTIONS
+            instructions = advanced_rules + "\n" + HARD_SPATIAL if hard else LOADOUT_RULES + "\n" + (HARD_SPATIAL if full else INSTRUCTIONS)
+            if full:
+                copies = {p["imitates"] for p in observation["seed_packets"] + observation["plants"] if p["imitates"]}
+                ids = sorted(set(ids) | copies)
         if endless:
             instructions = instructions.replace("Finishing is reward settlement, which also takes time.", "")
-            instructions += "\n" + ENDLESS_COLUMNS
+            if not full:
+                instructions += "\n" + ENDLESS_COLUMNS
+        if full:
+            extra.update(plant_rules_version="pool-full-rules-v1", plant_encoding="pool-full-layers-v1",
+                         loadout_version="pool-loadout-v2")
+            instructions = instructions.replace("No enemy preview.", PREVIEW) + "\n" + FULL_RULES
+            if observation["phase"] == "seed_selection":
+                instructions += "\n" + FULL_SELECTION
+            if "fire_cob" in fields["legal_actions"]:
+                instructions += "\n" + FIRE
         fields["plant_rules"] = {name: PLANT_RULES[name] for name in ids}
     # Older traces lack the tool field. Rebuilding them must preserve their exact instructions.
     shovel = fields["legal_actions"].get("shovel")
@@ -286,7 +363,7 @@ def build_input(observation, actions, remaining_calls, plan=None, *, variant="ba
         extra["first_shovel_choice"] = shovel[0][0]
         fields["shovel_n_ticks_range"] = [SHOVEL_MIN_TICKS, MAX_TICKS]
         choices = SHOVEL_CHOICES
-        if observation.get("mode") == ENDLESS:
+        if observation.get("mode") == ENDLESS or full_catalog(observation):
             choices = choices.replace("col,layer]", "col,type_layer,occupied_layer,plant_id]")
         instructions += "\n" + choices
     if variant != "baseline":

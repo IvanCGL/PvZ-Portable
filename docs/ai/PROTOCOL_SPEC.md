@@ -15,14 +15,14 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 | Command | Arguments | Successful result |
 |---|---|---|
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `adventure_levels` (integer array), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
-| `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Normal Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Hard and Endless use `mode:"pool_survival_hard"` or `mode:"pool_survival_endless"` with `fixture:"pool_survival_agent_10"`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
+| `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Normal Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Hard and Endless use `mode:"pool_survival_hard"` or `mode:"pool_survival_endless"` with `fixture:"pool_survival_agent_10"`. All three Survival modes also accept `pool_survival_full_10`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
 | `observe` | `{}` after a successful reset. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Before reset return `WRONG_STATE`. |
-| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
+| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then any `fire_cob` groups by ID and row-major target order, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
 | `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` in a live episode. | Integer `requested_ticks` and `executed_ticks`, `stop_reason` (`budget`, `stage_transition`, `seed_selection`, `stage_started`, `finishing` or `terminal`), `events` array and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
 | `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
 
-The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel","fire_cob"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
 
 ### Step arguments and accounting
 
@@ -60,8 +60,8 @@ a spawned flag wave until the stage countdown or final fade starts.
 {"version":1,"id":"hard","command":"reset","args":{"mode":"pool_survival_hard","fixture":"pool_survival_agent_10"}}
 ```
 
-Check `hello.hard_fixtures` for Hard. The only entry currently supported is
-`pool_survival_agent_10`. The suffix counts card slots. The separate field
+Check `hello.hard_fixtures` for Hard. The agent fixtures are
+`pool_survival_agent_10` and `pool_survival_full_10`. The suffix counts card slots. The separate field
 `wave.target_flags` is 10. Hard adds `observation_version:"pool-hard-v1"` to all
 observations. See [Hard state fields](ENVIRONMENT_SPEC.md#pool-survival-hard).
 `engineering_fixture:"hard_boundaries"` identifies the isolated accelerated build.
@@ -84,7 +84,7 @@ The standard client rejects an engineering executable before reset.
 {"version":1,"id":"endless","command":"reset","args":{"mode":"pool_survival_endless","fixture":"pool_survival_agent_10"}}
 ```
 
-`hello.endless_fixtures` lists only `pool_survival_agent_10`. The isolated test build
+`hello.endless_fixtures` lists `pool_survival_agent_10` and `pool_survival_full_10`. The isolated test build
 reports `engineering_fixture:"endless_boundaries"` and the standard client refuses it.
 See [Endless state fields](ENVIRONMENT_SPEC.md#pool-survival-endless).
 
@@ -107,8 +107,7 @@ See [Endless state fields](ENVIRONMENT_SPEC.md#pool-survival-endless).
 
 ### Agent-directed selection
 
-`hello.survival_fixtures` advertises both Normal fixtures. Only `pool_survival_agent_10` exposes the
-actionable chooser. The example assumes the first reset created `ep1`. Use the actual ID and
+`hello.survival_fixtures` advertises the fixed deck and both Normal agent fixtures. This section describes the default `pool_survival_agent_10` chooser. The example assumes the first reset created `ep1`. Use the actual ID and
 revision in each response.
 
 ```jsonl
@@ -142,6 +141,60 @@ revision in each response.
   budget returns `starting` with `stop_reason:"budget"` and permits only wait. Entry to Playing
   returns `stage_started` even at stage 0. Intermediate flags still enter `stage_transition`
   before the next chooser. Neither stage handoff nor repicking creates an episode.
+
+### Full plant actions
+
+`hello.plant_catalogs` maps `pool_survival_agent_10` to `legacy16-v1` and
+`pool_survival_full_10` to `full49-v1`. The latter sets `observation.plant_catalog`
+on every snapshot. All ordinary actions and the full step envelope are retained.
+
+```jsonl
+{"version":1,"id":"full","command":"reset","args":{"mode":"pool_survival_endless","fixture":"pool_survival_full_10"}}
+```
+
+At selection `imitater:true` enables one card of that identity. Its `targets` hold
+the alternatives with their own `seed,available,cost_sun,recharge_ticks,carried_ticks,on_install_ticks`
+instead of an undefined target-independent price. Other candidates keep the old shape.
+For example an original and its copy occupy two of the ten ordered entries.
+
+```json
+[{"seed":"sunflower","imitates":null},{"seed":"imitater","imitates":"sunflower"}]
+```
+
+All non-copy cards require null `imitates`. Missing, unsupported or unavailable targets
+are rejected. More than one Imitater fails uniqueness even with different targets.
+The LLM selects ten strings. Its enum and `previous` use `imitater:<seed>` for a
+specific copy. The adapter translates this to the two fields for `select_seeds`.
+Native card pickup, `CanPlantAt` with the effective type, and actual placement use
+the original bank entry. In all three full fixtures each `planted` receipt includes
+the original packet ID, `imitates`, initial plant ID, coordinates and direct debit.
+Subsequent transformation can change the live entity ID within the same step.
+See [full observation fields](ENVIRONMENT_SPEC.md#full-plant-catalog).
+
+A cannon built on two adjacent Kernel-pults occupies the left cell and its right
+neighbour. Its ID remains usable after a repick even without the packet. The
+following illustrative action uses the ID of the firing plant and the target cell.
+
+```json
+{"type":"fire_cob","target_id":"ep1-plant-66191369","row":0,"col":0}
+```
+
+- Choose a listed ready, reachable cannon in Playing. Each offers 54 integer
+  centres in rows 0–5 and columns 0–8. Each compact group `[start,plant_id]`
+  expands to choice `start + 9*row + col`. Coordinates refer to the native
+  aim click, with the engine applying its own projectile offset and blast.
+- The wire step accepts 31–1000 ticks for this action, with the minimum in `hello.fire_cob_min_ticks`. LLM choices retain
+  100–1000 ticks. The native click selects the left half. Within 100 logical
+  pixels the second click waits for the 30-tick guard. Otherwise firing begins
+  immediately. All updates count, including aim, animation and reload.
+  A remaining Runner budget below 31 precludes this step and yields `tick_limit`.
+- Invalid shape or coordinates give `INVALID_ARGUMENT`. Wrong fixture or phase
+  gives `WRONG_STATE`. Stale revisions retain `STALE_STATE`. Unavailable IDs and
+  too-short valid step budgets give `ILLEGAL_ACTION` with `cannon_unavailable`
+  or `aim_budget` before any click. The receipt `cob_fired` records the native
+  firing command, not damage or a confirmed projectile landing. `cob_cancelled`
+  records loss of the target or the playing boundary during aim. Each receipt
+  includes `target_id,row,col,tick`. No targeting cursor survives the step.
 
 <a id="shovel-in-pool-survival-normal"></a>
 
@@ -210,7 +263,7 @@ The blocks below show request and response lines. A client sends only request li
 
 ```jsonl
 {"version":1,"id":"h1","command":"hello","args":{}}
-{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-26-g9e7d48fa0ba6","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds","shovel"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10"],"hard_fixtures":["pool_survival_agent_10"],"endless_fixtures":["pool_survival_agent_10"],"modes":["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
+{"version":1,"id":"h1","ok":true,"result":{"engine_version":"0.3.1","engine_build":"0.3.1-27-g909702a00b9c","state":"ready","capabilities":["reset","observe","get_legal_actions","step"],"step_actions":["plant","wait","collect_sun","select_seeds","shovel","fire_cob"],"survival_fixtures":["pool_survival_fixed_10","pool_survival_agent_10","pool_survival_full_10"],"hard_fixtures":["pool_survival_agent_10","pool_survival_full_10"],"endless_fixtures":["pool_survival_agent_10","pool_survival_full_10"],"fire_cob_min_ticks":31,"plant_catalogs":{"pool_survival_agent_10":"legacy16-v1","pool_survival_full_10":"full49-v1"},"modes":["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"],"adventure_levels":[1,4,21],"max_step_ticks":1000}}
 ```
 
 The following reset is implemented. It enters first-time Adventure 1-1, keeps the tutorial enabled, and reads 150 initial sun and the 100-sun Peashooter from the engine. The response contains `seed:null` and a complete `observation` with a fresh episode ID, `revision:0`, `phase:"playing"` and `tutorial:"level_1_pick_up_peashooter"`. The actual intro updates are counted in `tick` (856 in the verified build; do not hardcode that count in clients). The response is sent only after a full application tick reaches that boundary with no blocking dialogs, within 3,000 ticks. A post-mutation failure or boundary timeout returns fatal `ENGINE_ERROR` and exits 1.

@@ -8,6 +8,7 @@
 #include "ConstEnums.h"
 #include <nlohmann/json.hpp>
 
+class Board;
 class LawnApp;
 
 // The engine owns live state. Only the final snapshot outlives the Board.
@@ -18,6 +19,9 @@ struct AIAdventure
 	uint64_t ticks = 0;
 
 	bool autonomous = false;
+	bool full = false;
+	static constexpr int MinCobTicks = 31;
+	const char* TryFire(LawnApp& app, const nlohmann::json& action, int count);
 	nlohmann::json events;
 	static void AdvancePoolIntro(LawnApp& app, AIAdventure* selection = nullptr);
 	const char* TrySelect(LawnApp& app, const nlohmann::json& action);
@@ -32,10 +36,14 @@ struct AIAdventure
 	const char* Advance(LawnApp& app, int count);
 
 private:
-#if defined(PVZP_AI_HARD_TEST) || defined(PVZP_AI_ENDLESS_TEST)
+#if defined(PVZP_AI_FULL_TEST) || defined(PVZP_AI_HARD_TEST) || defined(PVZP_AI_ENDLESS_TEST)
 	int fixtureAge = 0;
 #endif
+	Board& EpisodeBoard(LawnApp& app) const;
 	std::vector<SeedType> deck;
+	SeedType imitates = SEED_NONE;
+	nlohmann::json aiming;
+	void UpdateAim(LawnApp& app, bool cancel);
 	bool starting = false;
 	nlohmann::json Selection(LawnApp& app) const;
 	int boundaryTicks = 0;

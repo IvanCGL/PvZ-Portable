@@ -19,7 +19,19 @@ SURVIVAL_DECK = POOL_DECK + ("cattail", "gatling_pea", "tall_nut", "jalapeno")
 AGENT_FIXTURE = {"mode": SURVIVAL, "fixture": "pool_survival_agent_10"}
 HARD_FIXTURE = dict(AGENT_FIXTURE, mode=HARD)
 ENDLESS_FIXTURE = dict(AGENT_FIXTURE, mode=ENDLESS)
-AGENT_FIXTURES = (AGENT_FIXTURE, HARD_FIXTURE, ENDLESS_FIXTURE)
+FULL_FIXTURE = "pool_survival_full_10"
+FULL_VERSION = "full49-v1"
+MIN_COB_TICKS = 31
+AGENT_FIXTURES = (AGENT_FIXTURE, HARD_FIXTURE, ENDLESS_FIXTURE,
+                  *(dict(mode=m, fixture=FULL_FIXTURE) for m in SURVIVAL_MODES))
+FULL_SEEDS = tuple("""peashooter sunflower cherry_bomb wall_nut potato_mine snow_pea chomper repeater
+puff_shroom sun_shroom fume_shroom grave_buster hypno_shroom scaredy_shroom ice_shroom doom_shroom
+lily_pad squash threepeater tangle_kelp jalapeno spikeweed torchwood tall_nut
+sea_shroom plantern cactus blover split_pea starfruit pumpkin magnet_shroom
+cabbage_pult flower_pot kernel_pult coffee_bean garlic umbrella_leaf marigold melon_pult
+gatling_pea twin_sunflower gloom_shroom cattail winter_melon gold_magnet spikerock cob_cannon
+imitater""".split())
+COPY_TARGETS = FULL_SEEDS[:40]
 CANDIDATES = tuple(sorted(SURVIVAL_DECK + ("twin_sunflower", "torchwood", "snow_pea", "melon_pult",
                                            "winter_melon", "pumpkin")))
 SHOP_SEEDS = ("gatling_pea", "twin_sunflower", "gloom_shroom", "cattail", "winter_melon",
@@ -49,21 +61,45 @@ def check_hello(result, state):
             and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
             and result.get("step_actions") in (["plant", "wait", "collect_sun"],
                                                ["plant", "wait", "collect_sun", "select_seeds"],
-                                               ["plant", "wait", "collect_sun", "select_seeds", "shovel"])
+                                               ["plant", "wait", "collect_sun", "select_seeds", "shovel"],
+                                               ["plant", "wait", "collect_sun", "select_seeds", "shovel", "fire_cob"])
             and type(result.get("max_step_ticks")) is int and result["max_step_ticks"] == 1000,
             f"Unexpected handshake capabilities: {result!r}")
 
 
-def check_two_flag_state(obs):
+def full_catalog(obs):
+    return obs.get("plant_catalog") == FULL_VERSION
+
+
+def card_name(card):
+    name, target = card["seed"], card.get("imitates")
+    if target is None:
+        return name
+    return f"{name}:{target}"
+
+
+def selectable_names(selection):
+    names = []
+    for card in selection["candidates"]:
+        if card["available"]:
+            if card["seed"] == "imitater":
+                names.extend("imitater:" + t["seed"] for t in card["targets"] if t["available"])
+            else:
+                names.append(card["seed"])
+    return names
+
+
+def check_pool_entities(obs):
     board, wave = obs["board"], obs["wave"]
     endless = obs["mode"] == ENDLESS
-    require(obs.get("observation_version") == ("pool-endless-v1" if endless else "pool-hard-v1")
+    full = full_catalog(obs)
+    require((obs["mode"] not in TWO_FLAGS or obs.get("observation_version") == ("pool-endless-v1" if endless else "pool-hard-v1"))
             and obs.get("loadout_control") == "agent" and (board["rows"], board["cols"]) == (6, 9)
-            and same_json(wave["target_flags"], None if endless else 10), "Wrong fixture or version")
+            and (obs["mode"] not in TWO_FLAGS or same_json(wave["target_flags"], None if endless else 10)), "Wrong fixture or version")
     require(isinstance(board["features"], list), "Expected features")
     for item in board["features"]:
         require(type(item["row"]) is int and 0 <= item["row"] < 6, "Invalid feature row")
-        if item["type"] == "ladder":
+        if item["type"] == "ladder" or full and item["type"] == "crater":
             require(type(item["col"]) is int and 0 <= item["col"] < 9, "Invalid ladder")
         else:
             col = item["first_col"]
@@ -72,13 +108,16 @@ def check_two_flag_state(obs):
                     and (col is None or type(col) is int and 0 <= col < 9), "Invalid ice track")
     plants = {p["id"]: p for p in obs["plants"]}
     for z in obs["zombies"]:
+        if full:
+            require(z["side"] in ("friendly", "hostile") and type(z["frozen"]) is bool
+                    and type(z["buttered"]) is bool, "Invalid affiliation or status")
         if endless and z["type"] == "bungee":
             uid = z["target_plant_id"]
             require(type(z["target_col"]) is int and 0 <= z["target_col"] < 9
                     and type(z["altitude_px"]) in (int, float), "Invalid bungee target")
             if uid is not None:
                 p = plants.get(uid)
-                require(p and (p["row"], p["col"]) == (z["row"], z["target_col"])
+                require(p and p["row"] == z["row"] and p["col"] <= z["target_col"] < p["col"] + p.get("width", 1)
                         and p["bungee_state"] in ("grabbed", "rising")
                         and z["state"] not in ("bungee_diving", "bungee_diving_screaming", "bungee_at_bottom"),
                         "Invalid bungee hold")
@@ -88,22 +127,38 @@ def check_two_flag_state(obs):
                 "Invalid Pool Survival zombie")
     links = {}
     for p in obs["plants"]:
-        layer = {"pumpkin": "armor", "lily_pad": "base"}.get(p["type"], "main")
-        occupied = p["state"] != "squished"
-        if endless:
+        seed = p["type"]
+        if full:
+            require(seed in FULL_SEEDS and type(p["imitated"]) is bool
+                    and 0 <= p["row"] < 6 and 0 <= p["col"] <= 9 - p["width"]
+                    and (p["imitates"] in COPY_TARGETS if seed == "imitater" else p["imitates"] is None)
+                    and (not p["imitated"] or seed in COPY_TARGETS)
+                    and all(type(p[k]) is int for k in ("width", "wake_ticks", "state_ticks", "special_ticks", "shooting_ticks"))
+                    and p["width"] == (2 if seed == "cob_cannon" else 1)
+                    and isinstance(p["state"], str) and p["state"], "Invalid plant form")
+        layer = {"pumpkin": "armor", "lily_pad": "base", "flower_pot": "base",
+                 "coffee_bean": "overlay"}.get(p.get("imitates") or seed, "main")
+        occupied = p["state"] not in ("squished", "squash_rising", "squash_falling", "squash_done_falling")
+        if endless or full:
             status = p["bungee_state"]
             occupied = occupied and status != "rising"
+            enabled = occupied and status == "none" and not p["asleep"]
+            if full:
+                enabled = enabled and not p["wake_ticks"] and seed != "imitater"
             require(status in ("none", "grabbed", "rising") and p["type_layer"] == layer
                     and p["occupied_layer"] == (layer if occupied else None)
-                    and p["working"] is (occupied and status == "none" and not p["asleep"]),
-                    "Invalid plant activity or layer")
+                    and p["working"] is enabled, "Invalid plant activity or layer")
         if occupied:
-            links[p["id"]] = (p["row"], p["col"], layer)
+            for c in range(p["col"], p["col"] + p.get("width", 1)):
+                links[p["id"], c] = (p["row"], layer)
+    require(len(board["occupancy"]) == 6, "Invalid pool occupancy height")
     for r, row in enumerate(board["occupancy"]):
+        require(len(row) == 9, "Invalid pool occupancy width")
         for c, cell in enumerate(row):
+            require(set(cell) == {"main", "base", "armor", "overlay"}, "Invalid layer keys")
             for layer, uid in cell.items():
                 if uid is not None:
-                    require(links.pop(uid, None) == (r, c, layer), "Invalid occupied layer")
+                    require(links.pop((uid, c), None) == (r, layer), "Invalid occupied layer")
     require(not links, "Missing plant occupancy link")
 
 
@@ -173,32 +228,44 @@ def check_types(obs):
                 require(all(type(entity[k]) in (int, float) for k in ("x_px", "y_px")),
                         "Expected numeric pixel coordinates")
 
-    if obs["mode"] in TWO_FLAGS:
-        check_two_flag_state(obs)
+    full = full_catalog(obs)
+    require("plant_catalog" not in obs or full and survival and obs.get("loadout_control") == "agent",
+            "Unknown plant catalog")
+    if obs["mode"] in TWO_FLAGS or full:
+        check_pool_entities(obs)
     autonomous = survival and obs.get("loadout_control") == "agent"
     if autonomous:
         selection = obs["seed_selection"]
-        deck = [card["seed"] for card in obs["seed_packets"]]
+        deck = [card_name(card) for card in obs["seed_packets"]]
         if phase == "seed_selection":
             preview = selection["enemy_preview"]
-            require(preview is None or obs["mode"] in TWO_FLAGS and isinstance(preview, list) and preview
+            require(preview is None or (obs["mode"] in TWO_FLAGS or full) and isinstance(preview, list) and preview
                     and all(name in (ENDLESS_TYPES if obs["mode"] == ENDLESS else HARD_TYPES) for name in preview) and preview == sorted(set(preview)),
                     "Invalid street preview")
             require(not deck and selection["count"] == 10 and selection["distinct"] is True
-                    and selection["ordered"] is True and selection["imitater"] is False
+                    and selection["ordered"] is True and selection["imitater"] is full
                     and flags == base
-                    and (valid_deck(selection["previous"]) if stage else selection["previous"] == [])
-                    and tuple(c["seed"] for c in selection["candidates"]) == CANDIDATES,
+                    and (valid_deck(selection["previous"], full) if stage else selection["previous"] == [])
+                    and tuple(c["seed"] for c in selection["candidates"]) == (FULL_SEEDS if full else CANDIDATES),
                     "Invalid selection boundary")
-            for card in selection["candidates"]:
+            cards = selection["candidates"]
+            previous = {n.split(":")[0] for n in selection["previous"]}
+            if full:
+                copy = cards[-1]
+                require(type(copy["available"]) is bool and tuple(c["seed"] for c in copy["targets"]) == COPY_TARGETS,
+                        "Invalid imitater catalog")
+                cards = cards[:-1] + [dict(c, seed="imitater") for c in copy["targets"]]
+            for card in cards:
                 integers(card, "cost_sun", "recharge_ticks", "carried_ticks", "on_install_ticks")
                 require(type(card["available"]) is bool and card["cost_sun"] >= 0
                         and 0 <= card["carried_ticks"] <= card["on_install_ticks"]
                         and (not stage or card["carried_ticks"] == card["on_install_ticks"])
-                        and (card["seed"] in selection["previous"] or card["carried_ticks"] == 0),
+                        and (card["seed"] in previous or card["carried_ticks"] == 0),
                         "Invalid candidate or carried recharge")
         else:
-            require(selection is None and valid_deck(deck)
+            require(selection is None and valid_deck(deck, full)
+                    and all((p["seed"] == "imitater") == (p.get("imitates") is not None)
+                            and (not full or "imitates" in p) for p in obs["seed_packets"])
                     and [p["slot"] for p in obs["seed_packets"]] == list(range(10)), "Invalid chosen deck")
     elif survival or obs["adventure_level"] == 21:
         deck = SURVIVAL_DECK if survival else POOL_DECK
@@ -218,14 +285,19 @@ def check_types(obs):
             "Unexpected lifecycle or result")
 
 
-def valid_deck(names):
-    return (isinstance(names, list) and len(names) == 10
-            and all(name in CANDIDATES for name in names) and len(set(names)) == 10)
+def valid_deck(names, full=False):
+    if not isinstance(names, list) or len(names) != 10 or not all(isinstance(n, str) for n in names):
+        return False
+    choices = FULL_SEEDS[:-1] if full else CANDIDATES
+    return (all(n in choices or full and n.startswith("imitater:") and n.partition(":")[2] in COPY_TARGETS for n in names)
+            and len({n.partition(":")[0] for n in names}) == 10)
 
 
 def select_action(names):
-    return dict(type="select_seeds", seeds=[dict(seed=name, imitates=None) for name in names],
-                accept_warnings=True)
+    def packet(name):
+        seed, _, target = name.partition(":")
+        return dict(seed=seed, imitates=target or None)
+    return dict(type="select_seeds", seeds=[packet(name) for name in names], accept_warnings=True)
 
 
 def allowed(obs, actions, action):
@@ -233,9 +305,9 @@ def allowed(obs, actions, action):
         return any(same_json(action, a) for a in actions)
     if actions or not valid_action(action) or action["type"] != "select_seeds":
         return False
-    names = [c["seed"] for c in action["seeds"]]
-    available = {c["seed"] for c in obs["seed_selection"]["candidates"] if c["available"]}
-    return valid_deck(names) and set(names) <= available and all(c["imitates"] is None for c in action["seeds"])
+    names = [card_name(c) for c in action["seeds"]]
+    return (valid_deck(names, full_catalog(obs)) and set(names) <= set(selectable_names(obs["seed_selection"]))
+            and same_json(action["seeds"], select_action(names)["seeds"]))
 
 
 def valid_action(action):
@@ -255,6 +327,11 @@ def valid_action(action):
             for key in ("slot", "row", "col"))
     if kind == "collect_sun":
         return set(action) == {"type", "id"} and isinstance(action["id"], str) and bool(action["id"])
+    if kind == "fire_cob":
+        return (set(action) == {"type", "target_id", "row", "col"}
+                and isinstance(action["target_id"], str) and bool(action["target_id"])
+                and type(action["row"]) is int and 0 <= action["row"] < 6
+                and type(action["col"]) is int and 0 <= action["col"] < 9)
     if kind == "shovel":
         return (set(action) == {"type", "target_id"} and isinstance(action["target_id"], str)
                 and bool(action["target_id"]))
@@ -262,6 +339,16 @@ def valid_action(action):
 
 
 def check_shovel_actions(obs, actions):
+    shots = [a for a in actions if a["type"] == "fire_cob"]
+    if shots:
+        first = actions.index(shots[0])
+        require(actions[first:first + len(shots)] == shots, "Noncontiguous cannon groups")
+        ready = {p["id"] for p in obs["plants"] if p["type"] == "cob_cannon" and
+                 p["state"] == "cobcannon_ready" and p["working"]}
+        ids = sorted({a["target_id"] for a in shots})
+        require(full_catalog(obs) and obs["phase"] == "playing" and set(ids) <= ready and
+                same_json(shots, [dict(type="fire_cob", target_id=uid, row=r, col=c)
+                                  for uid in ids for r in range(6) for c in range(9)]), "Invalid cannon choices")
     ids = [a["target_id"] for a in actions if a["type"] == "shovel"]
     if ids:
         require(obs["mode"] in SURVIVAL_MODES and obs["phase"] == "playing" and obs.get("shovel_available")
@@ -281,7 +368,7 @@ def check_shovel_event(old, new, action, events):
     pad = event["restored_lily_pad_id"]
     restore = plant["type"] == "cattail" and cell["armor"] is not None
     extra = {}
-    if old["mode"] == ENDLESS:
+    if old["mode"] == ENDLESS or full_catalog(old):
         extra["occupied_layer"] = layer
         layer = plant["type_layer"]
     require(layer and type(event["ladder_removed"]) is bool and
@@ -302,7 +389,17 @@ def check_step(old, result, ticks, action=None):
             and new["tick"] - old["tick"] == executed and new["revision"] == old["revision"] + 1
             and new["episode_id"] == old["episode_id"] and isinstance(result["events"], list),
             "Invalid step accounting")
-    if action and action["type"] == "plant" and old["mode"] == ENDLESS:
+    require(full_catalog(new) == full_catalog(old), "Plant catalog changed")
+    if action and action["type"] == "fire_cob":
+        event, = result["events"]
+        require(full_catalog(old) and old["phase"] == "playing" and ticks >= MIN_COB_TICKS
+                and event["type"] in ("cob_cancelled", "cob_fired") and type(event["tick"]) is int
+                and old["tick"] <= event["tick"] <= new["tick"]
+                and same_json(event, dict(action, type=event["type"], tick=event["tick"]))
+                and any(p["id"] == action["target_id"] and p["type"] == "cob_cannon"
+                        and p["state"] == "cobcannon_ready" and p["working"]
+                        for p in old["plants"]), "Invalid cannon receipt")
+    elif action and action["type"] == "plant" and (old["mode"] == ENDLESS or full_catalog(old)):
         packet = old["seed_packets"][action["slot"]]
         cost = packet["cost_sun"]
         event, = result["events"]
@@ -310,7 +407,8 @@ def check_step(old, result, ticks, action=None):
         require(isinstance(uid, str) and uid.startswith(old["episode_id"] + "-plant-")
                 and all(p["id"] != uid for p in old["plants"])
                 and same_json(event, dict(type="planted", tick=old["tick"], seed=packet["seed"], plant_id=uid,
-                                          row=action["row"], col=action["col"], cost_sun=cost, sun_delta=-cost)),
+                                          row=action["row"], col=action["col"], cost_sun=cost, sun_delta=-cost,
+                                          **({"imitates": packet["imitates"]} if full_catalog(old) else {}))),
                 "Unconfirmed native planting price")
     elif action and action["type"] == "shovel":
         check_shovel_event(old, new, action, result["events"])
@@ -329,10 +427,10 @@ def check_step(old, result, ticks, action=None):
                 "Survival stage skipped or progress regressed")
     autonomous = old.get("loadout_control") == "agent"
     if autonomous:
-        names = ([p["seed"] for p in action["seeds"]] if old["phase"] == "seed_selection"
-                 else [p["seed"] for p in old["seed_packets"]])
+        names = ([card_name(p) for p in action["seeds"]] if old["phase"] == "seed_selection"
+                 else [card_name(p) for p in old["seed_packets"]])
         actual = (new["seed_selection"]["previous"] if new["phase"] == "seed_selection"
-                  else [p["seed"] for p in new["seed_packets"]])
+                  else [card_name(p) for p in new["seed_packets"]])
         require(new.get("loadout_control") == "agent" and names == actual, "Loadout continuity broken")
     if new["terminal"]["done"]:
         require(not survival or new["phase"] != "won" or old["phase"] == "finishing",

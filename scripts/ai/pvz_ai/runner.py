@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from .agents import Agent, AgentError, AgentLimit, Decision
 from .environment import CommandError, Environment
-from .protocol import ENDLESS, SURVIVAL_MODES, allowed
+from .protocol import ENDLESS, SURVIVAL_MODES, MIN_COB_TICKS, allowed
 from .transport import ProtocolError
 
 
@@ -222,6 +222,11 @@ class Runner:
                          requested_ticks=requested, decision_ns=elapsed_ns)
             if time.monotonic() >= deadline:
                 result.reason = "wall_limit"
+                return
+            if decision.action["type"] == "fire_cob" and requested < MIN_COB_TICKS:
+                if decision.n_ticks < MIN_COB_TICKS:
+                    raise ValueError("Insufficient cannon aim budget")
+                result.reason = "tick_limit"
                 return
             step = self.env.step(decision.action, requested, deadline=deadline)
             # Environment has confirmed identity, revision and executed ticks.

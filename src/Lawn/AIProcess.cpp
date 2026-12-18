@@ -225,13 +225,14 @@ public:
 			const auto fixture = args.value("fixture", Json());
 			const auto level = args.value("level", Json());
 			const auto mode = args.value("mode", Json());
+			const bool agent = fixture == "pool_survival_agent_10" || fixture == "pool_survival_full_10";
 			const bool pool = args.size() == 2 && (
-				(mode == "pool_survival_normal" && (fixture == "pool_survival_fixed_10" || fixture == "pool_survival_agent_10")) ||
-				((mode == "pool_survival_hard" || mode == "pool_survival_endless") && fixture == "pool_survival_agent_10"));
+				(mode == "pool_survival_normal" && (fixture == "pool_survival_fixed_10" || agent)) ||
+				((mode == "pool_survival_hard" || mode == "pool_survival_endless") && agent));
 			if (!pool && (args.size() != 3 || args.value("mode", Json()) != "adventure" || !level.is_number_integer() ||
 				!((level == 1 && fixture == "adventure_smoke") || (level == 4 && fixture == "adventure_multi_lane") ||
 					(level == 21 && fixture == "adventure_pool"))))
-				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard and Endless require pool_survival_agent_10.");
+				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard and Endless require an agent loadout.");
 		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
@@ -255,7 +256,8 @@ public:
 				if (command == "reset")
 				{
 					mAdventure = {};
-					mAdventure.autonomous = args["fixture"] == "pool_survival_agent_10";
+					mAdventure.full = args["fixture"] == "pool_survival_full_10";
+					mAdventure.autonomous = mAdventure.full || args["fixture"] == "pool_survival_agent_10";
 					mAdventure.ticks = args["mode"] == "adventure" ?
 						mApp->ResetAIEpisode(GAMEMODE_ADVENTURE, args["level"].get<int>()) :
 						mApp->ResetAIEpisode(args["mode"] == "pool_survival_endless" ? GAMEMODE_SURVIVAL_ENDLESS_STAGE_3 :
@@ -296,6 +298,8 @@ public:
 		return Success(id, {{"engine_version", PVZP_VERSION_PLAIN}, {"engine_build", PVZP_VERSION},
 #ifdef PVZP_AI_SHOVEL_TEST
 			{"engineering_fixture", "shovel_layers"},
+#elif defined(PVZP_AI_FULL_TEST)
+			{"engineering_fixture", "full_plants"},
 #elif defined(PVZP_AI_ENDLESS_TEST)
 			{"engineering_fixture", "endless_boundaries"},
 #elif defined(PVZP_AI_HARD_TEST)
@@ -304,10 +308,12 @@ public:
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
 			{"modes", Json::array({"adventure", "pool_survival_normal", "pool_survival_hard", "pool_survival_endless"})},
-			{"endless_fixtures", Json::array({"pool_survival_agent_10"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
-			{"hard_fixtures", Json::array({"pool_survival_agent_10"})},
-			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10"})},
-			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds", "shovel"})}, {"max_step_ticks", MaxStepTicks}});
+			{"endless_fixtures", Json::array({"pool_survival_agent_10", "pool_survival_full_10"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"hard_fixtures", Json::array({"pool_survival_agent_10", "pool_survival_full_10"})},
+			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10", "pool_survival_full_10"})},
+			{"fire_cob_min_ticks", AIAdventure::MinCobTicks},
+			{"plant_catalogs", {{"pool_survival_agent_10", "legacy16-v1"}, {"pool_survival_full_10", "full49-v1"}}},
+			{"step_actions", Json::array({"plant", "wait", "collect_sun", "select_seeds", "shovel", "fire_cob"})}, {"max_step_ticks", MaxStepTicks}});
 	}
 
 	bool PumpWindow()
@@ -332,6 +338,7 @@ private:
 		const bool select = action.value("type", Json()) == "select_seeds";
 		const bool plant = action.value("type", Json()) == "plant";
 		const bool collect = action.value("type", Json()) == "collect_sun";
+		const bool fire = action.value("type", Json()) == "fire_cob";
 		const bool shovel = action.value("type", Json()) == "shovel";
 		if (plant)
 		{
@@ -340,6 +347,13 @@ private:
 			for (const char* key : {"slot", "row", "col"})
 				if (!IntegerField(action, key, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()))
 					return Error(id, "INVALID_ARGUMENT", "Plant indices must be integers in native range.");
+		}
+		else if (fire)
+		{
+			if (action.size() != 4 || !action.contains("target_id") || !action["target_id"].is_string() ||
+				action["target_id"].get_ref<const std::string&>().empty() ||
+				!IntegerField(action, "row", 0, 5) || !IntegerField(action, "col", 0, 8))
+				return Error(id, "INVALID_ARGUMENT", "Expected cannon target_id, row 0..5 and col 0..8.");
 		}
 		else if (shovel)
 		{
@@ -364,7 +378,7 @@ private:
 					return Error(id, "INVALID_ARGUMENT", "Expected seed and imitates.");
 		}
 		else if (action.size() != 1 || action.value("type", Json()) != "wait")
-			return Error(id, "INVALID_ARGUMENT", "Expected select_seeds, plant, collect_sun, shovel or wait with no extra fields.");
+			return Error(id, "INVALID_ARGUMENT", "Expected select_seeds, plant, collect_sun, fire_cob, shovel or wait with no extra fields.");
 
 		if (args["episode_id"] != mAdventure.episode || args["revision"] != mAdventure.revision)
 			return Error(id, "STALE_STATE", "Episode or revision changed.", false,
@@ -373,6 +387,7 @@ private:
 		const int count = args["n_ticks"].get<int>();
 		const auto phase = mAdventure.State(*mApp);
 		if (select != (phase == "seed_selection") || (phase == "starting" && (collect || plant)) ||
+			(fire && (!mAdventure.full || phase != "playing")) ||
 			(shovel && (phase != "playing" || !mApp->IsSurvivalMode())))
 			return Error(id, "WRONG_STATE", "Action unavailable in this phase.");
 		Json directEvent;
@@ -396,6 +411,11 @@ private:
 		{
 			if (const char* reason = mAdventure.TryShovel(*mApp, action["target_id"].get_ref<const std::string&>(), directEvent))
 				return Error(id, "ILLEGAL_ACTION", "Cannot shovel this plant.", false, {{"reason", reason}});
+		}
+		else if (fire)
+		{
+			if (const char* reason = mAdventure.TryFire(*mApp, action, count))
+				return Error(id, "ILLEGAL_ACTION", "Cannot fire this cannon.", false, {{"reason", reason}});
 		}
 		const auto start = mAdventure.ticks;
 		const char* stop = mAdventure.Advance(*mApp, count);

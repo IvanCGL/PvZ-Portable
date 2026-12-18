@@ -356,7 +356,8 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         bounds = spec["properties"][name]
         if bounds["type"] == "array":
             if (not isinstance(value, list) or len(value) != 10 or
-                    any(seed not in bounds["items"]["enum"] for seed in value) or len(set(value)) != 10):
+                    any(seed not in bounds["items"]["enum"] for seed in value) or
+                    len({seed.partition(":")[0] for seed in value}) != 10):
                 raise BackendError("invalid_seeds")
             continue
         if type(value) is not int or not bounds.get("minimum", value) <= value <= bounds.get("maximum", value):

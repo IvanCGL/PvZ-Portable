@@ -37,7 +37,8 @@ class LoadoutTests(TestCase):
                           for x in ("fixed", "agent")]
         self.assertEqual(fixed["purchases"], dynamic["purchases"])
         self.assertEqual((dynamic["slots"], dynamic["unlocked_seeds"]), (10, 49))
-        self.assertEqual(sorted(PLANT_RULES), dynamic["candidates"])
+        self.assertEqual(list(CANDIDATES), dynamic["candidates"])
+        self.assertTrue(set(CANDIDATES) <= PLANT_RULES.keys())
         self.assertIsNone(dynamic["fixed_deck"])
         obs = boundary("seed_selection", 5, 700)
         for agent in (RuleAgent(), RandomAgent(16)):

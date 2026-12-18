@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from statistics import median
 
-from read_trajectory import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, equal, read_episodes
+from read_trajectory import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, equal, read_episodes, label, choices_by_seed, full
 from pvz_ai.llm_prompt import build_input
 
 
@@ -26,14 +26,14 @@ def snapshot(obs):
     layers = {uid: layer for row in obs["board"]["occupancy"] for cell in row
               for layer, uid in cell.items() if uid is not None}
     extra = {}
-    if obs["mode"] == ENDLESS:
+    if obs["mode"] == ENDLESS or full(obs):
         extra.update(held=[p for p in obs["plants"] if p["bungee_state"] != "none"],
                      prices=prices(obs), terminal=obs["terminal"])
     return dict(**extra, tick=obs["tick"], revision=obs["revision"], stage=obs["survival_stage"],
                 phase=obs["phase"], wave=obs["wave"], sun=obs["sun"],
                 plants=sorted([p["row"], p["col"], layers[p["id"]], p["type"], p["hp"], p["id"]]
                               for p in living(obs)),
-                packets=[[p["seed"], p["active"], p["cooldown_ticks"]] for p in obs["seed_packets"]],
+                packets=[[label(p), p["active"], p["cooldown_ticks"]] for p in obs["seed_packets"]],
                 mowers=sorted([m["row"], m["state"], m["id"]] for m in obs["mowers"]))
 
 
@@ -51,12 +51,15 @@ def stage_end(stage, obs, duration):
 
 
 UPGRADES = {"cattail": ("base", "lily_pad"), "gatling_pea": ("main", "repeater"),
-            "twin_sunflower": ("main", "sunflower"), "winter_melon": ("main", "melon_pult")}
+            "twin_sunflower": ("main", "sunflower"), "winter_melon": ("main", "melon_pult"),
+            "gloom_shroom": ("main", "fume_shroom"), "gold_magnet": ("main", "magnet_shroom"),
+            "spikerock": ("main", "spikeweed"), "cob_cannon": ("main", "kernel_pult")}
 
 
 def prices(obs):
-    cards = obs["seed_selection"]["candidates"] if obs["phase"] == "seed_selection" else obs["seed_packets"]
-    return {c["seed"]: c["cost_sun"] for c in cards}
+    if obs["phase"] == "seed_selection":
+        return {n: c["cost_sun"] for n, c in choices_by_seed(obs["seed_selection"]).items()}
+    return {label(c): c["cost_sun"] for c in obs["seed_packets"]}
 
 
 def selection_at(obs):
@@ -64,13 +67,13 @@ def selection_at(obs):
     return dict(stage=obs["survival_stage"], tick=obs["tick"], revision=obs["revision"], sun=obs["sun"],
                 enemy_preview=spec["enemy_preview"],
                 plants=Counter(p["type"] for p in living(obs)), previous=spec["previous"],
-                carry={c["seed"]: c["carried_ticks"] for c in spec["candidates"] if c["carried_ticks"]},
-                chosen=None, warnings=[], **({"prices": prices(obs)} if obs["mode"] == ENDLESS else {}))
+                carry={n: c["carried_ticks"] for n, c in choices_by_seed(spec).items() if c["carried_ticks"]},
+                chosen=None, warnings=[], **({"prices": prices(obs)} if obs["mode"] == ENDLESS or full(obs) else {}))
 
 
 def confirm_deck(entry, action):
     previous = entry["previous"]
-    deck = [c["seed"] for c in action["seeds"]]
+    deck = [label(c) for c in action["seeds"]]
     entry.update(chosen=deck, added=[n for n in deck if n not in previous],
                  removed=[n for n in previous if n not in deck],
                  moved={n: [previous.index(n), i] for i, n in enumerate(deck)
@@ -79,15 +82,17 @@ def confirm_deck(entry, action):
 
 def combat_changes(obs, after, action):
     """Only confirmed endpoints. An absence does not identify the attacker or its timing."""
-    replaced = action.get("target_id")
+    replaced = {action["target_id"]} if action["type"] == "shovel" else set()
     if action["type"] == "plant":
         seed = obs["seed_packets"][action["slot"]]["seed"]
         if seed in UPGRADES:
             layer, _ = UPGRADES[seed]
-            replaced = obs["board"]["occupancy"][action["row"]][action["col"]][layer]
+            for offset in range(2 if seed == "cob_cannon" else 1):
+                replaced.add(obs["board"]["occupancy"][action["row"]][action["col"] + offset][layer])
     current = {p["id"]: p for p in present(after)}
     old = {p["id"]: p for p in present(obs)
-           if p["id"] != replaced and p["type"] not in ("jalapeno", "cherry_bomb")}
+           if p["id"] not in replaced and p["type"] not in ("jalapeno", "cherry_bomb", "coffee_bean",
+               "blover", "squash", "potato_mine", "doom_shroom", "hypno_shroom", "tangle_kelp", "ice_shroom", "imitater")}
     lost = [p for uid, p in old.items() if uid not in current]
     hurt = [p for uid, p in old.items() if uid in current and current[uid]["hp"] < p["hp"]]
     mowers = {m["id"]: m["state"] for m in after["mowers"]}
@@ -100,10 +105,13 @@ def record_combat(stage, obs, after, action):
     types = stage.setdefault("observed", {})
     miners = stage.setdefault("digger_states", {})
     for z in after["zombies"]:
+        if z.get("side") == "friendly":
+            stage.setdefault("friendly", {})[z["id"]] = z["type"]
+            continue
         types.setdefault(z["type"], after["tick"])
         if z["type"] == "digger":
             miners.setdefault(z["state"], [after["tick"], z["row"], z["body_col"], z["facing"]])
-    if obs["mode"] == ENDLESS:
+    if obs["mode"] == ENDLESS or full(obs):
         for p in after["plants"]:
             if p["bungee_state"] != "none":
                 record = stage.setdefault("held", {}).setdefault(p["id"], dict(
@@ -191,7 +199,7 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
-                if obs["mode"] in TWO_FLAGS:
+                if obs["mode"] in TWO_FLAGS or full(obs):
                     record_combat(stage, obs, row["observation"], action)
                 stage["steps"] += 1
                 stage["actions"][action["type"]] += 1
@@ -201,9 +209,9 @@ def summarize(path, details=False):
                     if action["type"] == "select_seeds":
                         confirm_deck(entry, action)
                 if action["type"] == "plant":
-                    seed = obs["seed_packets"][action["slot"]]["seed"]
+                    seed = label(obs["seed_packets"][action["slot"]])
                     stage["planted"][seed] += 1
-                    if obs["mode"] == ENDLESS:
+                    if obs["mode"] == ENDLESS or full(obs):
                         event, = (e for e in row["events"] if e["type"] == "planted")
                         stage.setdefault("paid", {}).setdefault(seed, []).append(event["cost_sun"])
                     if seed in UPGRADES:
@@ -213,6 +221,14 @@ def summarize(path, details=False):
                               and all(p["id"] != cell[layer] for p in row["observation"]["plants"]),
                               "Missing upgrade prerequisite or old entity survived")
                         replaced.add(cell[layer])
+                        if seed == "cob_cannon":
+                            other = obs["board"]["occupancy"][action["row"]][action["col"] + 1]["main"]
+                            check(any(p["id"] == other and p["type"] == parent for p in obs["plants"])
+                                  and all(p["id"] != other for p in row["observation"]["plants"]),
+                                  "Missing second Kernel-pult")
+                            replaced.add(other)
+                if action["type"] == "fire_cob":
+                    stage.setdefault("shots", []).extend(row["events"])
                 stage["ticks"] += row["executed_ticks"]
                 if obs["phase"] == "stage_transition":
                     stage["transition_ticks"] += row["executed_ticks"]
@@ -229,9 +245,9 @@ def summarize(path, details=False):
                     after = snapshot(obs)
                     duration = stage["transition_ticks"]
                     if autonomous:
-                        check(entry["chosen"] == [p["seed"] for p in obs["seed_packets"]], "Bank order changed")
+                        check(entry["chosen"] == [label(p) for p in obs["seed_packets"]], "Bank order changed")
                         entry.update(playing_tick=obs["tick"], entry_ticks=stage["entry_ticks"],
-                                     cooldowns={p["seed"]: p["cooldown_ticks"] for p in obs["seed_packets"]
+                                     cooldowns={label(p): p["cooldown_ticks"] for p in obs["seed_packets"]
                                                 if p["cooldown_ticks"]})
                         check(obs["tick"] - entry["tick"] == stage["entry_ticks"], "Unaccounted entry ticks")
                         if not before:

@@ -26,6 +26,7 @@ def main():
     parser.add_argument("executable", type=Path)
     parser.add_argument("resources", type=Path)
     parser.add_argument("--mode", choices=("adventure", *SURVIVAL_MODES), default="adventure")
+    parser.add_argument("--catalog", choices=("legacy16", "full49"), default="legacy16")
     parser.add_argument("--loadout", choices=("fixed", "agent"), default="fixed",
                         help="Agent chooses ten ordered cards at each Pool Survival chooser")
     parser.add_argument("--level", type=int, choices=(1, 4, 21), help="First-time Adventure level")
@@ -45,6 +46,8 @@ def main():
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     args = parser.parse_args()
     llm = args.agent == "llm"
+    if args.catalog == "full49" and args.loadout != "agent":
+        parser.error("--catalog full49 requires --loadout agent")
     if args.mode in TWO_FLAGS and args.loadout != "agent":
         parser.error("Pool Hard and Endless require --loadout agent")
     if args.mode == ENDLESS and args.evaluation_flag_cap is None:
@@ -95,7 +98,7 @@ def main():
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
-    env = Environment(args.executable, args.resources, level=args.level, mode=args.mode, loadout=args.loadout)
+    env = Environment(args.executable, args.resources, level=args.level, mode=args.mode, loadout=args.loadout, catalog=args.catalog)
     try:
         stream = nullcontext()
         if args.trajectory:

@@ -2,7 +2,7 @@
 
 This is a proposed v1 contract for PvZ-Portable v0.3.1 at engine baseline `c2dfd82`. Python owns a standalone C++ subprocess. The game main thread owns engine state, actions, and simulation. LLM, RL, and hybrid agents use the same environment. See the [wire protocol](PROTOCOL_SPEC.md), [implementation and acceptance plan](../reports/TASK_002_INTERFACE_DESIGN.md), and [engine evidence](../reports/TASK_001_ENGINE_EXPLORATION.md).
 
-Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. [Task 019](../reports/TASK_019_POOL_SURVIVAL_ENDLESS.md) adds Pool Survival Endless. Active abilities, seed control, checkpoints and headless execution remain planned.
+Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. [Task 019](../reports/TASK_019_POOL_SURVIVAL_ENDLESS.md) adds Pool Survival Endless. [Task 020](../reports/TASK_020_FULL_PLANT_SUPPORT.md) adds the full plant catalog and manual Cob Cannon targeting. Seed control, checkpoints and headless execution remain planned.
 
 [Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
 
@@ -41,9 +41,9 @@ chooser previews and future waves.
 
 [Task 016](../reports/TASK_016_AUTONOMOUS_LOADOUT.md) adds `--loadout agent` or
 `Environment(executable, resources, mode="pool_survival_normal", loadout="agent")`.
-The new fixture `pool_survival_agent_10` uses the same 49 unlocks and purchases. It reports
+The default `--catalog legacy16` fixture `pool_survival_agent_10` uses the same 49 unlocks and purchases. It reports
 `loadout_control:"agent"`. It offers 16 supported seeds in stable identifier order and requires
-ten distinct available seeds in slot order. The other 33 remain unlocked outside this interface.
+ten distinct available seeds in slot order. The other 33 remain unlocked outside this fixture.
 The chooser does not require an economy plant, water support, or a matching prerequisite in the
 same deck. A suitable plant on the lawn can satisfy an upgrade. Board entities survive deck
 changes under normal game rules. A seed omitted at the previous chooser has no saved recharge
@@ -56,7 +56,7 @@ and returns the empty indexed action list. Submit the whole deck in one step, as
 explicit updates. In `starting`, only wait is legal. Before installation, displayed slots show
 the committed order, inactive, with carried timers. After installation they show the actual
 packets. The first playing tick returns `stage_started`. After each intermediate stage,
-`stage_transition` leads to another actionable chooser in the same episode. Normal exports no preview.
+`stage_transition` leads to another actionable chooser in the same episode. Normal with the legacy catalog exports no preview.
 
 The six additional plants use the native planting and combat code. Twin Sunflower replaces
 Sunflower, with idle or flashing state. Winter Melon replaces Melon-pult. Both melon types
@@ -70,12 +70,57 @@ reply contains `seeds` (ten distinct stable strings) and `n_ticks`. In combat it
 `choice` and `n_ticks`, with rule text for current cards and live plants. The chooser catalog
 is omitted in combat. Planning is disabled. Rule and Random can use this fixture independently.
 
+### Full plant catalog
+
+Use `--loadout agent --catalog full49` (Python `catalog="full49"`) for Pool Survival
+Normal, Hard or Endless. The separate `pool_survival_full_10` fixture uses the same
+profile, empty start, 50 sun and ten slots. Each agent run records the candidate IDs
+and catalog version in `fixture_setup`. Existing commands default to `legacy16-v1`.
+See the [coverage table](../reports/TASK_020_FULL_PLANT_SUPPORT.md) and
+[wire format](PROTOCOL_SPEC.md#full-plant-actions).
+
+- `full49-v1` follows native ID order through Imitater. The chooser offers 48 concrete
+  cards plus one Imitater with 40 possible targets. The target list comes from the
+  range in `ImitaterDialog::SeedHitTest`. A card available in the chooser can have
+  no current planting sites. This includes Grave Buster on the grave-free pool board.
+  Only street actors visible at selection supply the preview, including in Normal.
+- Price comes from `Board::GetCurrentPlantCost`. The bank keeps separate identities
+  for an original and Imitater. `SeedChooserScreen::CloseSeedChooser` reuses the
+  previous packet's refresh counter but recomputes its duration for the new target.
+  The chooser reports the carried time for each alternative. Refresh finishes on
+  the first tick strictly past the duration. A carried counter already past the
+  new duration still needs the next update. No chooser simulates intro time.
+- `Board::GetPlantsOnLawn` supplies actual links. Coffee Bean uses `overlay`.
+  A Flower Pot or Lily Pad uses `base`. A transforming copy uses its target's
+  layer. `Plant::ImitaterMorph` creates a new ID, with `imitated:true` and the
+  new type. A Cob Cannon uses one ID at the left and right main positions.
+  A jumping Squash, a lifted plant and a squished entity have no occupied layer.
+- `state` reports the native PlantState name in lower case without its prefix.
+  `squished` takes precedence. For STATE_NOTREADY the adapter distinguishes
+  `potato_arming`, `imitater_preparing`, `shooting` and `arming`. The remaining
+  `notready` denotes the engine's default state, independent of card cooldown.
+  `working` means present and enabled. It excludes detached, grabbed, sleeping,
+  waking and still-copying entities. Specific readiness, digestion, production,
+  one-shot triggers, growth and reload depend on the current state and counters.
+  `state_ticks`, `special_ticks`, `shooting_ticks` and `wake_ticks` are current
+  counters. Animation-driven phases can have zero counters.
+- The compact extensions are `pool-loadout-v2`, `pool-full-layers-v1` and
+  `pool-full-rules-v1`. The former spatial base versions remain recorded.
+  Cards append `imitates`. After the seven base columns plants append
+  `id,type_layer,bungee_state,working,width,imitates,imitated,state_ticks,special_ticks,shooting_ticks,wake_ticks`.
+  All three modes include the four Hard zombie columns, followed by
+  `side,frozen,buttered` before any Bungee fields. Side comes from
+  `mMindControlled` independently of facing. The board can contain a
+  `crater` at a specific row and column. No spawn plans are exported.
+  Only the chooser gets the catalog. During combat, rules cover current
+  packets, live plants and their copy targets.
+
 ### Pool Survival Hard
 
 Use `--mode pool_survival_hard --loadout agent` or
 `Environment(executable, resources, mode="pool_survival_hard", loadout="agent")`.
 The underlying mode is `GAMEMODE_SURVIVAL_HARD_STAGE_3`. It retains the same isolated
-49 unlocks, 16 supported seeds, 10 ordered slots, 50 sun, empty initial lawn and purchases.
+49 unlocks, 16 default candidates or 49 with `full49`, 10 ordered slots, 50 sun, empty initial lawn and purchases.
 The same board persists for five stages of 20 waves, with two flags per stage. See
 [flag and settlement boundaries](PROTOCOL_SPEC.md#pool-survival-hard). The
 [Task 018C archive](../reports/TASK_018C_POOL_HARD_SUCCESS.md) links the verified ten-flag
@@ -114,7 +159,7 @@ LLM win and explains how to view the snapshots offline.
 
 Use `Environment(executable, resources, mode="pool_survival_endless", loadout="agent")`.
 The game uses `GAMEMODE_SURVIVAL_ENDLESS_STAGE_3`. Reset reuses the same isolated profile,
-50 initial sun, 49 unlocks, ten slots, 16 candidates, purchases and autonomous chooser as Hard.
+50 initial sun, 49 unlocks, ten slots, the same catalog options, purchases and autonomous chooser as Hard.
 The same board carries plants, sun and native recharge across pairs of flags. The zero-based
 stage can exceed four. The engine has no last stage or final victory. Only a native defeat
 ends play. The repick countdown and a retained board result cannot end the episode.
@@ -224,27 +269,26 @@ Every snapshot is taken on the main thread. Fields below are required. Arrays ca
 | `mowers` | Array of `{id,row,x_px,y_px,type,state}`. State distinguishes `rolling_in`, `available`, `running`, and `spent`; Task 004 exports visible, nondead lawn mowers with type `lawn`. IDs use the native DataArray slot generation and the episode ID and are sorted lexicographically. A running mower disappears from the array when the engine removes it. On 3-1 ordinary water-row mowers sink on entering the pool. There is no cleaner purchase. Surviving mowers can also disappear during native win settlement. No historical entry is retained. |
 | `wave` | `spawned` and `total` are nonnegative integers for the current stage or level. `flags_completed` is the engine's cumulative completed flag count in survival and null in Adventure. `target_flags` is 10 on Hard and null on Endless. |
 | `terminal` | `done` boolean and `outcome` null, `won`, or `lost`. |
-| `seed_selection` | Null outside an actionable chooser. Otherwise `count:10`, `ordered:true`, `distinct:true`, `imitater:false`, `previous` (ordered stable strings), `candidates` (cost, availability and recharge by seed), `enemy_preview` (nullable type array on Hard and Endless, null elsewhere). |
+| `seed_selection` | Null outside an actionable chooser. Otherwise `count:10`, `ordered:true`, `distinct:true`, `imitater` (true for full49), `previous` (ordered stable strings), `candidates` (cost, availability and recharge by seed), `enemy_preview` (nullable type array on Hard, Endless and full49 Normal, null elsewhere). |
 
 Player-visible scope includes present lawn state and current seed information. Omit preview-only/off-board setup zombies and hide entities that the current game visibility rules conceal. Current HP and cooldown are structured gameplay information by design. Future spawn lists, countdowns that predict hidden events, RNG state, engine counters used only for diagnosis, and profile paths are excluded from v1 responses. Privileged diagnostics, if later required, belong in a separately enabled developer channel outside benchmark observations and training traces.
 
 ## Actions and legality
 
-While playing, return `wait` first, then every legal `plant` in ascending slot, row and column order, then each `collect_sun` in ID order. Pool Survival appends legal `shovel` choices in lexicographic target ID order. Selection is null. Query and commit call the same read-only `PlantRejection` before pickup. It checks index bounds, refresh and activity, `SeedPacket::CanPickUp` (including native cost and pending funds) and `Board::CanPlantAt` on the active board. A commit converts the target to a native logical cell center, verifies the inverse mapping, and calls `SeedPacket::MouseDown` then `Board::MouseDownWithPlant` once. This preserves deactivation, tutorial transitions, purchase, creation, `WasPlanted`, refresh and cursor cleanup. Any unexpected failure from pickup onward is fatal.
+While playing, return `wait` first, then every legal `plant` in ascending slot, row and column order, then each `collect_sun` in ID order. Full49 inserts `fire_cob` groups by cannon ID, row and column. Pool Survival appends legal `shovel` choices in lexicographic target ID order. Selection is null. Query and commit call the same read-only `PlantRejection` before pickup. It checks index bounds, refresh and activity, `SeedPacket::CanPickUp` (including native cost and pending funds) and `Board::CanPlantAt` on the active board. A commit converts the target to a native logical cell center, verifies the inverse mapping, and calls `SeedPacket::MouseDown` then `Board::MouseDownWithPlant` once. This preserves deactivation, tutorial transitions, purchase, creation, `WasPlanted`, refresh and cursor cleanup. Any unexpected failure from pickup onward is fatal.
 
 `CollectibleSuns` builds one ID-ordered view for observation, legal actions and commit using [`Coin::MouseHitTest`](../../src/Lawn/Coin.cpp) on each live sun. Only a matching token receives `Coin::MouseDown`. The token leaves the list immediately, contributes to pending during flight, and credits the balance through `ScoreCoin`. Subsequent requests cannot collect it again.
-
-**Planned extensions.** Imitater and other plant families remain future work.
 
 | Action | Fields and validation |
 |---|---|
 | `wait` | No extra fields. Advances simulation in Playing, Starting, Stage transition or Finishing. Seed selection requires a loadout to progress. |
 | `plant` | `slot,row,col` integers. Requires an enabled packet, a playable cell, engine affordability, and the engine's terrain, occupancy, upgrade, Imitater, and mode restrictions. Commit through the original purchase, replacement, planting and packet-use rules. |
 | `collect_sun` | `id` for one currently collectible sun. Selects by ID among active visible sun objects, independent of overlap with other targets. Reuse original pickup and in-flight credit timing. |
+| `fire_cob` | Full49 Playing only. `target_id` selects one ready cannon. `row,col` select a grid centre. The engine aims and fires during the step. See [timing](PROTOCOL_SPEC.md#full-plant-actions). |
 | `shovel` | One nonempty string `target_id` from the current legal list. Pool Survival playing only. No cost or refund. |
-| `select_seeds` | Ordered `seeds` array of `{seed,imitates}` and `accept_warnings` boolean. Validate full length, availability, distinct supported identities, null imitates and chooser warnings before committing. An unaccepted warning returns a recoverable error with stable warning identifiers. Confirming a warning only permits selections that the original chooser would accept after confirmation. Carry over cooldowns via chooser rules. |
+| `select_seeds` | Ordered `seeds` array of `{seed,imitates}` and `accept_warnings` boolean. Validate full length, availability, distinct supported identities, copy target rules and chooser warnings before committing. An unaccepted warning returns a recoverable error with stable warning identifiers. Confirming a warning only permits selections that the original chooser would accept after confirmation. Carry over cooldowns via chooser rules. |
 
-Query legal actions at a stable revision without changing state. Share validation between query and commit. For seed selection the query gives the candidate set and loadout constraints, avoiding enumeration of all combinations. Validate the complete action against the expected episode and revision before making any change, including cursor, tutorial, balances, upgrades, collection, cooldowns, RNG use and tick count. A rejected action makes no partial mutation and advances zero ticks. An unexpected failure after commit invalidates the session. Reserve active abilities, including Cob Cannon targeting, for later versions or capabilities. [Planting and tools](../../src/Lawn/Board.cpp#L3603) · [Card checks](../../src/Lawn/SeedPacket.cpp#L689) · [Chooser confirmation](../../src/Lawn/Widget/SeedChooserScreen.cpp#L610)
+Query legal actions at a stable revision without changing state. Share validation between query and commit. For seed selection the query gives the candidate set and loadout constraints, avoiding enumeration of all combinations. Validate the complete action against the expected episode and revision before making any change, including cursor, tutorial, balances, upgrades, collection, cooldowns, RNG use and tick count. A rejected action makes no partial mutation and advances zero ticks. An unexpected failure after commit invalidates the session. [Planting and tools](../../src/Lawn/Board.cpp#L3603) · [Card checks](../../src/Lawn/SeedPacket.cpp#L689) · [Chooser confirmation](../../src/Lawn/Widget/SeedChooserScreen.cpp#L610)
 
 ### Targeted shovel
 
@@ -257,7 +301,8 @@ observation can report `shovel_available:true`. This does not guarantee any lega
 
 The read-only plant branch of [Board](../../src/Lawn/Board.cpp) uses the same digging
 priority with a normal or held shovel cursor in this mode. Probe logical offsets (40,40)
-from the plant origin for mains and pads and (40,70) for Pumpkin's outer ring.
+from the plant origin for mains and pads, (40,70) for Pumpkin's outer ring and
+(40,10) for Coffee Bean's flying hit circle. Removing a flying plant leaves the ladder intact.
 `MouseHitTestPlant` and `ToolHitTestHelper` must resolve that exact entity. This avoids
 coin pickup and excludes hidden pads. All live plants are considered regardless of deck.
 At commit, `PickUpTool` is followed by a second identity check with the shovel held and
@@ -276,7 +321,7 @@ No automatic replacement, policy handoff or zero-tick action is provided.
 
 ## Exact tick contract
 
-Reset and step share [`LawnApp::UpdateAITick`](../../src/LawnApp.cpp). Each tick pumps window events, runs the full application update, processes safe deletions and checks Board identity and one Board update. Drawing can be batched. A step stops on first entry into Finishing, a terminal phase or a stage transition, and on re-entry into Playing. Otherwise it consumes the full budget. Tick increases by actual updates, revision by one and `events` records any accepted chooser warnings or the confirmed shovel effect. Phase, stop reason, stage and flag count identify each boundary. The initial reset intro is accounted separately. The 3,000 tick guard for each transition or settlement spans requests and provides no extra ticks.
+Reset and step share [`LawnApp::UpdateAITick`](../../src/LawnApp.cpp). Each tick pumps window events, runs the full application update, processes safe deletions and checks Board identity and one Board update. Drawing can be batched. A step stops on first entry into Finishing, a terminal phase or a stage transition, and on re-entry into Playing. Otherwise it consumes the full budget. Tick increases by actual updates, revision by one and `events` records accepted chooser warnings, native shovel effects, supported planting receipts and cannon commands or cancellations. Phase, stop reason, stage and flag count identify each boundary. The initial reset intro is accounted separately. The 3,000 tick guard for each transition or settlement spans requests and provides no extra ticks.
 
 1. When waiting for Python, pump platform events and repaint the last state as needed. Stop wall-clock simulation, catch-up, and fractional updates. Do not use `Board::Pause` as the idle mechanism. During AI mode consume human gameplay input, pause shortcuts and debug shortcuts without applying them. Handle quit and window lifecycle events on the main thread. Idle focus and drawing must not alter simulation state.
 2. At a stable boundary, validate the action and `n_ticks`; commit once before the first tick. `n_ticks` requests 1 to 1000 application updates. A state change due to `select_seeds` starts the intro immediately, and the same request can advance it. An invalid request advances zero ticks.

@@ -19,7 +19,7 @@ def parse_output(text, actions, planning=False, *, seed_ids=None):
     if seed_ids is not None:
         if set(answer) != {"seeds", "n_ticks"} or planning:
             raise AgentError("invalid_shape")
-        if not valid_deck(answer["seeds"]) or not set(answer["seeds"]) <= set(seed_ids):
+        if not valid_deck(answer["seeds"], full=True) or not set(answer["seeds"]) <= set(seed_ids):
             raise AgentError("invalid_seeds")
         if type(answer["n_ticks"]) is not int or not MIN_TICKS <= answer["n_ticks"] <= MAX_TICKS:
             raise AgentError("invalid_ticks")
