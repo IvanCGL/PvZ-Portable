@@ -11,6 +11,7 @@ import time
 from typing import Optional, TextIO
 from uuid import uuid4
 
+from . import checkpoints
 from .agents import Agent, AgentError, AgentLimit, Decision
 from .environment import CommandError, Environment
 from .protocol import ENDLESS, SURVIVAL_MODES, MIN_COB_TICKS, allowed
@@ -88,7 +89,16 @@ def agent_deadline(deadline):
 
 class Runner:
     def __init__(self, env: Environment, agent: Agent, budgets=Budgets(),
-                 trajectory: Optional[TextIO] = None, on_step=None):
+                 trajectory: Optional[TextIO] = None, on_step=None, *,
+                 checkpoint_dir=None, resume_checkpoint=None):
+        self.checkpoint_dir = checkpoint_dir
+        self.resume_checkpoint = resume_checkpoint
+        if checkpoint_dir or resume_checkpoint:
+            if agent.config.get("stage_planning") != checkpoints.CONFIG:
+                raise ValueError("Checkpointing requires stage planning")
+            for path in (checkpoint_dir, resume_checkpoint):
+                if path:
+                    checkpoints.check_path(path, env.resources)
         if budgets.evaluation_flag_cap is not None and env.config["fixture"]["mode"] != ENDLESS:
             raise ValueError("Only Endless supports an evaluation flag cap")
         self.env, self.agent, self.budgets = env, agent, budgets
@@ -107,6 +117,8 @@ class Runner:
         """Reuse this worker across resets. Stop the batch on error or lost connection."""
         if type(episodes) is not int or episodes < 1:
             raise ValueError("Expected a positive episode count")
+        if self.resume_checkpoint and episodes != 1:
+            raise ValueError("One branch per restore")
         self.run_id = uuid4().hex
         results = []
         try:
@@ -129,10 +141,14 @@ class Runner:
         started = time.monotonic()
         deadline = None
         hello = obs = None
+        checkpoint_info = {}
+        if self.checkpoint_dir or self.resume_checkpoint:
+            checkpoint_info["checkpointing"] = dict(autosave=bool(self.checkpoint_dir),
+                                                    restore_requested=bool(self.resume_checkpoint))
 
         def record_start():
             self._record("episode_start", result, agent=self.agent.name, config=self.agent.config,
-                         budgets=asdict(self.budgets), engine=hello, initial=obs, **self.env.config)
+                         budgets=asdict(self.budgets), engine=hello, initial=obs, **self.env.config, **checkpoint_info)
 
         try:
             hello = self.env.start()
@@ -140,11 +156,22 @@ class Runner:
             hello.pop("state")
             started = time.monotonic()  # Exclude process startup from the episode budget.
             deadline = started + self.budgets.max_seconds
-            obs = self.env.reset(deadline=deadline)
+            self._parent = None
+            if checkpoint_info:
+                self._compat = checkpoints.compatibility(self.env, hello)
+            if self.resume_checkpoint:
+                with agent_deadline(deadline):
+                    self.agent.reset(index)
+                obs, self._parent = checkpoints.restore(self.resume_checkpoint, self.env, self._compat,
+                                                        self.agent.stage_memory, result.run_id, deadline)
+                checkpoint_info["resumed_from"] = self._parent
+            else:
+                obs = self.env.reset(deadline=deadline)
             result.episode_id = obs["episode_id"]
             record_start()
             with agent_deadline(deadline):
-                self.agent.reset(index)
+                if not self.resume_checkpoint:
+                    self.agent.reset(index)
                 set_deadline = getattr(self.agent, "set_deadline", None)
                 if set_deadline:
                     set_deadline(deadline)
@@ -181,6 +208,7 @@ class Runner:
         return result
 
     def _play(self, obs, result, deadline, max_step_ticks):
+        start_flags = obs["wave"]["flags_completed"] if self.checkpoint_dir else None
         while True:
             if result.decisions >= self.budgets.max_decisions:
                 result.reason = "decision_limit"
@@ -248,6 +276,14 @@ class Runner:
             if self.on_step:
                 self.on_step(obs, decision.action, step)
             obs = step["observation"]
+            # Publish a newly confirmed handoff before flag_limit or any next decision.
+            if self.checkpoint_dir and obs["phase"] == "seed_selection":
+                started = deadline - self.budgets.max_seconds
+                saved = checkpoints.save(self.checkpoint_dir, self.env, self._compat, obs,
+                                         self.agent.stage_memory, result, start_flags, self._parent,
+                                         started, deadline)
+                self._record("checkpoint_saved", result, checkpoint=saved,
+                             episode_elapsed_s=time.monotonic()-started)
             if obs["terminal"]["done"]:
                 result.outcome = obs["terminal"]["outcome"]
                 result.reason = "terminal"

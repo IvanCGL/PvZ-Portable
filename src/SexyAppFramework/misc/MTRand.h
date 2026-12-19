@@ -33,6 +33,11 @@ public:
 	static void SetRandAllowed(bool allowed);
 };
 
+#ifdef PVZP_AI_PROCESS
+std::string SaveAIRandomState();
+bool RestoreAIRandomState(const std::string& state);
+#endif
+
 struct MTAutoDisallowRand
 {
 	MTAutoDisallowRand() { MTRand::SetRandAllowed(false); }

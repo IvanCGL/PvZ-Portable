@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -564,6 +565,58 @@ def check_call(row, state, config, plan=None, preview=None, plan_stage=None):
     return list(choices.values()), choices[output["choice"]], output["n_ticks"]
 
 
+def checkpoint_proof(receipt, state, start, *, restoring):
+    """Verify the public projection without loading native state or trusting the controller."""
+    def fingerprint(value):
+        raw = json.dumps(value, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+        return sha256(raw.encode()).hexdigest()
+
+    manifest = receipt["manifest"]
+    compat = manifest["compat"]
+    old = manifest["boundary"]["episode_id"]
+    current = state["episode_id"]
+
+    def original(value):
+        if isinstance(value, list):
+            return [original(v) for v in value]
+        if isinstance(value, dict):
+            return {k: original(v) for k, v in value.items()}
+        if isinstance(value, str) and (value == current or value.startswith(current + "-")):
+            return old + value[len(current):]
+        return value
+
+    check(manifest["format"] == start["engine"]["checkpoint_format"] == "pool-repick-v1"
+          and receipt["id"] == fingerprint(manifest)
+          and set(manifest["sha256"]) == {"boundary.v4", "handoff.cbor", "controller.json"}
+          and compat["engine_build"] == start["engine"]["engine_build"]
+          and compat["engine_version"] == start["engine"]["engine_version"]
+          and compat["engineering_fixture"] == start["engine"].get("engineering_fixture")
+          and equal(compat["stage_planning"], start["config"]["stage_planning"])
+          and compat["catalog"] == "full49-v1" and compat["fixture"] == start["fixture"]
+          and compat["protocol"] == start["protocol"], "Checkpoint compatibility or fingerprint changed")
+    if restoring:
+        check(current == "cp" + start["run_id"] and current != old
+              and manifest["run_id"] != start["run_id"], "Branch reused source identity")
+    else:
+        check(current == old and start["run_id"] == manifest["run_id"], "Wrong checkpoint owner")
+    check(state["mode"] == ENDLESS and full(state) and state["phase"] == "seed_selection"
+          and not state["terminal"]["done"] and state["wave"]["spawned"] == 0
+          and state["wave"]["flags_completed"] == state["survival_stage"] * 2 > 0
+          and equal(manifest["boundary"], dict(episode_id=old, tick=state["tick"], revision=state["revision"],
+                    flags=state["wave"]["flags_completed"], stage=state["survival_stage"])),
+          "Unexpected saved boundary")
+    memory = receipt["memory"]
+    check(fingerprint(dict(observation=original(state), memory=memory)) == manifest["sha256"]["controller.json"]
+          and equal(memory["seen_preview"], original(preview_at(state, None))),
+          "Checkpoint state or memory mismatch")
+    prior = memory["prior_plan"]
+    if prior is not None:
+        check_stage_update(prior["intent"], True)
+        check(type(prior["stage"]) is int and 0 <= prior["stage"] <= state["survival_stage"],
+              "Plan from wrong stage")
+    return prior
+
+
 def read_episodes(lines):
     active = pending = run_id = None
     seen = set()
@@ -578,10 +631,17 @@ def read_episodes(lines):
             check(active is None and identity[:2] == (run_id, count + 1), "Unexpected episode start")
             active = identity
             cap = row.get("budgets", {}).get("evaluation_flag_cap")
+            start = row
             state = row["initial"]
+            restored = row.get("resumed_from")
+            settings = row.get("checkpointing", {})
+            autosave = settings.get("autosave", False)
+            awaiting_save = False
+            check(not state or bool(restored) == settings.get("restore_requested", False),
+                  "Missing restore evidence")
             if state is not None:
                 check(state["episode_id"] == identity[2] and identity[2] not in seen
-                      and state["revision"] == 0 and not state["terminal"]["done"], "Invalid reset")
+                      and (restored or state["revision"] == 0) and not state["terminal"]["done"], "Invalid reset")
                 check_spatial_state(state)
                 if state["adventure_level"] == 21:
                     deck = [label(s) for s in state["seed_packets"]]
@@ -602,8 +662,8 @@ def read_episodes(lines):
                         check(setup["plant_catalog"] == "full49-v1" and "fire_cob" in row["engine"]["step_actions"],
                               "Missing catalog or fire action")
                     check(state["phase"] == ("seed_selection" if agent else "playing")
-                          and state["survival_stage"] == 0 and state["wave"]["spawned"] == 0
-                          and state["sun"] == dict(balance=50, pending=0)
+                          and state["wave"]["spawned"] == 0 and (restored or
+                          state["survival_stage"] == 0 and state["sun"] == dict(balance=50, pending=0))
                           and row["fixture"] == dict(mode=state["mode"], fixture=fixture)
                           and setup["fixed_deck"] == (None if agent else DECK)
                           and setup["selection"] == ("agent" if agent else "fixture")
@@ -628,6 +688,12 @@ def read_episodes(lines):
                       "Invalid stage planning configuration")
             preview = plan_stage = None
             plan = "" if llm and config.get("planning") else None
+            check(not settings or staged, "Checkpoint requires stage memory")
+            if restored:
+                prior = checkpoint_proof(restored, state, start, restoring=True)
+                preview = preview_at(state, None)
+                if prior:
+                    plan, plan_stage = prior["intent"], prior["stage"]
             proposal = None
             usage = {}
             calls = retries = attempt = 0
@@ -636,7 +702,24 @@ def read_episodes(lines):
             continue
         check(active == identity, f"Wrong episode at line {line_no}")
         if cap and state and state["phase"] == "seed_selection" and state["wave"]["flags_completed"] >= cap:
-            check(kind == "episode_end", "Request after flag limit")
+            check(kind in ("episode_end", "checkpoint_saved"), "Request after flag limit")
+        check(not awaiting_save or kind in ("checkpoint_saved", "episode_end"), "Skipped checkpoint")
+        if kind == "checkpoint_saved":
+            check(awaiting_save and not pending and not accepted, "Unexpected checkpoint")
+            receipt = row["checkpoint"]
+            prior = checkpoint_proof(receipt, state, start, restoring=False)
+            check(equal(prior, None if plan is None else dict(stage=plan_stage, intent=plan))
+                  and equal(receipt["memory"]["seen_preview"], preview), "Saved unconfirmed memory")
+            manifest = receipt["manifest"]
+            history = [] if not restored else restored["manifest"]["history"] + [dict(
+                id=restored["id"], run_id=restored["manifest"]["run_id"], spent=restored["manifest"]["spent"])]
+            spent = manifest["spent"]
+            check(equal(history, manifest["history"]) and manifest["start_flags"] == start["initial"]["wave"]["flags_completed"]
+                  and (spent["model_calls"], spent["decisions"], spent["ticks"], spent["steps"]) ==
+                  (calls, decisions, ticks, steps) and equal(usage, spent["token_usage"])
+                  and 0 <= spent["elapsed_s"] <= row["episode_elapsed_s"], "Incorrect checkpoint costs")
+            awaiting_save = False
+            continue
         if kind == "model_call":
             calls += 1
             attempt += 1
@@ -732,6 +815,7 @@ def read_episodes(lines):
             steps += 1
             ticks += executed
             state, pending = after, None
+            awaiting_save = autosave and state["phase"] == "seed_selection"
         elif kind == "episode_end":
             result = row["result"]
             if llm:
@@ -741,6 +825,9 @@ def read_episodes(lines):
             check((result["run_id"], result["episode_index"], result["episode_id"]) == active
                   and (result["steps"], result["ticks"], result["decisions"], result["decision_ns"])
                   == (steps, ticks, decisions, decision_ns), "Incorrect episode totals")
+            check(not awaiting_save or result["outcome"] == "error"
+                  or result["reason"] in ("timeout", "wall_limit", "keyboard_interrupt"),
+                  "Checkpoint missing at stop")
             if result["reason"] == "flag_limit":
                 check(cap and state["mode"] == ENDLESS and state["phase"] == "seed_selection"
                       and not state["terminal"]["done"] and not state["wave"]["spawned"]
@@ -760,14 +847,47 @@ def read_episodes(lines):
     check(count and active is None, "Empty or incomplete trajectory")
 
 
+def verify_bundles(path, directory):
+    """Independently verify local file hashes for all save/load receipts in a checked trace."""
+    with path.open(encoding="utf-8") as stream:
+        for row in map(json.loads, stream):
+            if row["kind"] not in ("episode_start", "checkpoint_saved"):
+                continue
+            receipt = row.get("resumed_from") if row["kind"] == "episode_start" else row["checkpoint"]
+            if not receipt:
+                continue
+            folder = directory / receipt["id"]
+            files = receipt["manifest"]["sha256"]
+            check(not folder.is_symlink() and {p.name for p in folder.iterdir()} == set(files) | {"manifest.json"},
+                  "Missing or unexpected bundle file")
+            for name, digest in {**files, "manifest.json": receipt["id"]}.items():
+                file = folder / name
+                check(file.is_file() and not file.is_symlink()
+                      and sha256(file.read_bytes()).hexdigest() == digest, "Damaged " + name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trajectory", type=Path)
+    parser.add_argument("--source", type=Path, help="Verify parent trajectory of this restored branch")
+    parser.add_argument("--checkpoint-dir", type=Path, help="Also verify local bundles against the trace")
     args = parser.parse_args()
     try:
+        if args.source:
+            with args.source.open(encoding="utf-8") as stream:
+                list(read_episodes(stream))
+            with args.trajectory.open(encoding="utf-8") as stream:
+                origin = json.loads(next(stream)).get("resumed_from")
+            with args.source.open(encoding="utf-8") as stream:
+                check(origin and sum(equal(origin, r["checkpoint"]) for r in map(json.loads, stream)
+                                     if r["kind"] == "checkpoint_saved") == 1,
+                      "Restore does not match parent receipt")
         with args.trajectory.open(encoding="utf-8") as stream:
-            for result in read_episodes(stream):
-                print(json.dumps(result))
+            results = list(read_episodes(stream))
+        if args.checkpoint_dir:
+            verify_bundles(args.trajectory, args.checkpoint_dir)
+        for result in results:
+            print(json.dumps(result))
     except (OSError, KeyError, ValueError, TypeError, IndexError, AttributeError) as error:
         print(f"Invalid trajectory: {error}", file=sys.stderr)
         return 1

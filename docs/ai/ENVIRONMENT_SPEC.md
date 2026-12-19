@@ -2,7 +2,7 @@
 
 This is a proposed v1 contract for PvZ-Portable v0.3.1 at engine baseline `c2dfd82`. Python owns a standalone C++ subprocess. The game main thread owns engine state, actions, and simulation. LLM, RL, and hybrid agents use the same environment. See the [wire protocol](PROTOCOL_SPEC.md), [implementation and acceptance plan](../reports/TASK_002_INTERFACE_DESIGN.md), and [engine evidence](../reports/TASK_001_ENGINE_EXPLORATION.md).
 
-Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. [Task 019](../reports/TASK_019_POOL_SURVIVAL_ENDLESS.md) adds Pool Survival Endless. [Task 020](../reports/TASK_020_FULL_PLANT_SUPPORT.md) adds the full plant catalog and manual Cob Cannon targeting. Seed control, checkpoints and headless execution remain planned.
+Task 003 implements isolated startup and shutdown. [Task 004](../reports/TASK_004_RESET_OBSERVE.md) adds repeated reset and frozen observations. [Task 005](../reports/TASK_005_PLANT_STEP.md) implements legal queries, `plant` and `wait`. [Task 006](../reports/TASK_006_ADVENTURE_EPISODE.md) adds `collect_sun`, combat, settlement and terminal snapshots for first-time Adventure 1-1. [Task 017](../reports/TASK_017_SHOVEL_AND_REBUILD.md) enables targeted shoveling in Pool Survival Normal. [Task 018](../reports/TASK_018_POOL_SURVIVAL_HARD.md) adds Pool Survival Hard. [Task 019](../reports/TASK_019_POOL_SURVIVAL_ENDLESS.md) adds Pool Survival Endless. [Task 020](../reports/TASK_020_FULL_PLANT_SUPPORT.md) adds the full plant catalog and manual Cob Cannon targeting. [Task 022](../reports/TASK_022_STAGE_CHECKPOINTS.md) adds same-build Endless chooser checkpoints. Seed control and headless execution remain planned.
 
 [Task 007](../reports/TASK_007_AGENT_FRAMEWORK.md) documents the reusable Python client, policy interface, episode budgets, trajectory format and evaluation CLI. The worker still uses protocol v1. A Python policy seed affects only the policy's random choices.
 
@@ -221,6 +221,49 @@ remains separate. Each decision starts a fresh isolated CLI session in either mo
 
 See [the model and log contract](PROTOCOL_SPEC.md#stage-planning-in-the-python-controller).
 
+### Endless stage checkpoints
+
+Opt in with `--checkpoint-dir logs/<experiment>/checkpoints` and a new
+`--trajectory`. Use one episode and the Codex full49 Endless `--stage-plan`
+combination above. With neither checkpoint option the ordinary reset and play
+path remains unchanged. On each confirmed return to the chooser the Runner
+saves **before** the cumulative flag cap check. Initial selection, combat and
+intermediate transition states are ineligible. The controller never requests a
+model decision to save, resume or verify the handoff.
+
+Use `--resume-checkpoint logs/<experiment>/checkpoints/<id>` in a new worker.
+Specify `--max-calls`, `--max-decisions`, `--max-ticks`, `--max-seconds`
+and the **cumulative** `--evaluation-flag-cap` explicitly. Add `--checkpoint-dir`
+to save further handoffs. Use a separate trace for each branch. Deduct the
+source segment's actual episode totals from any shared limits. Runner time
+starts after the handshake, covers reset or load, steps and publication, and
+ends before worker close. The restored absolute tick includes prior play.
+The new tick budget charges only the subsequent executed ticks.
+
+Only load trusted, unchanged local files under the checkout's ignored `logs/`
+tree, which is denied to model sessions. The directory name is the SHA-256 of
+canonical `manifest.json`. It binds the binary digest, build, platform, architecture,
+engineering marker, fixture, protocol, stage-plan versions, source identity, flags,
+tick, revision and file hashes. Integrity checks detect damage but do not authenticate
+external files. The asset installation must remain the same. No assets or human
+profiles travel with the checkpoint.
+
+* `boundary.v4` uses the native board serializer. `handoff.cbor` adds the chooser
+  counters, cutscene, AI deck, controller-facing identity and full engine random
+  stream. Only session copies are passed to the engine. UI reconstruction does
+  not advance simulation. Audio playback and wall-clock rendering can still
+  differ, so a repeatable starting state offers no guarantee of identical future play.
+* `controller.json` holds the complete observation for comparison plus the chooser
+  preview and confirmed plan. The next public preview can be known to the controller
+  before any model sees it. Only a matching model call establishes delivery.
+* Publication uses a verified sibling staging directory and atomic rename. A
+  failure ends the attempt. Source files remain independent of the new worker.
+  Logs and review snapshots alone cannot be loaded, including Tasks 019–021.
+
+Use `python3 scripts/ai/read_trajectory.py BRANCH.jsonl --source SOURCE.jsonl`
+to verify the link offline. See the [protocol](PROTOCOL_SPEC.md#controller-only-endless-checkpoints)
+and [Task 022 report](../reports/TASK_022_STAGE_CHECKPOINTS.md) for the exact run commands.
+
 ### Implemented Adventure episodes
 
 | Fixture | Integer level | Playable rows | Starting sun | Waves | Reset tutorial | Reward |
@@ -268,7 +311,7 @@ Health, scoring, and termination are separate concepts. In survival, a round can
 
 Python creates a private, unique, empty writable session directory. All Adventure and Survival fixtures are constructed in memory by the engine. Future fixtures must also be AI-owned. Resolve canonical paths before launch and again in the environment startup path. Require an explicitly prepared session save directory and a distinct resource root. Reject missing paths, unsafe symlink traversal in the writable tree, or overlap with the resource tree or human saves. Install the save root before framework registry and profile reads. Never implicitly fall back to the user's save location or import a human profile. Treat resources as read-only and keep profile data, autosaves, settings, and any other writes under the session root. Check platform preferences and shutdown paths as part of implementation.
 
-Fixture IDs name configured AI profiles and their unlocks. They cannot resolve arbitrary paths from JSON. Start each episode from the same selected fixture state, including profile ID and progress, with no carried-over records or resumable saves. Reset must restore the fixture through controlled profile reinitialization in the session root. A failed restoration retires the worker. Delete only the launcher-owned session directory after process exit. The first Adventure fixture targets first-time Adventure 1-1 with its original tutorial, 150 initial sun and a 100-sun Peashooter, and the first survival fixture unlocks Pool Normal and a usable seed lineup. Select paths in the launcher, with no environment fallback to a human profile. Engine path hooks already exist as `-resdir` and `-savedir`; isolation across all write paths remains an acceptance gate. [Directory options](../../src/SexyAppFramework/SexyAppBase.cpp#L3161) · [Initialization](../../src/SexyAppFramework/SexyAppBase.cpp#L3281) · [Profile load/save](../../src/Lawn/System/PlayerInfo.cpp#L217)
+Fixture IDs name configured AI profiles and their unlocks. They cannot resolve arbitrary paths from JSON. Start each ordinary reset from the same selected fixture state, including profile ID and progress, with no carried-over records or resumable saves. Reset must restore the fixture through controlled profile reinitialization in the session root. A failed restoration retires the worker. Delete only the launcher-owned session directory after process exit. The first Adventure fixture targets first-time Adventure 1-1 with its original tutorial, 150 initial sun and a 100-sun Peashooter, and the first survival fixture unlocks Pool Normal and a usable seed lineup. Select paths in the launcher, with no environment fallback to a human profile. Engine path hooks already exist as `-resdir` and `-savedir`; isolation across all write paths remains an acceptance gate. [Directory options](../../src/SexyAppFramework/SexyAppBase.cpp#L3161) · [Initialization](../../src/SexyAppFramework/SexyAppBase.cpp#L3281) · [Profile load/save](../../src/Lawn/System/PlayerInfo.cpp#L217)
 
 ## Observations
 

@@ -1334,7 +1334,7 @@ void LawnApp::UpdateAITick(bool draw)
 		throw std::runtime_error("AI tick did not complete on the same Board.");
 }
 
-int LawnApp::ResetAIEpisode(GameMode mode, int level, bool autonomous)
+void LawnApp::PrepareAIProfile(GameMode mode, int level)
 {
 	KillGameSelector();
 	KillBoard();
@@ -1358,6 +1358,12 @@ int LawnApp::ResetAIEpisode(GameMode mode, int level, bool autonomous)
 		mPlayerInfo->SetLevel(level);
 	BoardInitForPlayer(); // Clear the per-player "more sun" tutorial latch.
 	mBoardResult = BoardResult::BOARDRESULT_NONE;
+}
+
+int LawnApp::ResetAIEpisode(GameMode mode, int level, bool autonomous)
+{
+	PrepareAIProfile(mode, level);
+	const bool survival = mode != GAMEMODE_ADVENTURE;
 	PreNewGame(mode, false);
 	if (survival || level == 21)
 	{

@@ -162,7 +162,7 @@ class Environment:
                     and (old["phase"] != "starting" or result["actions"] == [{"type": "wait"}])
                     and all(valid_action(a) for a in result["actions"]), "Invalid legal action response")
             check_shovel_actions(old, result["actions"])
-        elif command in ("reset", "observe", "step"):
+        elif command in ("reset", "observe", "step", "save_checkpoint", "load_checkpoint"):
             obs = result["observation"]
             check_types(obs)
             expected = args if command == "reset" else self._fixture
@@ -180,7 +180,11 @@ class Environment:
                             and not obs["plants"] and obs["sun"] == {"balance": 50, "pending": 0},
                             "Unexpected Survival reset")
                 self._fixture = expected
-            elif command == "observe":
+            elif command == "load_checkpoint":
+                require(old is None and obs["episode_id"] == "cp" + args["branch"]
+                        and obs["phase"] == "seed_selection" and obs["survival_stage"] > 0,
+                        "Invalid restored chooser")
+            elif command in ("observe", "save_checkpoint"):
                 require(same_json(obs, old), "Observation changed between steps")
             else:
                 check_step(old, result, args["n_ticks"], args["action"])
@@ -192,6 +196,23 @@ class Environment:
     def reset(self, *, level=None, deadline=None):
         fixture = self._fixture if level is None else fixture_for_level(level)
         return self._request("reset", fixture, timeout=90, deadline=deadline)["observation"]
+
+    def save_checkpoint(self, *, deadline=None):
+        """Return the two native files from this private, frozen game session."""
+        obs = self.observe(deadline=deadline)
+        key = {k: obs[k] for k in ("episode_id", "revision")}
+        root = Path(self._session.name)
+        self._request("save_checkpoint", key, deadline=deadline)
+        return {name: (root / name).read_bytes() for name in ("boundary.v4", "handoff.cbor")}
+
+    def load_checkpoint(self, files, branch, *, deadline=None):
+        """Install verified copies in a fresh worker, never a persistent path."""
+        if self._snapshot is not None or not self.running:
+            raise RuntimeError("Start a fresh worker before restoring")
+        for name in ("boundary.v4", "handoff.cbor"):
+            with (Path(self._session.name) / name).open("xb") as stream:
+                stream.write(files[name])
+        return self._request("load_checkpoint", {"branch": branch}, deadline=deadline)["observation"]
 
     def observe(self, *, deadline=None):
         return self._request("observe", deadline=deadline)["observation"]

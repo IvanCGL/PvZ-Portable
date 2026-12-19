@@ -16,13 +16,56 @@ Each response contains `version` (server wire version), `id` (echoed request ID,
 |---|---|---|
 | `hello` | `{}`. First request. Can be repeated after handshake. | `engine_version`, `engine_build`, `state` (lifecycle state string), `capabilities` (string array), `modes` (enabled mode strings), `adventure_levels` (integer array), `step_actions` (supported action strings), `max_step_ticks` (1000). Initial success means engine initialization is complete. |
 | `reset` | Adventure uses exactly `mode:"adventure"`, `fixture` and integer `level`. The allowed pairs are `adventure_smoke` with 1, `adventure_multi_lane` with 4 and `adventure_pool` with 21. Normal Survival uses exactly `mode:"pool_survival_normal"` and `fixture` set to `pool_survival_fixed_10` or `pool_survival_agent_10`. Hard and Endless use `mode:"pool_survival_hard"` or `mode:"pool_survival_endless"` with `fixture:"pool_survival_agent_10"`. All three Survival modes also accept `pool_survival_full_10`. Reject all extra fields and every `seed` value, including null. Other levels, fixtures and modes are unavailable. Future seed control requires its own capability. | `observation` with new episode ID and revision 0, plus nullable `seed` containing the applied seed if seed control was used. Intro ticks already executed are included in the observation. |
-| `observe` | `{}` after a successful reset. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Before reset return `WRONG_STATE`. |
-| `get_legal_actions` | `{}` after reset. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then any `fire_cob` groups by ID and row-major target order, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
+| `observe` | `{}` after a successful reset or checkpoint load. | Current frozen `observation` or the latched final snapshot, with no tick or revision change. Without an episode return `WRONG_STATE`. |
+| `get_legal_actions` | `{}` after reset or checkpoint load. | `episode_id`, `revision`, `actions` array and `selection` (null except at a chooser). In Playing return wait first, then legal plants sorted by slot, row, col, then collectible sun sorted by ID, then any `fire_cob` groups by ID and row-major target order, then reachable Pool Survival shovel targets in lexicographic plant ID order. Terminal actions are empty. |
 | `step` | Exactly `episode_id`, `revision`, `action` and `n_ticks` in a live episode. | Integer `requested_ticks` and `executed_ticks`, `stop_reason` (`budget`, `stage_transition`, `seed_selection`, `stage_started`, `finishing` or `terminal`), `events` array and the complete post-update `observation`. |
 | `close` | `{}`. May follow hello in any connected lifecycle state. | `{"closing":true}` is the final frame before cleanup and exit. Python waits for the exit status. |
-| `save_checkpoint`, `load_checkpoint` | Reserved. | v1 returns `UNSUPPORTED_COMMAND`. |
+| `save_checkpoint` | Exactly `episode_id` and integer `revision` from an eligible chooser. | Unchanged `observation`. The worker has written the two native files inside its session. |
+| `load_checkpoint` | Exactly `branch`, 32 lowercase hex digits issued by the controller. Fresh worker following hello. | Restored chooser `observation` including the new episode prefix. |
 
-The current handshake reports `capabilities:["reset","observe","get_legal_actions","step"]`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel","fire_cob"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"]`. State is `ready` before reset and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+The current handshake reports `capabilities:["reset","observe","get_legal_actions","step","save_checkpoint","load_checkpoint"]`, `checkpoint_format:"pool-repick-v1"`, `step_actions:["plant","wait","collect_sun","select_seeds","shovel","fire_cob"]` and `modes:["adventure","pool_survival_normal","pool_survival_hard","pool_survival_endless"]`. State is `ready` before reset or load and follows the episode phase afterward, including `seed_selection`, `starting`, `stage_transition`, `finishing`, `won` and `lost`. The additive field `adventure_levels:[1,4,21]` advertises all three levels. Mismatched pairs return `INVALID_ARGUMENT` before mutation. No seed control is advertised.
+
+### Controller-only Endless checkpoints
+
+These two v1 commands never appear in `step_actions`, model prompts or action lists.
+Clients can still play without checkpointing on older workers. A checkpoint client
+must require both capabilities and the exact format above. Example request frames follow.
+
+```jsonl
+{"version":1,"id":"s1","command":"save_checkpoint","args":{"episode_id":"ep1","revision":80}}
+{"version":1,"id":"l1","command":"load_checkpoint","args":{"branch":"f532547697464f009a5b60487a558fd3"}}
+```
+
+The second frame belongs to a **different** connection after its own `hello`. No
+path, seed, observation patch, plan or native state is accepted in either frame.
+
+* Save requires a matching episode and revision, full49 autonomous Pool Endless,
+  positive stage, exactly two completed flags per stage, zero waves spawned, live
+  `seed_selection`, no aim, submitted cards, animation or in-flight seeds. The
+  stage-plan controller must have confirmed the preceding step and have no pending
+  proposal. Saving and reading the chooser consume zero simulation ticks and decisions.
+* The engine uses only `boundary.v4` and `handoff.cbor` in its own private directory.
+  The controller validates and copies a trusted bundle before issuing load. There
+  is no legacy save fallback. Malformed arguments give `INVALID_ARGUMENT`, a stale
+  save gives `STALE_STATE`, and ineligible states give `WRONG_STATE`. A native
+  save/load failure gives fatal `ENGINE_ERROR`. A controller verification failure
+  also retires the worker without reset or replay.
+* Restoration preserves the source tick, revision and native entity generations.
+  The new run UUID (hex) yields `episode_id = "cp" + branch`. Every entity and
+  occupancy reference gets that episode prefix. The old episode and revision pair
+  is stale. The client compares the complete observation with just this identity
+  substitution and rechecks the live selection. New decision and call indexes start
+  at 1. Only confirmed new steps increment the local step and tick budgets.
+* `episode_start.checkpointing` records the controller options. A successful restore
+  adds `resumed_from`, exactly the source `checkpoint_saved.checkpoint` receipt.
+  Each receipt contains the manifest digest ID, manifest and confirmed memory.
+  The source manifest includes parent costs through capture and hashes of the
+  three files. The save row carries elapsed time through publication and
+  `episode_end.result.elapsed_s` accounts for the entire segment. The first
+  new request uses the rebound preview and the last confirmed intent. The
+  intent's stage may equal the current chooser stage. The native stage number
+  can increment during a confirmed transition wait before selection opens. No chooser
+  request is issued at a reached cap. See [storage and usage](ENVIRONMENT_SPEC.md#endless-stage-checkpoints).
 
 ### Step arguments and accounting
 

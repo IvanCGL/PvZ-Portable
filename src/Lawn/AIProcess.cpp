@@ -217,7 +217,7 @@ public:
 
 		const auto& command = request["command"].get_ref<const std::string&>();
 		if (command != "hello" && command != "close" && command != "reset" && command != "observe" &&
-			command != "get_legal_actions" && command != "step")
+			command != "get_legal_actions" && command != "step" && command != "save_checkpoint" && command != "load_checkpoint")
 			return Error(id, "UNSUPPORTED_COMMAND", "Command is not implemented.");
 		const auto& args = request["args"];
 		if (command == "reset")
@@ -234,6 +234,20 @@ public:
 					(level == 21 && fixture == "adventure_pool"))))
 				return Error(id, "INVALID_ARGUMENT", "Expected a supported Adventure or Pool Survival fixture. Hard and Endless require an agent loadout.");
 		}
+		else if (command == "save_checkpoint")
+		{
+			if (args.size() != 2 || !args.contains("episode_id") || !args["episode_id"].is_string() ||
+				!IntegerField(args, "revision", 0, 9007199254740991LL))
+				return Error(id, "INVALID_ARGUMENT", "Expected episode_id and revision.");
+		}
+		else if (command == "load_checkpoint")
+		{
+			if (args.size() != 1 || !args.contains("branch") || !args["branch"].is_string())
+				return Error(id, "INVALID_ARGUMENT", "Expected a new branch ID.");
+			const auto& branch = args["branch"].get_ref<const std::string&>();
+			if (branch.size() != 32 || branch.find_first_not_of("0123456789abcdef") != std::string::npos)
+				return Error(id, "INVALID_ARGUMENT", "Expected a 32 digit hex branch ID.");
+		}
 		else if (command != "step" && !args.empty())
 			return Error(id, "INVALID_ARGUMENT", "This command takes no arguments.");
 		if (command != "hello" && !mApp)
@@ -245,10 +259,24 @@ public:
 		}
 		if (command != "hello")
 		{
-			if (command != "reset" && mAdventure.episode.empty())
+			if (command != "reset" && command != "load_checkpoint" && mAdventure.episode.empty())
 				return Error(id, "WRONG_STATE", "Reset before using an episode.");
 			try
 			{
+				if (command == "load_checkpoint")
+				{
+					if (!mAdventure.episode.empty())
+						return Error(id, "WRONG_STATE", "Checkpoint load requires a fresh worker.");
+					mAdventure.LoadCheckpoint(*mApp, "cp" + args["branch"].get<std::string>());
+				}
+				if (command == "save_checkpoint")
+				{
+					if (args["episode_id"] != mAdventure.episode || args["revision"] != mAdventure.revision)
+						return Error(id, "STALE_STATE", "Episode or revision changed.");
+					if (!mAdventure.CanCheckpoint(*mApp))
+						return Error(id, "WRONG_STATE", "Expected an unsubmitted full49 Endless repick.");
+					mAdventure.SaveCheckpoint(*mApp);
+				}
 				if (command == "get_legal_actions")
 					return Success(id, mAdventure.LegalActions(*mApp));
 				if (command == "step")
@@ -308,7 +336,8 @@ public:
 			{"state", mAdventure.State(*mApp)},
 			{"adventure_levels", Json::array({1, 4, 21})},
 			{"modes", Json::array({"adventure", "pool_survival_normal", "pool_survival_hard", "pool_survival_endless"})},
-			{"endless_fixtures", Json::array({"pool_survival_agent_10", "pool_survival_full_10"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step"})},
+			{"endless_fixtures", Json::array({"pool_survival_agent_10", "pool_survival_full_10"})}, {"capabilities", Json::array({"reset", "observe", "get_legal_actions", "step", "save_checkpoint", "load_checkpoint"})},
+			{"checkpoint_format", "pool-repick-v1"},
 			{"hard_fixtures", Json::array({"pool_survival_agent_10", "pool_survival_full_10"})},
 			{"survival_fixtures", Json::array({"pool_survival_fixed_10", "pool_survival_agent_10", "pool_survival_full_10"})},
 			{"fire_cob_min_ticks", AIAdventure::MinCobTicks},

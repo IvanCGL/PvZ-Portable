@@ -36,6 +36,22 @@
 bool Sexy::gDebug = false;
 static Sexy::MTRand gMTRand;
 
+#ifdef PVZP_AI_PROCESS
+std::string Sexy::SaveAIRandomState()
+{
+	return gMTRand.Serialize();
+}
+
+bool Sexy::RestoreAIRandomState(const std::string& state)
+{
+	MTRand restored(state);
+	if (restored.Serialize() != state)
+		return false;
+	gMTRand = restored;
+	return true;
+}
+#endif
+
 static inline bool IsUnicodeSpace(char32_t theChar)
 {
 	switch (theChar)

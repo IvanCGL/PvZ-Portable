@@ -44,7 +44,7 @@ def checks(args, executable, resources):
             ready(game, args.startup_timeout)
             for command in ("save_checkpoint", "load_checkpoint"):
                 game.send(command, command)
-                expect_error(game, command, "UNSUPPORTED_COMMAND", args.response_timeout)
+                expect_error(game, command, "INVALID_ARGUMENT", args.response_timeout)
             game.process.stdin.close()
             game.expect_exit(0)
         print("PASS malformed JSON, duplicate keys, version, command gating, and stdin EOF")

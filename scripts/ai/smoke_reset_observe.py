@@ -104,7 +104,7 @@ def run(args):
             expect_error(game, "extra-envelope", "INVALID_ARGUMENT", args.response_timeout)
             for command in ("save_checkpoint", "load_checkpoint"):
                 game.send(command, command)
-                expect_error(game, command, "UNSUPPORTED_COMMAND", args.response_timeout)
+                expect_error(game, command, "INVALID_ARGUMENT", args.response_timeout)
             require(same_json(success(game, "observe", "after-errors", args.response_timeout)["observation"], initial),
                     "Rejected commands changed state")
 

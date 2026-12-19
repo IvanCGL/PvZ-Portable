@@ -2736,6 +2736,11 @@ bool LawnLoadGame(Board* theBoard, const std::string& theFilePath)
 		PvzpLogLn("Loaded save game (v4)");
 		return true;
 	}
+#ifdef PVZP_AI_PROCESS
+	// AI checkpoint copies always use V4. Never interpret damaged bytes as a legacy raw save.
+	if (theBoard->mApp->mAIProcess)
+		return false;
+#endif
 
 	SaveGameContext aContext;
 	aContext.mFailed = false;

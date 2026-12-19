@@ -13,6 +13,8 @@ from summarize_survival import UPGRADES, combat_changes, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("022 · 恢复段", "task022/resumed.jsonl"),
+    ("022 · 源局", "task022/source.jsonl"),
     ("021", "task021/game.jsonl"),
     ("020", "task020/game.jsonl"),
     ("020 · 工程", "task020/engineering/check-1.jsonl"),
@@ -115,6 +117,7 @@ def extract(path, task):
     notice_calls = []
     held_cells = set()
     changes, preview_calls = [], {}
+    saved = []
 
     def save(label):
         if frames and frames[-1]["line"] == line:
@@ -150,6 +153,10 @@ def extract(path, task):
                     if task.startswith("019"):
                         check(endless and official == (task == "019"), "Unexpected Task 019 source")
                 staged = "stage_planning" in start["config"]
+                origin = start.get("resumed_from")
+                if task.startswith("022"):
+                    check(staged and endless and full(obs) and official and "checkpointing" in start
+                          and bool(origin) == (task == "022 · 恢复段"), "Unexpected Task 022 source")
                 if task == "021":
                     check(staged and endless and full(obs) and official, "Unexpected Task 021 source")
                 fixed = start["fixture_setup"]["selection"] == "fixture"
@@ -157,8 +164,15 @@ def extract(path, task):
                     decks.append(loadout(obs, packet_order(obs), [], line, line))
                     deck_index = 0
                 save("initial")
+                if origin:
+                    save("恢复起点")
                 if obs["phase"] == "seed_selection":
                     save("selection")
+            elif row["kind"] == "checkpoint_saved":
+                receipt = row["checkpoint"]
+                save("保存检查点")
+                saved.append(dict(id=receipt["id"], line=number, frame=len(frames)-1,
+                                  boundary=receipt["manifest"]["boundary"]))
             elif row["kind"] == "model_call":
                 if row.get("cli_diagnostics"):
                     notice_calls.append(row["call"])
@@ -429,6 +443,22 @@ def extract(path, task):
         previews = [dict(frame=i, first_call=preview_calls.get(f["revision"]))
                     for i, f in enumerate(frames) if f["phase"] == "seed_selection"]
         extra["stage_memory"] = dict(config=cfg["stage_planning"], previews=previews, changes=changes)
+    if "checkpointing" in start:
+        initial = start["initial"]
+        flags = initial["wave"]["flags_completed"]
+        parent = None
+        if origin:
+            manifest = origin["manifest"]
+            parent = dict(id=origin["id"], run_id=manifest["run_id"], boundary=manifest["boundary"],
+                          previous=initial["seed_selection"]["previous"])
+            extra["stage_memory"]["imported"] = origin["memory"]["prior_plan"]
+        extra["continuation"] = dict(parent=parent, saves=saved, start_flags=flags,
+                                     added_flags=obs["wave"]["flags_completed"] - flags)
+        # Preserve the original Task 022 rejection without embedding arbitrary exception text.
+        if (result["outcome"] == "error" and result["detail"] == "Invalid committed plan stage"
+                and start["checkpointing"]["autosave"] and obs["phase"] == "seed_selection"):
+            extra["continuation"]["save_error"] = result["detail"]
+            frames[-1]["labels"].append("计划校验失败，未保存")
     if archive or receipts:
         extra.update(action_counts=actions, cli_notice_calls=notice_calls)
     source = Path(*path.parts[-3:]) if path.parent.name == "engineering" else Path(*path.parts[-2:])
@@ -450,7 +480,7 @@ def extract(path, task):
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith(("018", "019", "020", "021")) or (root / name).exists()])
+                      if not task.startswith(("018", "019", "020", "021", "022")) or (root / name).exists()])
 
 
 def dump(data):

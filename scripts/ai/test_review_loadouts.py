@@ -46,7 +46,8 @@ class ReviewTests(unittest.TestCase):
                     self.assertIsNone(idx)
                     self.assertEqual(frame["phase"], "seed_selection")
                     self.assertLess(frame["line"], run["decks"][frame["choice_index"]]["line"])
-            old = {}
+            parent = run.get("continuation", {}).get("parent")
+            old = {seed: i for i, seed in enumerate(parent["previous"])} if parent else {}
             for deck in run["decks"]:
                 new = {seed: i for i, seed in enumerate(deck["order"])}
                 self.assertEqual(len(new), 10)
@@ -57,8 +58,39 @@ class ReviewTests(unittest.TestCase):
                                                   if old[s] != new[s]})
                 old = new
 
+    def test_checkpoint_provenance(self):
+        sources = {}
+        for run in reversed(self.data["runs"]):
+            if not run["task"].startswith("022"):
+                self.assertNotIn("continuation", run)
+                continue
+            trace = run["continuation"]
+            first, last = run["frames"][0], run["frames"][-1]
+            self.assertEqual(first["wave"]["flags_completed"], trace["start_flags"])
+            self.assertEqual(last["wave"]["flags_completed"], trace["start_flags"] + trace["added_flags"])
+            for receipt in trace["saves"]:
+                frame = run["frames"][receipt["frame"]]
+                self.assertEqual(receipt["boundary"]["revision"], frame["revision"])
+                self.assertIn("保存检查点", frame["labels"])
+                sources[receipt["id"]] = run, frame
+            parent = trace["parent"]
+            if parent:
+                self.assertEqual(trace.get("save_error"), "Invalid committed plan stage")
+                self.assertEqual(trace["saves"], [])
+                self.assertEqual(run["result"]["outcome"], "error")
+                self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+                original, boundary = sources[parent["id"]]
+                self.assertEqual(parent["run_id"], original["run_id"])
+                self.assertNotEqual(run["episode_id"], original["episode_id"])
+                for key in ("stage", "revision", "wave", "tick", "sun", "mowers", "enemy_preview"):
+                    self.assertEqual(first[key], boundary[key])
+                self.assertIn("恢复起点", first["labels"])
+                self.assertEqual(parent["previous"], original["decks"][-1]["order"])
+                self.assertEqual(run["stage_memory"]["imported"]["intent"] if run["stage_memory"]["imported"]
+                                 else None, original["stage_memory"]["changes"][-1]["intent"])
+
     def test_confirmed_stage_memory(self):
-        run, *older = self.data["runs"]
+        run, *older = [r for r in self.data["runs"] if not r["task"].startswith("022")]
         self.assertEqual((run["task"], run["controller"], run["engineering"]), ("021", "model", None))
         self.assertTrue(all("stage_memory" not in r for r in older))
         memory, frames = run["stage_memory"], run["frames"]

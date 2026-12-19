@@ -25,6 +25,9 @@ struct AIAdventure
 	nlohmann::json events;
 	static void AdvancePoolIntro(LawnApp& app, AIAdventure* selection = nullptr);
 	const char* TrySelect(LawnApp& app, const nlohmann::json& action);
+	bool CanCheckpoint(LawnApp& app) const;
+	void SaveCheckpoint(LawnApp& app) const;
+	void LoadCheckpoint(LawnApp& app, const std::string& branch);
 	bool IsTerminal() const { return !finalObservation.is_null(); }
 	std::string State(const LawnApp& app) const;
 	nlohmann::json Observe(LawnApp& app) const;

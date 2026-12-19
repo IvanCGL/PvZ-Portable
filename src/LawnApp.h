@@ -209,6 +209,7 @@ public:
 	bool							PumpAIWindow(bool draw = true);
 	void							UpdateAITick(bool draw);
 	int								ResetAIEpisode(GameMode mode, int level, bool autonomous = false);
+	void PrepareAIProfile(GameMode mode, int level);
 #endif
 	void							Start() override;
 	Dialog*							NewDialog(int theDialogId, bool isModal, const std::string& theDialogHeader, const std::string& theDialogLines, const std::string& theDialogFooter, int theButtonMode) override;

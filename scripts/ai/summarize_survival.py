@@ -151,12 +151,21 @@ def summarize(path, details=False):
         report.update(mode=obs["mode"], engineering=start["engine"].get("engineering_fixture"),
                       agent=start["agent"], config=config, budgets=start["budgets"],
                       engine_build=start["engine"]["engine_build"], setup=start["fixture_setup"])
-        report["intro_ticks"] = obs["tick"]
+        initial_tick, initial_stage = obs["tick"], obs["survival_stage"]
+        origin = start.get("resumed_from")
+        report["intro_ticks"] = 0 if origin else initial_tick
+        if "checkpointing" in start:
+            report.update(resumed_from=origin, checkpoints=[], start_flags=obs["wave"]["flags_completed"],
+                          initial_tick=initial_tick)
         staged = "stage_planning" in config
         if staged:
             report["memory"] = dict(changes=[], operations=Counter(), seen=[], final_plan=None,
                                     requests_with_plan=0, battle_previews=0, longest=0)
             memory = report["memory"]
+            if origin:
+                prior = origin["memory"]["prior_plan"]
+                memory["final_plan"] = memory["initial_plan"] = (None if not prior else
+                    dict(stage=prior["stage"], intent=prior["intent"]))
         autonomous = obs.get("loadout_control") == "agent"
         if autonomous:
             report["loadouts"] = [selection_at(obs)]
@@ -165,6 +174,8 @@ def summarize(path, details=False):
         stages.append(stage)
         before = None
         for row in map(json.loads, stream):
+            if row["kind"] == "checkpoint_saved":
+                report["checkpoints"].append(row["checkpoint"])
             if row["kind"] == "model_call":
                 context = None
                 if staged:
@@ -278,7 +289,7 @@ def summarize(path, details=False):
                                                 if p["cooldown_ticks"]})
                         check(obs["tick"] - entry["tick"] == stage["entry_ticks"], "Unaccounted entry ticks")
                         if not before:
-                            check(entry["stage"] == 0, "Missing prior flag")
+                            check(entry["stage"] == initial_stage, "Missing prior flag")
                             continue
                         duration = stages[-2]["transition_ticks"] + stage["entry_ticks"]
                         carried = {p[-1] for p in before["plants"]}
@@ -308,7 +319,9 @@ def summarize(path, details=False):
         stage_end(stage, obs, result["elapsed_s"] - segment_start)
     for key in ("decisions", "steps", "ticks"):
         check(sum(s[key] for s in stages) == result[key], "Wrong stage " + key)
-    check(obs["tick"] - report["intro_ticks"] == result["ticks"]
+    if "checkpointing" in start:
+        report["added_flags"] = obs["wave"]["flags_completed"] - report["start_flags"]
+    check(obs["tick"] - initial_tick == result["ticks"]
           and len(calls) == result["model_calls"], "Wrong total updates or calls")
     report.update(last_stage=obs["survival_stage"], flags=obs["wave"]["flags_completed"],
                   valid=sum(s["valid"] for s in stages), sessions=len(sessions))

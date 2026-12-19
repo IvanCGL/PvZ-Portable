@@ -58,7 +58,10 @@ def check_hello(result, state):
     require(result.get("state") == state and result.get("modes") in (["adventure"], ["adventure", SURVIVAL],
                                                                    ["adventure", SURVIVAL, HARD], ["adventure", *SURVIVAL_MODES])
             and result.get("adventure_levels") == list(FIXTURES)
-            and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
+            and (result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step"]
+                 or result.get("checkpoint_format") == "pool-repick-v1"
+                 and result.get("capabilities") == ["reset", "observe", "get_legal_actions", "step",
+                                                    "save_checkpoint", "load_checkpoint"])
             and result.get("step_actions") in (["plant", "wait", "collect_sun"],
                                                ["plant", "wait", "collect_sun", "select_seeds"],
                                                ["plant", "wait", "collect_sun", "select_seeds", "shovel"],

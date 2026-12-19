@@ -286,7 +286,7 @@ Object.assign(tags,enemyNames,mining,{loss:"植物离场或压扁",before_loss:"
   water_armor:"水路铁桶 · 仍有护甲",water_unarmored:"水路铁桶 · 护甲耗尽",water_dying:"水路铁桶 · 死亡阶段",
   rear:"后排受损或离场",ice:"冰道",placed_ladder:"梯子落地",squished:"压扁残体",mower:"小推车变化"});
 const official=r=>r.agent==="llm";
-const sourceName=r=>official(r)?(r.stage_memory?"LLM 阶段规划验证":r.plant_catalog?"LLM 短冒烟":"LLM 正式对局"):"工程验证脚本";
+const sourceName=r=>r.continuation?(r.continuation.parent?"LLM 检查点恢复段":"LLM 自然源局"):official(r)?(r.stage_memory?"LLM 阶段规划验证":r.plant_catalog?"LLM 短冒烟":"LLM 正式对局"):"工程验证脚本";
 const endless=r=>r.mode==="pool_survival_endless";
 const goal=r=>endless(r)?null:(r.frames.at(-1).wave.target_flags??5);
 const flags=(r,f=r.frames.at(-1))=>f.wave.flags_completed+(endless(r)?"":" / "+goal(r))+" 旗";
@@ -317,6 +317,13 @@ function chooseRun(i){
   txt("task",sourceName(run)+"　/　TASK "+run.task+"　/　"+(endless(run)?"泳池无尽":hard?"困难十旗":"普通五旗"));
   $("task").classList.toggle("engineering",!official(run));
   const notes=[];
+  const cp=run.continuation;
+  if(cp){
+    notes.push("起点 "+cp.start_flags+" 旗，本段新增 "+cp.added_flags+" 旗，累计 "+flags(run)+"。");
+    if(cp.parent)notes.push("从 "+cp.parent.id.slice(0,12)+"… 载入，本段单独计数。");
+    if(cp.save_error)notes.push("技术中断 · 过场计划的来源阶段校验失败，未生成 "+flags(run)+"检查点。");
+    notes.push("轨迹快照只供复盘，恢复需要本机完整检查点。");
+  }
   if(run.plant_catalog)notes.push("完整 49 种 · 十卡自主槽位。虚线为模仿卡或复制体，双格玉米炮是同一株。点击格子查看状态。");
   if(!runs.some(r=>goal(r)===10&&official(r)))notes.push("未载入困难十旗正式局记录。当前展示已有来源。");
   if(endless(run)){
@@ -356,7 +363,7 @@ function chooseRun(i){
   txt("config",details.concat([pretty(result.steps)+" 步",pretty(result.ticks)+" ticks"]).join("  ·  "));
   $("outcome").className="pill "+result.outcome;
   txt("outcome",(run.engineering?"工程终点":result.reason==="flag_limit"?"观察结束":outcome[result.outcome])+"　"+flags(run));
-  txt("reason",(reasons[result.reason]||"停止原因")+" · "+result.reason);
+  txt("reason",(cp?.save_error||reasons[result.reason]||"停止原因")+" · "+result.reason);
   $("snapshot").replaceChildren();
   run.frames.forEach((f,j)=>{ node($("snapshot"),"option",caption(f)).value=j });
   $("timeline").max=run.frames.length-1;
@@ -440,6 +447,13 @@ function show(j,target){
   if(f.plant_action)node(origin,"code","种植动作行 "+f.plant_action.line+" · 槽 "+f.plant_action.slot);
   node(origin,"code","Run "+run.run_id+" · "+run.episode_id+" · "+f.phase);
   if(run.cli_min_version)node(origin,"code","CLI 最低版本 "+run.cli_min_version+" · 实际版本 "+run.cli_version);
+  const cp=run.continuation;
+  if(cp?.parent){
+    node(origin,"code","源 Run "+cp.parent.run_id+" · "+cp.parent.boundary.episode_id+" · Rev "+cp.parent.boundary.revision);
+    node(origin,"code","载入 "+cp.parent.id);
+  }
+  for(const item of cp?.saves||[])if(item.frame===index)
+    node(origin,"code","已保存 "+item.id+" · 回执行 "+item.line);
   node(origin,"code","SHA-256 "+run.sha256);
 }
 function previewText(list){
@@ -454,9 +468,9 @@ function drawMemory(f){
   txt("previewSource",source?"阶段 "+source.stage+" 选卡预告 · Rev "+source.revision+"　"+
     previewText(source.enemy_preview)+(preview.first_call==null?"　未再请求模型":"　首次传入调用 #"+preview.first_call)
     :"本阶段尚无选卡预告记录");
-  const current=m.changes.findLast(c=>c.frame<=index);
+  const current=m.changes.findLast(c=>c.frame<=index)??m.imported;
   $("planJump").value=current?.frame===index?String(index):"";
-  txt("planStatus",current ? (current.intent?(current.stage===f.stage?"生效计划":"沿用上一阶段的目标"):"已清空计划")+
+  txt("planStatus",m.imported && current===m.imported?"恢复的已确认计划 · 来源阶段 "+current.stage:current ? (current.intent?(current.stage===f.stage?"生效计划":"沿用上一阶段的目标"):"已清空计划")+
     " · 来源阶段 "+current.stage+" · 调用 #"+current.call+" · 确认 Rev "+current.revision+" / Tick "+pretty(current.tick)
     :"尚无已确认计划");
   if(!current?.intent)return;
@@ -624,7 +638,8 @@ runs.forEach((r,i)=>{
 $("prev").onclick=()=>show(index-1);$("next").onclick=()=>show(index+1);
 $("first").onclick=()=>show(0);$("last").onclick=()=>show(run.frames.length-1);
 $("snapshot").onchange=e=>show(e.target.value);$("timeline").oninput=e=>show(e.target.value);
-let primary=runs.findIndex(r=>r.task==="021"&&official(r));
+let primary=runs.findIndex(r=>r.continuation&&official(r));
+if(primary<0)primary=runs.findIndex(r=>r.task==="021"&&official(r));
 if(primary<0)primary=runs.findIndex(r=>r.task==="020"&&official(r));
 if(primary<0)primary=runs.findIndex(r=>r.task==="019"&&official(r)&&endless(r));
 if(primary<0)primary=runs.findIndex(r=>r.task==="018C"&&official(r)&&goal(r)===10&&r.result.outcome==="won");

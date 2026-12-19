@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--seed", type=int, help="Random policy base seed only (engine RNG unchanged)")
     parser.add_argument("--max-decisions", type=int, help="Per episode (LLM 80, otherwise 1000)")
-    parser.add_argument("--max-ticks", type=int, default=Budgets.max_ticks, help="Per episode, excluding intro")
+    parser.add_argument("--max-ticks", type=int, help="Per episode, excluding intro")
     parser.add_argument("--max-seconds", type=float, help="Including reset (LLM 300, otherwise 60)")
     parser.add_argument("--llm-config", type=Path, help="Trusted API settings (default llm.example.json)")
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
@@ -46,7 +46,22 @@ def main():
     parser.add_argument("--max-calls", type=int, help="LLM attempts per episode including retries (default 90)")
     parser.add_argument("--max-retries", type=int, help="LLM retries per decision, 0 to 2 (default 1)")
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
+    parser.add_argument("--checkpoint-dir", type=Path, help="Publish each completed full49 repick below logs/")
+    parser.add_argument("--resume-checkpoint", type=Path, help="Start a new branch from a trusted local bundle")
     args = parser.parse_args()
+    if args.checkpoint_dir or args.resume_checkpoint:
+        if not args.stage_plan or args.episodes != 1 or not args.trajectory:
+            parser.error("Checkpointing needs --stage-plan, --trajectory and one episode")
+        if args.resume_checkpoint:
+            source = args.resume_checkpoint.resolve()
+            for output in (args.trajectory, args.checkpoint_dir):
+                if output and source in (output.resolve(), *output.resolve().parents):
+                    parser.error("Keep new outputs outside the source checkpoint")
+        if args.resume_checkpoint and None in (args.max_calls, args.max_decisions, args.max_ticks,
+                                                args.max_seconds, args.evaluation_flag_cap):
+            parser.error("Resume requires explicit calls, decisions, ticks, seconds and cumulative flag cap")
+    if args.max_ticks is None:
+        args.max_ticks = Budgets.max_ticks
     llm = args.agent == "llm"
     if args.stage_plan and not (llm and args.backend == "codex" and args.mode == ENDLESS
                                 and args.catalog == "full49" and args.loadout == "agent" and not args.plan):
@@ -114,7 +129,8 @@ def main():
             args.trajectory.parent.mkdir(parents=True, exist_ok=True)
             stream = args.trajectory.open("x", encoding="utf-8")
         with stream as output:
-            runner = Runner(env, agent, limits, trajectory=output)
+            runner = Runner(env, agent, limits, trajectory=output, checkpoint_dir=args.checkpoint_dir,
+                            resume_checkpoint=args.resume_checkpoint)
             _, summary = evaluate(runner, args.episodes, on_result=report)
         print(json.dumps({"kind": "summary", **summary}, allow_nan=False))
         if summary["error"]:
@@ -122,7 +138,7 @@ def main():
         return 2 if summary["interrupted"] else 0
     except KeyboardInterrupt:
         return 2
-    except (OSError, CommandError, ProtocolError, subprocess.TimeoutExpired) as error:
+    except (OSError, ValueError, CommandError, ProtocolError, subprocess.TimeoutExpired) as error:
         print(f"Evaluation failed: {error}", file=sys.stderr)
         return 3
 
