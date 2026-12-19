@@ -58,14 +58,28 @@ path, seed, observation patch, plan or native state is accepted in either frame.
   at 1. Only confirmed new steps increment the local step and tick budgets.
 * `episode_start.checkpointing` records the controller options. A successful restore
   adds `resumed_from`, exactly the source `checkpoint_saved.checkpoint` receipt.
-  Each receipt contains the manifest digest ID, manifest and confirmed memory.
+  The receipt preserves the manifest digest ID, manifest and memory as stored.
   The source manifest includes parent costs through capture and hashes of the
   three files. The save row carries elapsed time through publication and
-  `episode_end.result.elapsed_s` accounts for the entire segment. The first
-  new request uses the rebound preview and the last confirmed intent. The
-  intent's stage may equal the current chooser stage. The native stage number
-  can increment during a confirmed transition wait before selection opens. No chooser
-  request is issued at a reached cap. See [storage and usage](ENVIRONMENT_SPEC.md#endless-stage-checkpoints).
+  `episode_end.result.elapsed_s` accounts for the entire segment.
+* On save, `checkpoint_saved.checkpoint.manifest.warnings` lists any memory
+  adjustments. On load, `episode_start.checkpoint_import` records the effective
+  `memory` and `warnings` separately from the source. Readers of older traces
+  use the original receipt when this field is absent. New traces summarize
+  adjustments as `{operation, id, warnings}` entries in
+  `episode_end.result.checkpoint_warnings`, where operation is `save` or `load`.
+* A confirmed intent may come from any stage through the current chooser stage.
+  A confirmed transition wait can already carry the new stage number.
+  `plan_missing`, `plan_invalid`, `plan_stage_invalid` and `plan_episode_mismatch`
+  mean the effective `prior_plan` is null. `preview_rebuilt` records a missing
+  or stale cached preview. The controller always uses the live chooser with the
+  new episode identity, distinguishing unknown from an empty list. The first
+  request uses this preview and the effective intent. No chooser request is
+  issued at a reached cap.
+* Local validation failures use `checkpoint_validation_error`. Native command
+  failures and file I/O errors use `checkpoint_save_error` or `checkpoint_load_error`.
+  Transport errors and timeouts keep their existing classifications.
+  See [storage and usage](ENVIRONMENT_SPEC.md#endless-stage-checkpoints).
 
 ### Step arguments and accounting
 

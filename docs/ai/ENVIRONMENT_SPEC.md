@@ -253,9 +253,16 @@ profiles travel with the checkpoint.
   stream. Only session copies are passed to the engine. UI reconstruction does
   not advance simulation. Audio playback and wall-clock rendering can still
   differ, so a repeatable starting state offers no guarantee of identical future play.
-* `controller.json` holds the complete observation for comparison plus the chooser
-  preview and confirmed plan. The next public preview can be known to the controller
-  before any model sees it. Only a matching model call establishes delivery.
+* The four required files must be regular files, never symlinks. Only the named
+  files are read and only the two native files are copied to the worker. Other
+  files such as `.DS_Store` are ignored. A damaged or unreadable `controller.json`
+  fails validation even if no plan is needed. Its complete observation must
+  match the loaded chooser exactly after episode ID remapping.
+* Missing or unusable optional intent is cleared with a warning. Valid confirmed
+  intent from a previous or current stage is retained. Unconfirmed steps or
+  pending proposals still block saving. The current chooser supplies the public
+  preview. Replacing a stale cache is recorded separately. Only a matching model
+  call establishes delivery. The import record leaves the source receipt intact.
 * Publication uses a verified sibling staging directory and atomic rename. A
   failure ends the attempt. Source files remain independent of the new worker.
   Logs and review snapshots alone cannot be loaded, including Tasks 019–021.

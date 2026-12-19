@@ -223,7 +223,11 @@ const $ = id => document.getElementById(id);
 const runs = JSON.parse($("review-data").textContent).runs;
 const roles = {model:"模型自主选卡",rule:"工程规则控制器",fixed:"环境固定卡组",test:"铲除工程验证"};
 const outcome = {won:"原生胜利",lost:"原生战败",error:"技术错误",interrupted:"运行中断"};
-const reasons = {flag_limit:"评估旗数上限",cli_version:"版本错误",terminal:"原生终局",winter_verified:"冰西瓜验证完成",wall_limit:"时间上限",tick_limit:"推进上限",decision_limit:"决策上限",call_limit:"调用上限"};
+const memoryWarnings = {plan_missing:"无可用计划",plan_invalid:"计划格式无效，已清空",
+  plan_stage_invalid:"计划来源阶段异常，已清空",plan_episode_mismatch:"计划属于其他局，已清空",
+  preview_rebuilt:"已按当前选卡界面重建预告"};
+const reasons = {checkpoint_validation_error:"检查点校验失败",checkpoint_save_error:"检查点写入失败",
+  checkpoint_load_error:"检查点加载失败",flag_limit:"评估旗数上限",cli_version:"版本错误",terminal:"原生终局",winter_verified:"冰西瓜验证完成",wall_limit:"时间上限",tick_limit:"推进上限",decision_limit:"决策上限",call_limit:"调用上限"};
 const tags = {initial:"初始",selection:"选卡",starting:"确认卡组",entry:"首次入场",before:"交接前",handoff:"交接开始",after:"交接后",plant:"本阶段首次种植",stack:"三层共存",winter:"冰西瓜入场",settling:"结算",last:"最后确认状态"};
 const phases = {seed_selection:"选卡中",starting:"入场中",playing:"战斗中",stage_transition:"阶段交接",finishing:"结算中",won:"胜利",lost:"战败"};
 Object.assign(tags,{dig_before:"铲前",dig_after:"铲后",replant:"同格首次再种"});
@@ -321,6 +325,11 @@ function chooseRun(i){
   if(cp){
     notes.push("起点 "+cp.start_flags+" 旗，本段新增 "+cp.added_flags+" 旗，累计 "+flags(run)+"。");
     if(cp.parent)notes.push("从 "+cp.parent.id.slice(0,12)+"… 载入，本段单独计数。");
+    function warn(label,entry){
+      if(entry?.warnings?.length)notes.push(label+"成功，记忆警告 · "+entry.warnings.map(k=>memoryWarnings[k]||k).join("、")+"。");
+    }
+    warn("恢复",cp.parent);
+    for(const saved of cp.saves)warn(saved.boundary.flags+" 旗保存",saved);
     if(cp.save_error)notes.push("技术中断 · 过场计划的来源阶段校验失败，未生成 "+flags(run)+"检查点。");
     notes.push("轨迹快照只供复盘，恢复需要本机完整检查点。");
   }
@@ -470,6 +479,11 @@ function drawMemory(f){
     :"本阶段尚无选卡预告记录");
   const current=m.changes.findLast(c=>c.frame<=index)??m.imported;
   $("planJump").value=current?.frame===index?String(index):"";
+  const dropped=run.continuation?.saves.findLast(s=>s.frame<=index && s.warnings?.some(k=>k.startsWith("plan_")));
+  if(dropped && dropped.frame>=(current?.frame??0)){
+    txt("planStatus","检查点已保存 · 无可用计划");
+    return;
+  }
   txt("planStatus",m.imported && current===m.imported?"恢复的已确认计划 · 来源阶段 "+current.stage:current ? (current.intent?(current.stage===f.stage?"生效计划":"沿用上一阶段的目标"):"已清空计划")+
     " · 来源阶段 "+current.stage+" · 调用 #"+current.call+" · 确认 Rev "+current.revision+" / Tick "+pretty(current.tick)
     :"尚无已确认计划");

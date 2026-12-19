@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 from statistics import median
 
-from read_trajectory import ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, equal, read_episodes, label, choices_by_seed, full
+from read_trajectory import (ENDLESS, PLAN_WARNINGS, TWO_FLAGS, SURVIVAL_MODES, check, equal,
+                             read_episodes, label, choices_by_seed, full, imported_memory)
 from pvz_ai.llm_prompt import build_input
 
 
@@ -163,7 +164,9 @@ def summarize(path, details=False):
                                     requests_with_plan=0, battle_previews=0, longest=0)
             memory = report["memory"]
             if origin:
-                prior = origin["memory"]["prior_plan"]
+                if "checkpoint_import" in start:
+                    report["checkpoint_import"] = start["checkpoint_import"]
+                prior = imported_memory(start)["prior_plan"]
                 memory["final_plan"] = memory["initial_plan"] = (None if not prior else
                     dict(stage=prior["stage"], intent=prior["intent"]))
         autonomous = obs.get("loadout_control") == "agent"
@@ -176,6 +179,8 @@ def summarize(path, details=False):
         for row in map(json.loads, stream):
             if row["kind"] == "checkpoint_saved":
                 report["checkpoints"].append(row["checkpoint"])
+                if PLAN_WARNINGS.intersection(row["checkpoint"]["manifest"].get("warnings", [])):
+                    memory["final_plan"] = None
             if row["kind"] == "model_call":
                 context = None
                 if staged:

@@ -1,20 +1,42 @@
 """Trusted, local full49 bundles. Only the controller touches the persistent directory."""
 
+from copy import deepcopy
 from hashlib import sha256
 import json
+import logging
 from pathlib import Path
 import platform
 import sys
 from tempfile import TemporaryDirectory
 import time
 
+from .agents import AgentError
 from .protocol import ENDLESS, FULL_FIXTURE, FULL_VERSION
 from .stage_plan import CONFIG, StageMemory, validate_update
-from .transport import require, same_json
+from .transport import ProtocolError, finite_number, same_json, unique_object
 
 FORMAT = "pool-repick-v1"
 FILES = {"boundary.v4", "handoff.cbor", "controller.json"}
 LOGS = Path(__file__).resolve().parents[3] / "logs"
+
+
+class ValidationError(ProtocolError):
+    """Local checkpoint evidence failed, independent of JSONL transport."""
+
+
+def require(condition, message):
+    if not condition:
+        raise ValidationError(message)
+
+
+def parse_file(data, name):
+    try:
+        obj = json.loads(data, object_pairs_hook=unique_object, parse_constant=finite_number,
+                         parse_float=finite_number)
+    except (ValueError, ProtocolError, RecursionError) as error:
+        raise ValidationError(f"Invalid checkpoint JSON in {name}") from error
+    require(isinstance(obj, dict), f"Expected an object in {name}")
+    return obj
 
 
 def canonical(value):
@@ -64,18 +86,45 @@ def check_boundary(obs):
             "Not an unsubmitted Endless repick")
 
 
-def check_memory(obs, context):
-    expected = StageMemory()
-    expected.observe(obs)
+def usable_memory(obs, cached, *, source_episode, same_episode=True):
+    """Only confirmed intent can travel. Always rebuild the preview from the live chooser."""
+    context = cached if isinstance(cached, dict) else {}
+    live = StageMemory()
+    live.observe(obs)
+    issues = []
+    prior = context.get("prior_plan")
+    if prior is None:
+        issues.append("plan_missing")
+    elif not same_episode:
+        issues.append("plan_episode_mismatch")
+    elif not isinstance(prior, dict) or set(prior) != {"stage", "intent"}:
+        issues.append("plan_invalid")
+    # A confirmed wait can update intent after the stage advances but before selection opens.
+    elif type(prior["stage"]) is not int or not 0 <= prior["stage"] <= obs["survival_stage"]:
+        issues.append("plan_stage_invalid")
+    else:
+        try:
+            validate_update(prior["intent"], True)
+        except AgentError:
+            issues.append("plan_invalid")
+        else:
+            live.plan, live.plan_stage = prior["intent"], prior["stage"]
+    # A branch ID change alone is expected. Check the cache under its original ID.
+    try:
+        matches = same_json(context.get("seen_preview"), dict(live.preview, episode_id=source_episode))
+    except (ValueError, TypeError, RecursionError):
+        matches = False
+    if not matches:
+        issues.append("preview_rebuilt")
+    return live.context(), issues
+
+
+def install_memory(memory, context):
     prior = context["prior_plan"]
-    if prior is not None:
-        validate_update(prior["intent"], True)
-        # Board::InitSurvivalStage advances the stage during the transition.
-        # A confirmed wait can therefore update intent before the chooser opens.
-        require(type(prior["stage"]) is int and 0 <= prior["stage"] <= obs["survival_stage"],
-                "Invalid committed plan stage")
-        expected.plan, expected.plan_stage = prior["intent"], prior["stage"]
-    require(same_json(context, expected.context()), "Chooser preview or plan provenance changed")
+    memory.preview = deepcopy(context["seen_preview"])
+    memory.episode = memory.preview["episode_id"]
+    memory.plan = deepcopy(prior["intent"]) if prior else None
+    memory.plan_stage = prior["stage"] if prior else None
 
 
 def location(obs):
@@ -85,34 +134,41 @@ def location(obs):
 
 def read_bundle(folder, compat, expected_id=None):
     """Check all files before starting a native load. Hashes detect corruption, not forgery."""
-    require(not folder.is_symlink() and {p.name for p in folder.iterdir()} == FILES | {"manifest.json"}
-            and all(not p.is_symlink() and p.is_file() for p in folder.iterdir()), "Incomplete checkpoint")
+    require(not folder.is_symlink() and folder.is_dir()
+            and all(not (folder / name).is_symlink() and (folder / name).is_file()
+                    for name in FILES | {"manifest.json"}), "Incomplete checkpoint")
     raw = (folder / "manifest.json").read_bytes()
     key = digest(raw)
     require(key == (expected_id or folder.name), "Checkpoint ID mismatch")
-    manifest = json.loads(raw)
+    manifest = parse_file(raw, "manifest.json")
     require(canonical(manifest) == raw and manifest["format"] == FORMAT
             and same_json(manifest["compat"], compat), "Incompatible checkpoint")
     files = {name: (folder / name).read_bytes() for name in FILES}
-    require({k: digest(v) for k, v in files.items()} == manifest["sha256"], "Checkpoint checksum mismatch")
-    controller = json.loads(files.pop("controller.json"))
-    obs, memory = controller["observation"], controller["memory"]
+    require(all(files.values()) and {k: digest(v) for k, v in files.items()} == manifest["sha256"],
+            "Empty file or checkpoint checksum mismatch")
+    controller = parse_file(files.pop("controller.json"), "controller.json")
+    obs = controller.get("observation")
+    require(isinstance(obs, dict), "Missing checkpoint observation")
     check_boundary(obs)
-    check_memory(obs, memory)
     require(same_json(location(obs), manifest["boundary"]), "Source boundary mismatch")
-    return dict(id=key, manifest=manifest, memory=memory), obs, files
+    # Keep an exact receipt of what the source stored, even when import will degrade.
+    receipt = dict(id=key, manifest=manifest)
+    if "memory" in controller:
+        receipt["memory"] = controller["memory"]
+    return receipt, obs, files
 
 
 def save(root, env, compat, obs, memory, result, start_flags, parent, started, deadline):
     check_path(root, env.resources)
     check_boundary(obs)
-    require(memory.pending is None and memory.episode == obs["episode_id"] == result.episode_id
+    require(memory.pending is None and obs["episode_id"] == result.episode_id
             and result.steps == result.decisions, "Unconfirmed step or plan")
-    context = memory.context()
-    check_memory(obs, context)
     require(same_json(obs, env.observe(deadline=deadline)) and not env.get_legal_actions(deadline=deadline),
             "Stale checkpoint boundary")
-    files = env.save_checkpoint(deadline=deadline)
+    context, issues = usable_memory(obs, memory.context(), source_episode=obs["episode_id"],
+                                    same_episode=memory.episode == obs["episode_id"])
+    files = dict(env.save_checkpoint(deadline=deadline))
+    require(set(files) == FILES - {"controller.json"} and all(files.values()), "Incomplete native checkpoint")
     files["controller.json"] = canonical(dict(observation=obs, memory=context))
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root, prefix=".pending-") as tmp:
@@ -126,6 +182,8 @@ def save(root, env, compat, obs, memory, result, start_flags, parent, started, d
         manifest = dict(format=FORMAT, compat=compat, run_id=result.run_id, start_flags=start_flags,
                         boundary=location(obs), history=history, spent=spent,
                         sha256={name: digest(data) for name, data in files.items()})
+        if issues:
+            manifest["warnings"] = issues
         raw = canonical(manifest)
         (folder / "manifest.json").write_bytes(raw)
         receipt, _, _ = read_bundle(folder, compat, digest(raw))
@@ -135,10 +193,12 @@ def save(root, env, compat, obs, memory, result, start_flags, parent, started, d
         if time.monotonic() >= deadline:
             raise TimeoutError("Checkpoint publication exceeded the episode budget")
         folder.rename(target)
+    if issues:
+        install_memory(memory, context)
     return receipt
 
 
-def restore(folder, env, compat, memory, branch, deadline):
+def restore(folder, env, compat, memory, branch, deadline, *, import_log=None):
     check_path(folder, env.resources)
     receipt, original, files = read_bundle(folder, compat)
     require(memory.pending is None and memory.episode is None and branch != receipt["manifest"]["run_id"],
@@ -150,9 +210,10 @@ def restore(folder, env, compat, memory, branch, deadline):
             and not env.get_legal_actions(deadline=deadline), "Restored state differs from the saved chooser")
     # Bind the controller-available preview to the new instance. No model has
     # been called for this stage, and the last confirmed intent may be empty.
-    memory.observe(obs)
-    prior = receipt["memory"]["prior_plan"]
-    if prior:
-        memory.plan, memory.plan_stage = prior["intent"], prior["stage"]
-    check_memory(obs, memory.context())
+    context, issues = usable_memory(obs, receipt.get("memory"), source_episode=original["episode_id"])
+    install_memory(memory, context)
+    if import_log is not None:
+        import_log.update(memory=context, warnings=issues)
+    elif issues:
+        logging.getLogger(__name__).warning("Checkpoint loaded with warnings: %s", ", ".join(issues))
     return obs, receipt

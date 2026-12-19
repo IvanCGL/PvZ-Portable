@@ -2,6 +2,34 @@
 
 **已验证关闭源进程后，从 2 旗检查点继续自主游戏，新增 2 旗，累计守住 4 旗。第二次保存失败。** 恢复段已到阶段 2 的真实选卡界面，未再询问模型。控制器拒绝了过场期间确认的有效计划，结束分类为技术错误。修复后已用隔离工程进程复测，真实 4 旗局面没有可加载文件。未重开、未启动第三段，也没有从轨迹反推存档。
 
+## Task 022B · 可选记忆与存档完整性
+
+**原两旗存档仍可用，历史四旗局面没有存档。** 本轮从 `17bab3e1` 开始，保留同阶段计划修复和原始两段日志。只调整 Python 控制器、读取和复盘路径。没有新模型调用，也没有续跑自然对局。
+
+- **必须满足** 稳定且未提交的换卡边界、操作已确认、无 pending。四个必需文件须为常规文件且通过摘要与格式检查。程序、平台、工程标记等必须匹配。原生加载后只替换 episode 前缀，完整观察逐字段核对，阳光、冷却和植物均无容差。`controller.json` 必须可解析并含完整观察。目录中额外的普通文件不参与读取或复制。
+- **允许降级** 保存和恢复均保留来源为过去或当前阶段的有效确认计划。计划缺失或已清空、格式错误、来源阶段无效、保存时属于其他局，分别记录 `plan_missing`、`plan_invalid`、`plan_stage_invalid`、`plan_episode_mismatch`，有效计划置为 `null`。预告以真实选卡观察为准，缓存缺失或不符记 `preview_rebuilt`。预告未知与空列表仍有区别。控制器观察到预告后，只有对应的模型请求才能证明已经传入。
+- **复核结果** 保存成功时警告写入 `manifest.warnings`。恢复保留源回执 `resumed_from`，另记 `checkpoint_import` 的实际记忆与警告。读取器核对源观察、导入值、首次请求与末尾警告汇总，复盘区分成功带警告和失败。校验、写入、加载失败分别记 `checkpoint_validation_error`、`checkpoint_save_error`、`checkpoint_load_error`。历史 `communication_error` 源于当时的本地阶段校验，原始分类不变。
+
+### 本轮验证
+
+1. 14 项检查点单测通过。覆盖同阶段确认、异常计划和预告、首个合成请求、无关文件、必需文件损坏或链接、摘要匹配但 JSON 无法解析、阳光差 1、工程标记不匹配、错误分类和读取器对警告的核对。Python 全套 110 项中 109 项通过，1 项按配置跳过。
+2. 隔离工程程序使用合成响应。源进程 76 步、7,447 ticks，在两旗边界保存同阶段计划后关闭。新进程首个选卡请求收到该计划，继续 11 步、1,000 ticks 后按预算停止。源包、回执与两份工程轨迹核对通过。
+3. 使用下表中匹配的正式程序，对原两旗包仅做一次加载、观察、关闭。阶段 1、`seed_selection`、tick 41,605、Rev 213、18 株植物、750 阳光、在途 0，计划来源阶段 0，无警告。程序与四个文件的 SHA-256 在检查前后相同。旧两段轨迹及回执校验通过。
+
+以下命令依次为离线单测、隔离工程复测、已有自然包只读检查与历史轨迹复核。工程复测需指定尚不存在的输出目录。后两项读取原两旗证据，均不发送模型请求。
+
+```sh
+(cd scripts/ai && python3 -B -m unittest test_checkpoints)
+python3 -B scripts/ai/smoke_checkpoints.py logs/task022b/check-new --handoff-only
+python3 -B scripts/ai/smoke_checkpoints.py \
+  logs/task022/checkpoints/42d27a7c0b8d087548710214f30c19658a1700101ecb180e5bb929996abddfa2 \
+  --inspect logs/task022/build/pvz-portable
+python3 -B scripts/ai/read_trajectory.py logs/task022/resumed.jsonl \
+  --source logs/task022/source.jsonl --checkpoint-dir logs/task022/checkpoints
+```
+
+本轮工程证据保存在忽略目录 `logs/task022b/engineering/`。下文保留 Task 022 当时的实验条件与结果。
+
 ## 自然验证
 
 两段使用 macOS ARM64、同一正式构建 `0.3.1-29-g863ceab85059`。ChatGPT 登录，Codex CLI `0.179.0-alpha.5.1`，最低版本仍为 `0.177.0`。模型 `gpt-6.2-sol`，推理档位 low，每次独立会话，单次最多 90 秒且受本段剩余时间约束。无预热、应用重试、后备策略或人工接管。场景为原生泳池生存无尽，隔离档案解锁全部 49 项，模型自主十卡，阶段规划开启。
@@ -31,7 +59,7 @@ B 的新计划提出优先升级水路的西瓜投手和后排向日葵。第 2 
 
 B 第 209 步进入阶段 2 时仍为 `stage_transition`。第 210 步模型等待并更新计划，Rev 423 确认，来源阶段已是 2。第 211 步保持该计划并进入阶段 2 的 `seed_selection`。保存前的 Python 检查原来要求计划来源阶段严格早于当前阶段，报 `Invalid committed plan stage`。Runner 把这一校验异常记作 `communication_error`。这条错误没有指向网络、模型或引擎通信故障。校验发生在请求原生写入之前，进程已关闭。保留原日志和停止原因。
 
-已将 [控制器](../../scripts/ai/pvz_ai/checkpoints.py) 和 [独立读取器](../../scripts/ai/read_trajectory.py) 的来源范围修正为 `0 <= plan_stage <= survival_stage`。仍要求计划已确认、无 pending、预告与当前选卡观察一致，并拒绝未来阶段。新增单测和 `logs/task022/engineering/late-plan/` 工程复测。合成响应在阶段计数先增加、选卡器尚未打开时提交新计划，随后保持到边界。源工程进程 76 步保存并退出，新进程第 1 次选卡请求带入同阶段计划并更新，续段 11 步、1,000 ticks。文件与两份轨迹关联校验通过。未用修复后代码再跑自然模型局，不能把工程复测计作真实四旗存档。
+Task 022 当时已将 [控制器](../../scripts/ai/pvz_ai/checkpoints.py) 和 [独立读取器](../../scripts/ai/read_trajectory.py) 的来源范围修正为 `0 <= plan_stage <= survival_stage`。当时仍要求计划已确认、无 pending、预告与当前选卡观察一致，并拒绝未来阶段。新增单测和 `logs/task022/engineering/late-plan/` 工程复测。合成响应在阶段计数先增加、选卡器尚未打开时提交新计划，随后保持到边界。源工程进程 76 步保存并退出，新进程第 1 次选卡请求带入同阶段计划并更新，续段 11 步、1,000 ticks。文件与两份轨迹关联校验通过。未用修复后代码再跑自然模型局，不能把工程复测计作真实四旗存档。
 
 ### 真实文件与复盘
 

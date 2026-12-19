@@ -7,7 +7,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from read_trajectory import HARD, ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, read_episodes, label as card_name, full
+from read_trajectory import (HARD, ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, read_episodes,
+                             label as card_name, full, imported_memory)
 from summarize_survival import UPGRADES, combat_changes, prices
 
 
@@ -170,9 +171,12 @@ def extract(path, task):
                     save("selection")
             elif row["kind"] == "checkpoint_saved":
                 receipt = row["checkpoint"]
-                save("保存检查点")
+                issues = receipt["manifest"].get("warnings", [])
+                save("保存成功（记忆警告）" if issues else "保存检查点")
                 saved.append(dict(id=receipt["id"], line=number, frame=len(frames)-1,
                                   boundary=receipt["manifest"]["boundary"]))
+                if issues:
+                    saved[-1]["warnings"] = issues
             elif row["kind"] == "model_call":
                 if row.get("cli_diagnostics"):
                     notice_calls.append(row["call"])
@@ -451,7 +455,11 @@ def extract(path, task):
             manifest = origin["manifest"]
             parent = dict(id=origin["id"], run_id=manifest["run_id"], boundary=manifest["boundary"],
                           previous=initial["seed_selection"]["previous"])
-            extra["stage_memory"]["imported"] = origin["memory"]["prior_plan"]
+            extra["stage_memory"]["imported"] = imported_memory(start)["prior_plan"]
+            issues = start.get("checkpoint_import", {}).get("warnings")
+            if issues:
+                parent["warnings"] = issues
+                frames[0]["labels"].append("载入成功（记忆警告）")
         extra["continuation"] = dict(parent=parent, saves=saved, start_flags=flags,
                                      added_flags=obs["wave"]["flags_completed"] - flags)
         # Preserve the original Task 022 rejection without embedding arbitrary exception text.

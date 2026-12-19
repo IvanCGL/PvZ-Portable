@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 022 engineering only. Isolated native full-test binary, zero real model calls."""
+"""Offline-model handoff checks or one read-only inspection in the original game build."""
 
 import argparse
 import json
@@ -9,9 +9,9 @@ import time
 from unittest.mock import patch
 from uuid import uuid4
 
-from pvz_ai import Budgets, CommandError, ProtocolError, Runner
+from pvz_ai import Budgets, CommandError, Environment, ProtocolError, Runner
 from pvz_ai.checkpoints import compatibility, read_bundle, remap, restore, save
-from pvz_ai.protocol import step_args
+from pvz_ai.protocol import ENDLESS, step_args
 from pvz_ai.runner import EpisodeResult
 from pvz_ai.stage_plan import StageMemory
 from read_trajectory import check, equal, choices_by_seed
@@ -126,9 +126,8 @@ def native(root):
     with TemporaryDirectory(dir=root) as tmp:
         copy = Path(tmp) / folder.name
         copy.mkdir()
-        for f in folder.iterdir():
-            if f.name != "handoff.cbor":
-                (copy / f.name).write_bytes(f.read_bytes())
+        for name in ("manifest.json", "controller.json", "boundary.v4"):
+            (copy / name).write_bytes((folder / name).read_bytes())
         for failure in ("missing", "corrupt", "incompatible"):
             if failure == "corrupt":
                 (copy / "handoff.cbor").write_bytes(b"truncated")
@@ -178,8 +177,8 @@ def simulated(root):
         if source is None:
             check(result.reason == "flag_limit" and sum("selection" in r for r in requests) == 1,
                   "Failed to publish before cap")
-            source, = (root / "bundles").iterdir()
             receipt, = report["checkpoints"]
+            source = root / "bundles" / receipt["id"]
             check(revised and revised[0] < result.steps and receipt["memory"]["prior_plan"] ==
                   dict(stage=1, intent=plan("late handoff")), "Lost late transition update")
         else:
@@ -188,12 +187,32 @@ def simulated(root):
                   and requests[-1]["prior_plan"]["intent"] == plan("1"), "Bad first request or reset")
 
 
+def inspect_checkpoint(folder, executable, resources):
+    """Load and re-observe an existing bundle without resetting, stepping or saving."""
+    memory, imported = StageMemory(), {}
+    with Environment(executable, resources, mode=ENDLESS, loadout="agent", catalog="full49") as env:
+        obs, saved = restore(folder, env, compatibility(env, env.hello()), memory, uuid4().hex,
+                             time.monotonic() + 60, import_log=imported)
+        check(equal(obs, env.observe()) and equal(memory.context(), imported["memory"]),
+              "Inspection disagrees with restored state")
+    print(json.dumps(dict(id=saved["id"], phase=obs["phase"], stage=obs["survival_stage"],
+                          flags=obs["wave"]["flags_completed"], tick=obs["tick"], revision=obs["revision"],
+                          plants=len(obs["plants"]), sun=obs["sun"], plan_stage=memory.plan_stage,
+                          preview=memory.preview["enemy_preview"], warnings=imported["warnings"])))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--handoff-only", action="store_true", help="Only run the late-plan regression")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--handoff-only", action="store_true", help="Only run the late-plan regression")
+    mode.add_argument("--inspect", type=Path, metavar="EXECUTABLE", help="Load, observe and close an existing bundle")
+    parser.add_argument("--resources", type=Path, default=Path("assets"))
     args = parser.parse_args()
-    args.directory.mkdir(parents=True, exist_ok=False)
-    if not args.handoff_only:
-        native(args.directory / "native")
-    simulated(args.directory)
+    if args.inspect:
+        inspect_checkpoint(args.directory, args.inspect, args.resources)
+    else:
+        args.directory.mkdir(parents=True, exist_ok=False)
+        if not args.handoff_only:
+            native(args.directory / "native")
+        simulated(args.directory)

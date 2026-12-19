@@ -53,6 +53,7 @@ class EpisodeResult:
     model_retries: int = 0
     model_errors: dict = field(default_factory=dict)
     token_usage: dict = field(default_factory=dict)
+    checkpoint_warnings: list = field(default_factory=list)
 
     def count_call(self, call):
         self.model_calls += 1
@@ -85,6 +86,25 @@ def agent_deadline(deadline):
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, previous)
+
+
+class CheckpointError(Exception):
+    def __init__(self, operation, cause):
+        self.reason = f"checkpoint_{operation}_error"
+        super().__init__(str(cause))
+
+
+@contextmanager
+def checkpoint_operation(operation):
+    """Keep transport and budget failures distinct from local bundle and native failures."""
+    try:
+        yield
+    except (TimeoutError, ConnectionError):
+        raise
+    except (checkpoints.ValidationError, KeyError, TypeError, ValueError) as error:
+        raise CheckpointError("validation", error) from error
+    except (OSError, CommandError, RuntimeError) as error:
+        raise CheckpointError(operation, error) from error
 
 
 class Runner:
@@ -158,13 +178,20 @@ class Runner:
             deadline = started + self.budgets.max_seconds
             self._parent = None
             if checkpoint_info:
-                self._compat = checkpoints.compatibility(self.env, hello)
+                with checkpoint_operation("validation"):
+                    self._compat = checkpoints.compatibility(self.env, hello)
             if self.resume_checkpoint:
                 with agent_deadline(deadline):
                     self.agent.reset(index)
-                obs, self._parent = checkpoints.restore(self.resume_checkpoint, self.env, self._compat,
-                                                        self.agent.stage_memory, result.run_id, deadline)
-                checkpoint_info["resumed_from"] = self._parent
+                imported = {}
+                with checkpoint_operation("load"):
+                    obs, self._parent = checkpoints.restore(
+                        self.resume_checkpoint, self.env, self._compat, self.agent.stage_memory,
+                        result.run_id, deadline, import_log=imported)
+                checkpoint_info.update(resumed_from=self._parent, checkpoint_import=imported)
+                if imported["warnings"]:
+                    result.checkpoint_warnings.append(dict(operation="load", id=self._parent["id"],
+                                                           warnings=imported["warnings"]))
             else:
                 obs = self.env.reset(deadline=deadline)
             result.episode_id = obs["episode_id"]
@@ -176,6 +203,8 @@ class Runner:
                 if set_deadline:
                     set_deadline(deadline)
             self._play(obs, result, deadline, hello["max_step_ticks"])
+        except CheckpointError as error:
+            result.outcome, result.reason, result.detail = "error", error.reason, str(error)
         except KeyboardInterrupt:
             result.reason = "keyboard_interrupt"
         except AgentLimit as limit:
@@ -279,9 +308,13 @@ class Runner:
             # Publish a newly confirmed handoff before flag_limit or any next decision.
             if self.checkpoint_dir and obs["phase"] == "seed_selection":
                 started = deadline - self.budgets.max_seconds
-                saved = checkpoints.save(self.checkpoint_dir, self.env, self._compat, obs,
-                                         self.agent.stage_memory, result, start_flags, self._parent,
-                                         started, deadline)
+                with checkpoint_operation("save"):
+                    saved = checkpoints.save(self.checkpoint_dir, self.env, self._compat, obs,
+                                             self.agent.stage_memory, result, start_flags, self._parent,
+                                             started, deadline)
+                if saved["manifest"].get("warnings"):
+                    result.checkpoint_warnings.append(dict(operation="save", id=saved["id"],
+                                                           warnings=saved["manifest"]["warnings"]))
                 self._record("checkpoint_saved", result, checkpoint=saved,
                              episode_elapsed_s=time.monotonic()-started)
             if obs["terminal"]["done"]:

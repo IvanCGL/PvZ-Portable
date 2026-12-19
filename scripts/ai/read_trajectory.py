@@ -565,6 +565,43 @@ def check_call(row, state, config, plan=None, preview=None, plan_stage=None):
     return list(choices.values()), choices[output["choice"]], output["n_ticks"]
 
 
+PLAN_WARNINGS = {"plan_missing", "plan_invalid", "plan_stage_invalid", "plan_episode_mismatch"}
+
+
+def imported_memory(start):
+    """Old logs only contain the source receipt. New logs also report the actual import."""
+    if "checkpoint_import" in start:
+        return start["checkpoint_import"]["memory"]
+    return start["resumed_from"]["memory"]
+
+
+def check_import(start, stored, preview, source_preview):
+    # Independently check the import, including the difference between an unknown
+    # preview and a known empty one. Never infer that the model saw it before a call.
+    cached = stored if isinstance(stored, dict) else {}
+    prior = cached.get("prior_plan")
+    issues = []
+    if prior is None:
+        issues.append("plan_missing")
+    elif not isinstance(prior, dict) or set(prior) != {"stage", "intent"}:
+        issues.append("plan_invalid")
+    elif type(prior["stage"]) is not int or not 0 <= prior["stage"] <= preview["stage"]:
+        issues.append("plan_stage_invalid")
+    else:
+        try:
+            check_stage_update(prior["intent"], True)
+        except ValueError:
+            issues.append("plan_invalid")
+    if issues:
+        prior = None
+    if not equal(cached.get("seen_preview"), source_preview):
+        issues.append("preview_rebuilt")
+    expected = dict(seen_preview=preview, prior_plan=prior)
+    check(equal(start["checkpoint_import"], dict(memory=expected, warnings=issues)),
+          "Incorrect checkpoint import or missing warning")
+    return prior
+
+
 def checkpoint_proof(receipt, state, start, *, restoring):
     """Verify the public projection without loading native state or trusting the controller."""
     def fingerprint(value):
@@ -605,10 +642,16 @@ def checkpoint_proof(receipt, state, start, *, restoring):
           and equal(manifest["boundary"], dict(episode_id=old, tick=state["tick"], revision=state["revision"],
                     flags=state["wave"]["flags_completed"], stage=state["survival_stage"])),
           "Unexpected saved boundary")
+    controller = dict(observation=original(state))
+    if "memory" in receipt:
+        controller["memory"] = receipt["memory"]
+    check(fingerprint(controller) == manifest["sha256"]["controller.json"], "Checkpoint state or memory mismatch")
+    preview = preview_at(state, None)
+    if restoring and "checkpoint_import" in start:
+        return check_import(start, receipt.get("memory"), preview, original(preview))
+    # Published memory and pre-022B imports must already be usable.
     memory = receipt["memory"]
-    check(fingerprint(dict(observation=original(state), memory=memory)) == manifest["sha256"]["controller.json"]
-          and equal(memory["seen_preview"], original(preview_at(state, None))),
-          "Checkpoint state or memory mismatch")
+    check(equal(memory["seen_preview"], original(preview)), "Checkpoint preview mismatch")
     prior = memory["prior_plan"]
     if prior is not None:
         check_stage_update(prior["intent"], True)
@@ -634,9 +677,11 @@ def read_episodes(lines):
             start = row
             state = row["initial"]
             restored = row.get("resumed_from")
+            check("checkpoint_import" not in row or restored, "Import without source receipt")
             settings = row.get("checkpointing", {})
             autosave = settings.get("autosave", False)
             awaiting_save = False
+            checkpoint_warnings = []
             check(not state or bool(restored) == settings.get("restore_requested", False),
                   "Missing restore evidence")
             if state is not None:
@@ -691,6 +736,9 @@ def read_episodes(lines):
             check(not settings or staged, "Checkpoint requires stage memory")
             if restored:
                 prior = checkpoint_proof(restored, state, start, restoring=True)
+                if start.get("checkpoint_import", {}).get("warnings"):
+                    checkpoint_warnings.append(dict(operation="load", id=restored["id"],
+                                                    warnings=start["checkpoint_import"]["warnings"]))
                 preview = preview_at(state, None)
                 if prior:
                     plan, plan_stage = prior["intent"], prior["stage"]
@@ -708,9 +756,19 @@ def read_episodes(lines):
             check(awaiting_save and not pending and not accepted, "Unexpected checkpoint")
             receipt = row["checkpoint"]
             prior = checkpoint_proof(receipt, state, start, restoring=False)
+            manifest = receipt["manifest"]
+            issues = manifest.get("warnings", [])
+            check(isinstance(issues, list)
+                  and all(isinstance(code, str) and code in PLAN_WARNINGS | {"preview_rebuilt"} for code in issues)
+                  and issues.count("preview_rebuilt") <= 1 and len(issues) - issues.count("preview_rebuilt") <= 1,
+                  "Invalid checkpoint warnings")
+            if issues:
+                checkpoint_warnings.append(dict(operation="save", id=receipt["id"], warnings=issues))
+            if PLAN_WARNINGS.intersection(issues):
+                check(prior is None, "Discarded plan was saved")
+                plan = plan_stage = None
             check(equal(prior, None if plan is None else dict(stage=plan_stage, intent=plan))
                   and equal(receipt["memory"]["seen_preview"], preview), "Saved unconfirmed memory")
-            manifest = receipt["manifest"]
             history = [] if not restored else restored["manifest"]["history"] + [dict(
                 id=restored["id"], run_id=restored["manifest"]["run_id"], spent=restored["manifest"]["spent"])]
             spent = manifest["spent"]
@@ -825,6 +883,8 @@ def read_episodes(lines):
             check((result["run_id"], result["episode_index"], result["episode_id"]) == active
                   and (result["steps"], result["ticks"], result["decisions"], result["decision_ns"])
                   == (steps, ticks, decisions, decision_ns), "Incorrect episode totals")
+            check(equal(result.get("checkpoint_warnings", []), checkpoint_warnings),
+                  "Checkpoint warnings differ from receipts")
             check(not awaiting_save or result["outcome"] == "error"
                   or result["reason"] in ("timeout", "wall_limit", "keyboard_interrupt"),
                   "Checkpoint missing at stop")
@@ -858,11 +918,12 @@ def verify_bundles(path, directory):
                 continue
             folder = directory / receipt["id"]
             files = receipt["manifest"]["sha256"]
-            check(not folder.is_symlink() and {p.name for p in folder.iterdir()} == set(files) | {"manifest.json"},
-                  "Missing or unexpected bundle file")
+            check(not folder.is_symlink() and folder.is_dir()
+                  and set(files) == {"boundary.v4", "handoff.cbor", "controller.json"},
+                  "Invalid bundle directory or manifest")
             for name, digest in {**files, "manifest.json": receipt["id"]}.items():
                 file = folder / name
-                check(file.is_file() and not file.is_symlink()
+                check(not file.is_symlink() and file.is_file() and file.stat().st_size > 0
                       and sha256(file.read_bytes()).hexdigest() == digest, "Damaged " + name)
 
 
