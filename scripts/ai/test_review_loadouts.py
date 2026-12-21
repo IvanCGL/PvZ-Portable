@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith("022"):
+            if not run["task"].startswith(("022", "023")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -71,14 +71,15 @@ class ReviewTests(unittest.TestCase):
             for receipt in trace["saves"]:
                 frame = run["frames"][receipt["frame"]]
                 self.assertEqual(receipt["boundary"]["revision"], frame["revision"])
-                self.assertIn("保存检查点", frame["labels"])
+                self.assertIn("保存成功（记忆警告）" if receipt.get("warnings") else "保存检查点", frame["labels"])
                 sources[receipt["id"]] = run, frame
             parent = trace["parent"]
             if parent:
-                self.assertEqual(trace.get("save_error"), "Invalid committed plan stage")
-                self.assertEqual(trace["saves"], [])
-                self.assertEqual(run["result"]["outcome"], "error")
-                self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+                if run["task"] == "022 · 恢复段":
+                    self.assertEqual(trace.get("save_error"), "Invalid committed plan stage")
+                    self.assertEqual(trace["saves"], [])
+                    self.assertEqual(run["result"]["outcome"], "error")
+                    self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
                 original, boundary = sources[parent["id"]]
                 self.assertEqual(parent["run_id"], original["run_id"])
                 self.assertNotEqual(run["episode_id"], original["episode_id"])
@@ -89,8 +90,27 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(run["stage_memory"]["imported"]["intent"] if run["stage_memory"]["imported"]
                                  else None, original["stage_memory"]["changes"][-1]["intent"])
 
+    def test_resume_actions_and_saves(self):
+        run = self.data["runs"][0]
+        self.assertTrue(run["task"].startswith("023"))
+        trace, result = run["continuation"], run["result"]
+        self.assertEqual((trace["start_flags"], run["evaluation_flag_cap"]), (2, 10))
+        self.assertTrue(trace["parent"])
+        first = previous = run["frames"][0]
+        for frame in run["frames"]:
+            steps = frame["confirmed"]
+            self.assertEqual([s["step"] for s in steps], list(range(
+                previous["revision"] - first["revision"] + 1, frame["revision"] - first["revision"] + 1)))
+            self.assertEqual(sum(s["ticks"] for s in steps), frame["tick"] - previous["tick"])
+            previous = frame
+        self.assertEqual(previous["revision"] - first["revision"], result["steps"])
+        if result["reason"] == "flag_limit":
+            self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], [4, 6, 8, 10])
+            self.assertFalse(previous["terminal"]["done"])
+            self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+
     def test_confirmed_stage_memory(self):
-        run, *older = [r for r in self.data["runs"] if not r["task"].startswith("022")]
+        run, *older = [r for r in self.data["runs"] if "continuation" not in r]
         self.assertEqual((run["task"], run["controller"], run["engineering"]), ("021", "model", None))
         self.assertTrue(all("stage_memory" not in r for r in older))
         memory, frames = run["stage_memory"], run["frames"]
@@ -210,6 +230,7 @@ class ReviewTests(unittest.TestCase):
                 lines.update((d["line"], d["confirmed_line"]))
             digest = sha256()
             source = {}
+            confirmed = [item for f in run["frames"] for item in f.get("confirmed", [])]
             confirmations, placements, updates = [], [], []
             offered = 0
             with path.open("rb") as stream:
@@ -221,8 +242,19 @@ class ReviewTests(unittest.TestCase):
                             proposal = record["plan_proposed"]
                         if record["kind"] == "decision":
                             action = record["action"]
+                            before = record["before"]
                             offered += int(any(a["type"] == "shovel" for a in record["legal_actions"]))
                         if record["kind"] == "transition":
+                            if confirmed:
+                                item = confirmed[record["index"] - 1]
+                                self.assertEqual((item["type"], item["ticks"]), (action["type"], record["executed_ticks"]))
+                                if item["type"] == "plant":
+                                    event, = record["events"]
+                                    self.assertEqual((item["seed"], item["cost"], item["row"], item["col"]),
+                                                     (label(event), event["cost_sun"], action["row"], action["col"]))
+                                elif item["type"] == "collect_sun":
+                                    sun, = (s for s in before["collectible_sun"] if s["id"] == action["id"])
+                                    self.assertEqual(item["value"], sun["value_sun"])
                             update = record.get("plan_resolution")
                             if update and update["committed"]:
                                 updates.append((n, update["call"], proposal if update["operation"] == "replace" else None))
@@ -252,6 +284,8 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(deck["order"], [label(p) for p in bank])
             for frame in run["frames"]:
                 obs = states[frame["line"]]
+                if "uncollected" in frame:
+                    self.assertEqual(frame["uncollected"], sum(s["value_sun"] for s in obs["collectible_sun"]))
                 if "plant_action" in frame:
                     plant = frame["plant_action"]
                     self.assertEqual(source[plant["line"]]["action"], dict(type="plant", row=plant["row"],

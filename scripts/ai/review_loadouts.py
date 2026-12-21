@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("023 · 两旗续玩", "task023/game.jsonl"),
     ("022 · 恢复段", "task022/resumed.jsonl"),
     ("022 · 源局", "task022/source.jsonl"),
     ("021", "task021/game.jsonl"),
@@ -119,12 +120,19 @@ def extract(path, task):
     held_cells = set()
     changes, preview_calls = [], {}
     saved = []
+    # Keep new action receipts between snapshots without duplicating full boards.
+    continuation = task.startswith("023")
+    confirmed = []
 
     def save(label):
         if frames and frames[-1]["line"] == line:
             frames[-1]["labels"].append(label)
         else:
             frames.append(frame(obs, line, label, deck_index))
+            if continuation:
+                frames[-1].update(confirmed=confirmed.copy(),
+                                  uncollected=sum(s["value_sun"] for s in obs["collectible_sun"]))
+                confirmed.clear()
 
     with path.open("rb") as stream:
         for number, raw in enumerate(stream, 1):
@@ -155,6 +163,10 @@ def extract(path, task):
                         check(endless and official == (task == "019"), "Unexpected Task 019 source")
                 staged = "stage_planning" in start["config"]
                 origin = start.get("resumed_from")
+                if continuation:
+                    check(staged and endless and full(obs) and official and origin
+                          and start["checkpointing"]["autosave"] and obs["wave"]["flags_completed"] == 2
+                          and start["budgets"]["evaluation_flag_cap"] == 10, "Unexpected Task 023 source")
                 if task.startswith("022"):
                     check(staged and endless and full(obs) and official and "checkpointing" in start
                           and bool(origin) == (task == "022 · 恢复段"), "Unexpected Task 022 source")
@@ -369,6 +381,23 @@ def extract(path, task):
                     flags = new["wave"]["flags_completed"]
                     if new["phase"] == "playing" and flags > max(1, obs["wave"]["flags_completed"]):
                         annotations.append(f"守住第 {flags} 旗")
+                if continuation:
+                    item = dict(step=row["index"], type=action["type"], ticks=row["executed_ticks"])
+                    if action["type"] == "plant":
+                        item.update(seed=seed, row=action["row"], col=action["col"], cost=placement["cost_sun"])
+                        if seed == "blover" and used[seed] == 1:
+                            save("本阶段首次三叶草前")
+                            annotations.append("三叶草种下后")
+                    elif action["type"] == "collect_sun":
+                        sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
+                        item.update(value=sun["value_sun"])
+                    elif action["type"] == "shovel":
+                        item.update(seed=event["seed"], row=event["row"], col=event["col"])
+                    elif action["type"] == "fire_cob":
+                        item.update(row=action["row"], col=action["col"], result=row["events"][0]["type"])
+                    confirmed.append(item)
+                    if new["wave"]["flags_completed"] > obs["wave"]["flags_completed"]:
+                        annotations.append(f"累计 {new['wave']['flags_completed']} 旗")
                 obs, line = new, number
                 for key in highlights:
                     if key not in seen:
@@ -488,7 +517,7 @@ def extract(path, task):
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith(("018", "019", "020", "021", "022")) or (root / name).exists()])
+                      if not task.startswith(("018", "019", "020", "021", "022", "023")) or (root / name).exists()])
 
 
 def dump(data):

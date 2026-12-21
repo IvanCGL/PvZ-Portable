@@ -98,6 +98,9 @@ input[type=range]{min-width:56px;flex:1;width:100%;accent-color:var(--green)}
 .layer.empty{background:#f7f8f6;color:#819087}
 .hint{font-size:12px;line-height:1.65;color:var(--soft)}
 #deckWrap{margin-top:16px}
+#actions{margin-top:12px;font-size:13px;line-height:1.7}
+#actions summary{color:var(--green);font-weight:600}
+#steps{margin-top:6px;max-height:190px;overflow:auto;font-variant-numeric:tabular-nums}
 .deckHead{flex-wrap:wrap;gap:6px}
 .cards{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:7px;margin:12px 0}
 .card{display:grid;padding:8px 8px 10px;gap:5px;background:#f6f8f4;border:1px solid #e3e9df;border-radius:9px}
@@ -193,6 +196,10 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
       </div>
     </section>
   </div>
+  <details class="box" id="actions" hidden>
+    <summary id="stepRange"></summary>
+    <div id="steps"></div>
+  </details>
   <section class="box" id="deckWrap">
     <div class="deckHead"><h2 id="deckTitle"></h2><small id="deckNote"></small></div>
     <div id="street"></div>
@@ -380,7 +387,9 @@ function chooseRun(i){
   $("stages").replaceChildren();
   if(endless(run))run.frames.forEach((f,j)=>{
     if(f.phase!=="seed_selection")return;
-    const b=node($("stages"),"button",f.stage?flags(run,f)+"后":"初选");
+    const saved=cp?.saves.some(s=>s.frame===j);
+    const suffix=saved?" · 已保存":j===0&&cp?.parent?" · 恢复起点":"后";
+    const b=node($("stages"),"button",f.stage?flags(run,f)+suffix:"初选");
     b.dataset.stage=f.stage;b.onclick=()=>show(j);
   });
   const memory=run.stage_memory, jump=$("planJump");
@@ -422,6 +431,29 @@ function drawShovels(){
     }
   });
 }
+function drawActions(f){
+  const items=f.confirmed, list=$("steps");
+  list.replaceChildren();
+  $("actions").hidden=!items?.length;
+  if(!items?.length)return;
+  const range=items.length===1?items[0].step:items[0].step+"–"+items.at(-1).step;
+  txt("stepRange","自上一快照起 · 已确认第 "+range+" 步（本段编号）");
+  for(const a of items){
+    const pos=a.row==null?"":" ("+a.row+","+a.col+")";
+    let text;
+    switch(a.type){
+      case "plant":text="种植 "+nameOf(a.seed)+pos+" · 花费 "+a.cost;break;
+      case "collect_sun":text="收取 "+a.value+" 阳光";break;
+      case "shovel":text="铲除 "+nameOf(a.seed)+pos;break;
+      case "fire_cob":text=(a.result==="cob_fired"?"玉米炮发射":"玉米炮取消瞄准")+pos;break;
+      case "select_seeds":text="确认十卡";break;
+      case "wait":text="等待";break;
+      default:text=a.type;
+    }
+    node(list,"div","#"+a.step+"　"+text+"　·　"+a.ticks+" ticks");
+  }
+  list.scrollTop=0;
+}
 function show(j,target){
   index=Math.max(0,Math.min(+j,run.frames.length-1));
   const f=run.frames[index];
@@ -432,7 +464,7 @@ function show(j,target){
   txt("position",(index+1)+" / "+run.frames.length);
   txt("phase",phases[f.phase]);
   txt("balance","余额 "+pretty(f.sun.balance));
-  txt("pending","在途 "+pretty(f.sun.pending));
+  txt("pending","在途 "+pretty(f.sun.pending)+(f.uncollected==null?"":" · 场上未收 "+pretty(f.uncollected)));
   txt("funds",pretty(f.sun.balance+f.sun.pending));
   txt("countLabel",f.working_count!=null?"可工作植物":"在场植物");
   txt("count",f.working_count??f.plants.length);
@@ -446,6 +478,7 @@ function show(j,target){
   const focus=target || run.shovels?.find(d=>d.after_frame===index || d.before_frame===index)?.event || f.cannon_event || f.plant_action || f.held?.[0];
   if(focus)activeCell=focus.row*9+focus.col;
   drawBoard(f);
+  drawActions(f);
   const d=run.decks[f.choice_index ?? f.deck_index];
   drawDeck(f,d);
   drawIntel(f,d);
