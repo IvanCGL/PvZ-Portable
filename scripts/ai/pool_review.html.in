@@ -600,6 +600,14 @@ function drawIntel(f,d){
   rows.replaceChildren();street.replaceChildren();box.hidden=!f.zombies;
   if(!f.zombies)return;
   function line(label,text){const item=node(street,"div");node(item,"b",label);node(item,"span",text)}
+  const tracked=run.continuation?.tracked_cannon;
+  if(tracked){
+    const active=type=>f.plants.filter(p=>p[3]===type&&f.plant_state[p[5]].working).length;
+    line("可工作生产株","向日葵 "+active("sunflower")+" · 双子向日葵 "+active("twin_sunflower"));
+    const original=f.plants.find(p=>p[5]===tracked);
+    line("十旗水路炮","(3,3) · "+(original?pretty(original[4])+" HP":
+      f.plant_state[tracked]?"原实体已离格":"原实体已离场"));
+  }
   const preview=f.phase==="seed_selection"?f.enemy_preview:
     run.stage_memory&&d?.stage!==f.stage?null:d?.enemy_preview;
   line("选卡街头预览",previewText(preview));

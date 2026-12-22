@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("024 · 十旗续玩", "task024/game.jsonl"),
     ("023 · 两旗续玩", "task023/game.jsonl"),
     ("022 · 恢复段", "task022/resumed.jsonl"),
     ("022 · 源局", "task022/source.jsonl"),
@@ -121,7 +122,8 @@ def extract(path, task):
     changes, preview_calls = [], {}
     saved = []
     # Keep new action receipts between snapshots without duplicating full boards.
-    continuation = task.startswith("023")
+    continuation = {"023": (2, 10), "024": (10, 20)}.get(task[:3])
+    tracked_cannon = None
     confirmed = []
 
     def save(label):
@@ -165,8 +167,13 @@ def extract(path, task):
                 origin = start.get("resumed_from")
                 if continuation:
                     check(staged and endless and full(obs) and official and origin
-                          and start["checkpointing"]["autosave"] and obs["wave"]["flags_completed"] == 2
-                          and start["budgets"]["evaluation_flag_cap"] == 10, "Unexpected Task 023 source")
+                          and start["checkpointing"]["autosave"] and
+                          (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
+                          f"Unexpected source for {task}")
+                if task.startswith("024"):
+                    tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
+                    check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
+                              for p in obs["plants"]), "Missing original pool cannon")
                 if task.startswith("022"):
                     check(staged and endless and full(obs) and official and "checkpointing" in start
                           and bool(origin) == (task == "022 · 恢复段"), "Unexpected Task 022 source")
@@ -291,6 +298,17 @@ def extract(path, task):
                             if z["id"] == water_bucket and z["state"] == "dying":
                                 highlights.append("water_dying")
                     lost, hurt, mowers = combat_changes(obs, new, action)
+                    if tracked_cannon:
+                        if any(p["type"] in ("sunflower", "twin_sunflower") for p in lost):
+                            save("向日葵损失前")
+                            annotations.append("向日葵损失后")
+                        if any(p["id"] == tracked_cannon for p in lost + hurt):
+                            save("原水路炮变化前")
+                            annotations.append("原水路炮变化后")
+                        for p in lost:
+                            if p["type"] == "cob_cannon":
+                                save(f"玉米炮 ({p['row']},{p['col']}) 离场前")
+                                annotations.append(f"第 {row['index']} 步 · 玉米炮离场或压扁")
                     if "loss" not in seen and lost:
                         save("before_loss")
                         highlights.append("loss")
@@ -388,6 +406,8 @@ def extract(path, task):
                         if seed == "blover" and used[seed] == 1:
                             save("本阶段首次三叶草前")
                             annotations.append("三叶草种下后")
+                        if tracked_cannon and seed == "cob_cannon":
+                            annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
                         item.update(value=sun["value_sun"])
@@ -491,6 +511,8 @@ def extract(path, task):
                 frames[0]["labels"].append("载入成功（记忆警告）")
         extra["continuation"] = dict(parent=parent, saves=saved, start_flags=flags,
                                      added_flags=obs["wave"]["flags_completed"] - flags)
+        if tracked_cannon:
+            extra["continuation"]["tracked_cannon"] = tracked_cannon
         # Preserve the original Task 022 rejection without embedding arbitrary exception text.
         if (result["outcome"] == "error" and result["detail"] == "Invalid committed plan stage"
                 and start["checkpointing"]["autosave"] and obs["phase"] == "seed_selection"):
@@ -517,7 +539,7 @@ def extract(path, task):
 def collect(root, sources=SOURCES):
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith(("018", "019", "020", "021", "022", "023")) or (root / name).exists()])
+                      if not task.startswith(("018", "019", "020", "021", "022", "023", "024")) or (root / name).exists()])
 
 
 def dump(data):

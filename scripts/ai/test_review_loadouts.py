@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023")):
+            if not run["task"].startswith(("022", "023", "024")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -91,10 +91,16 @@ class ReviewTests(unittest.TestCase):
                                  else None, original["stage_memory"]["changes"][-1]["intent"])
 
     def test_resume_actions_and_saves(self):
-        run = self.data["runs"][0]
-        self.assertTrue(run["task"].startswith("023"))
+        runs = {r["task"][:3]: r for r in self.data["runs"]}
+        self.check_resume(runs["023"], 2, 10)
+        self.check_resume(runs["024"], 10, 20)
+        first = runs["024"]["frames"][0]
+        cannon = runs["024"]["continuation"]["tracked_cannon"]
+        self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
+
+    def check_resume(self, run, start, cap):
         trace, result = run["continuation"], run["result"]
-        self.assertEqual((trace["start_flags"], run["evaluation_flag_cap"]), (2, 10))
+        self.assertEqual((trace["start_flags"], run["evaluation_flag_cap"]), (start, cap))
         self.assertTrue(trace["parent"])
         first = previous = run["frames"][0]
         for frame in run["frames"]:
@@ -105,7 +111,7 @@ class ReviewTests(unittest.TestCase):
             previous = frame
         self.assertEqual(previous["revision"] - first["revision"], result["steps"])
         if result["reason"] == "flag_limit":
-            self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], [4, 6, 8, 10])
+            self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], list(range(start + 2, cap + 1, 2)))
             self.assertFalse(previous["terminal"]["done"])
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
