@@ -233,7 +233,7 @@ const outcome = {won:"原生胜利",lost:"原生战败",error:"技术错误",int
 const memoryWarnings = {plan_missing:"无可用计划",plan_invalid:"计划格式无效，已清空",
   plan_stage_invalid:"计划来源阶段异常，已清空",plan_episode_mismatch:"计划属于其他局，已清空",
   preview_rebuilt:"已按当前选卡界面重建预告"};
-const reasons = {checkpoint_validation_error:"检查点校验失败",checkpoint_save_error:"检查点写入失败",
+const reasons = {api_timeout:"模型调用超时",checkpoint_validation_error:"检查点校验失败",checkpoint_save_error:"检查点写入失败",
   checkpoint_load_error:"检查点加载失败",flag_limit:"评估旗数上限",cli_version:"版本错误",terminal:"原生终局",winter_verified:"冰西瓜验证完成",wall_limit:"时间上限",tick_limit:"推进上限",decision_limit:"决策上限",call_limit:"调用上限"};
 const tags = {initial:"初始",selection:"选卡",starting:"确认卡组",entry:"首次入场",before:"交接前",handoff:"交接开始",after:"交接后",plant:"本阶段首次种植",stack:"三层共存",winter:"冰西瓜入场",settling:"结算",last:"最后确认状态"};
 const phases = {seed_selection:"选卡中",starting:"入场中",playing:"战斗中",stage_transition:"阶段交接",finishing:"结算中",won:"胜利",lost:"战败"};
@@ -332,6 +332,11 @@ function chooseRun(i){
   if(cp){
     notes.push("起点 "+cp.start_flags+" 旗，本段新增 "+cp.added_flags+" 旗，累计 "+flags(run)+"。");
     if(cp.parent)notes.push("从 "+cp.parent.id.slice(0,12)+"… 载入，本段单独计数。");
+    if(result.reason==="api_timeout"){
+      const saved=cp.saves.at(-1);
+      notes.push("第 "+result.model_calls+" 次模型调用超时。最后确认第 "+result.steps+" 步。"+
+        (saved?"最新存档在 "+saved.boundary.flags+" 旗。":"本段没有新存档。"));
+    }
     function warn(label,entry){
       if(entry?.warnings?.length)notes.push(label+"成功，记忆警告 · "+entry.warnings.map(k=>memoryWarnings[k]||k).join("、")+"。");
     }
@@ -602,8 +607,10 @@ function drawIntel(f,d){
   function line(label,text){const item=node(street,"div");node(item,"b",label);node(item,"span",text)}
   const tracked=run.continuation?.tracked_cannon;
   if(tracked){
-    const active=type=>f.plants.filter(p=>p[3]===type&&f.plant_state[p[5]].working).length;
+    // One cannon occupies two cells. Count working entities, not cells.
+    const active=type=>new Set(f.plants.filter(p=>p[3]===type&&f.plant_state[p[5]].working).map(p=>p[5])).size;
     line("可工作生产株","向日葵 "+active("sunflower")+" · 双子向日葵 "+active("twin_sunflower"));
+    line("实际防线","玉米炮 "+active("cob_cannon")+" 门 · 高坚果 "+active("tall_nut")+" 株 · 地刺王 "+active("spikerock")+" 株");
     const original=f.plants.find(p=>p[5]===tracked);
     line("十旗水路炮","(3,3) · "+(original?pretty(original[4])+" HP":
       f.plant_state[tracked]?"原实体已离格":"原实体已离场"));

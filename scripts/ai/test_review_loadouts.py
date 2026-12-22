@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024")):
+            if not run["task"].startswith(("022", "023", "024", "025")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -94,9 +94,11 @@ class ReviewTests(unittest.TestCase):
         runs = {r["task"][:3]: r for r in self.data["runs"]}
         self.check_resume(runs["023"], 2, 10)
         self.check_resume(runs["024"], 10, 20)
-        first = runs["024"]["frames"][0]
-        cannon = runs["024"]["continuation"]["tracked_cannon"]
-        self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
+        self.check_resume(runs["025"], 20, 30)
+        for task in ("024", "025"):
+            first = runs[task]["frames"][0]
+            cannon = runs[task]["continuation"]["tracked_cannon"]
+            self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
 
     def check_resume(self, run, start, cap):
         trace, result = run["continuation"], run["result"]
@@ -114,6 +116,17 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], list(range(start + 2, cap + 1, 2)))
             self.assertFalse(previous["terminal"]["done"])
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+
+    def test_timeout_keeps_last_confirmation(self):
+        run = next(r for r in self.data["runs"] if r["task"].startswith("025"))
+        result = run["result"]
+        self.assertEqual((result["outcome"], result["reason"]), ("error", "api_timeout"))
+        self.assertEqual(result["model_calls"], result["steps"] + 1)
+        self.assertEqual(run["cli_notice_calls"], [result["model_calls"]])
+        self.assertEqual([s["boundary"]["flags"] for s in run["continuation"]["saves"]], [22, 24])
+        last = run["frames"][-1]
+        self.assertEqual((last["phase"], last["wave"]["flags_completed"]), ("playing", 25))
+        self.assertFalse(last["terminal"]["done"])
 
     def test_confirmed_stage_memory(self):
         run, *older = [r for r in self.data["runs"] if "continuation" not in r]

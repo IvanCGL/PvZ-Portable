@@ -9,11 +9,12 @@ from pathlib import Path
 
 from read_trajectory import (HARD, ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, read_episodes,
                              label as card_name, full, imported_memory)
-from summarize_survival import UPGRADES, combat_changes, prices
+from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("025 · 二十旗续玩", "task025/game.jsonl"),
     ("024 · 十旗续玩", "task024/game.jsonl"),
     ("023 · 两旗续玩", "task023/game.jsonl"),
     ("022 · 恢复段", "task022/resumed.jsonl"),
@@ -37,6 +38,7 @@ SOURCES = (
     ("016 · 02", "task016/engineering-2.jsonl"),
     ("015", "task015/game.jsonl"),
 )
+CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -122,7 +124,7 @@ def extract(path, task):
     changes, preview_calls = [], {}
     saved = []
     # Keep new action receipts between snapshots without duplicating full boards.
-    continuation = {"023": (2, 10), "024": (10, 20)}.get(task[:3])
+    continuation = CONTINUATIONS.get(task[:3])
     tracked_cannon = None
     confirmed = []
 
@@ -170,7 +172,7 @@ def extract(path, task):
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
-                if task.startswith("024"):
+                if task.startswith(("024", "025")):
                     tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
                     check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
                               for p in obs["plants"]), "Missing original pool cannon")
@@ -197,7 +199,7 @@ def extract(path, task):
                 if issues:
                     saved[-1]["warnings"] = issues
             elif row["kind"] == "model_call":
-                if row.get("cli_diagnostics"):
+                if has_cli_notice(row):
                     notice_calls.append(row["call"])
                 if staged:
                     proposed = row["plan_proposed"]
@@ -408,6 +410,8 @@ def extract(path, task):
                             annotations.append("三叶草种下后")
                         if tracked_cannon and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
+                        if task.startswith("025") and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                            annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
                         item.update(value=sun["value_sun"])
@@ -537,9 +541,10 @@ def extract(path, task):
 
 
 def collect(root, sources=SOURCES):
+    optional = ("018", "019", "020", "021", "022", *CONTINUATIONS)
     return dict(format=FORMAT, plant_columns=COLUMNS,
                 runs=[extract(root / name, task) for task, name in sources
-                      if not task.startswith(("018", "019", "020", "021", "022", "023", "024")) or (root / name).exists()])
+                      if not task.startswith(optional) or (root / name).exists()])
 
 
 def dump(data):

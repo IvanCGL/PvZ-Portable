@@ -13,6 +13,11 @@ from read_trajectory import (ENDLESS, PLAN_WARNINGS, TWO_FLAGS, SURVIVAL_MODES, 
 from pvz_ai.llm_prompt import build_input
 
 
+def has_cli_notice(call):
+    # Failed calls can carry reconnect notices only in the structured error.
+    return bool(call.get("cli_diagnostics") or (call.get("error_details") or {}).get("notices"))
+
+
 def living(obs):
     """Lineup counts exclude disabled plants even if the entity is still on screen."""
     return (p for p in obs["plants"] if p.get("working", p["state"] != "squished"))
@@ -205,7 +210,7 @@ def summarize(path, details=False):
                         field = measured.setdefault(key, dict(calls=0, subtotal=0))
                         field["calls"] += 1
                         field["subtotal"] += amount
-                if row.get("cli_diagnostics"):
+                if has_cli_notice(row):
                     report.setdefault("notice_calls", []).append(row["call"])
                 if row["error"]:
                     report.setdefault("failures", []).append(dict(call=row["call"], tick=obs["tick"],
