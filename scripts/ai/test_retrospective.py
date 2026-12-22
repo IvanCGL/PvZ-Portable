@@ -1,0 +1,98 @@
+"""Offline retrospective checks. Never launch a game or the real CLI."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+import retrospective as review
+from test_codex_cli import events
+
+
+class RetrospectiveTests(TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.project = Path(temp.name).resolve()
+        self.guide = self.project / review.GUIDE
+        self.guide.parent.mkdir(parents=True)
+        self.guide.write_bytes((review.cli.PROJECT / review.GUIDE).read_bytes())
+        self.folder = self.project / "logs/first"
+        self.data = dict(scope=dict(first_step=9, last_step=10), steps=[[9], [10]])
+        for name in ("PROJECT", "check_runtime", "command", "run"):
+            mock = patch.object(review.cli, name, self.project) if name == "PROJECT" else patch.object(review.cli, name)
+            mock.start()
+            self.addCleanup(mock.stop)
+        review.cli.check_runtime.return_value = review.cli.Runtime("offline", "offline")
+
+    def test_new_guide_only_affects_new_inputs(self):
+        args = ["unused.jsonl", "--steps", "9", "10", "--out", str(self.folder)]
+        with patch.object(review, "records", return_value=self.data):
+            review.main(args)
+            with self.assertRaises(ValueError):
+                review.main(args)
+            original = self.guide.read_bytes()
+            updated = "方法版本 `review-method-v987`\r\n下一版离线样本\r\n".encode()
+            self.guide.write_bytes(updated)
+            other = self.folder.with_name("next")
+            review.main(args[:-1] + [str(other)])
+        for folder, guide in ((self.folder, original), (other, updated)):
+            meta = json.loads((folder / "request.json").read_bytes())
+            payload = (folder / "input.txt").read_bytes()
+            self.assertEqual(meta["method_path"], review.GUIDE.as_posix())
+            self.assertIn(f'方法版本 `{meta["method_version"]}`'.encode(), guide)
+            self.assertEqual(payload[:meta["method_bytes"]], guide)
+            self.assertEqual(payload.count(guide), 1)
+            self.assertEqual(meta["method_sha256"], sha256(guide).hexdigest())
+            self.assertEqual(meta["input_sha256"], sha256(payload).hexdigest())
+            self.assertEqual(meta["max_requests"], 0)
+        review.cli.check_runtime.assert_not_called()
+        review.cli.run.assert_not_called()
+
+    def test_no_implicit_fallback(self):
+        for text in ("", "方法版本 `review-method-v3`\n" * 2):
+            self.guide.write_text(text, encoding="utf8")
+            with self.assertRaises(ValueError):
+                review.prepare(self.data, self.folder, 120, True)
+        self.assertFalse(self.folder.exists())
+        review.cli.check_runtime.assert_not_called()
+
+    def test_first_output_and_actual_request(self):
+        raw = '{ "review": "  自由文本。  " }'
+
+        def simulate(argv, temp, trace, payload):
+            self.assertEqual(payload, (self.folder / "input.txt").read_bytes())
+            self.assertTrue(payload.startswith(self.guide.read_bytes()))
+            self.assertEqual(json.loads(payload.splitlines()[-1]), self.data)
+            for line in events(raw).splitlines():
+                trace.event(line)
+            return 0, b"", b""
+
+        review.cli.run.side_effect = simulate
+        request = review.prepare(self.data, self.folder, 45, True)
+        review.submit(self.folder, *request)
+        with self.assertRaises(ValueError):
+            review.submit(self.folder, *request)
+        review.cli.run.assert_called_once()
+        self.assertEqual((self.folder / "first_response.json").read_bytes(), raw.encode())
+        self.assertEqual((self.folder / "first_review.txt").read_bytes(), json.loads(raw)["review"].encode())
+        result = json.loads((self.folder / "result.json").read_bytes())
+        self.assertTrue(result["success"])
+        self.assertEqual(result["input_sha256"], request[0]["input_sha256"])
+
+    def test_incomplete_turn_keeps_message_without_retry(self):
+        def timeout(argv, temp, trace, payload):
+            for line in events("unfinished").splitlines()[:-1]:
+                trace.event(line)
+            raise review.cli.BackendError("api_timeout")
+
+        review.cli.run.side_effect = timeout
+        with self.assertRaises(review.cli.BackendError):
+            review.submit(self.folder, *review.prepare(self.data, self.folder, 60, True))
+        review.cli.run.assert_called_once()
+        self.assertEqual((self.folder / "first_response.json").read_bytes(), b"unfinished")
+        self.assertFalse((self.folder / "first_review.txt").exists())
+        result = json.loads((self.folder / "result.json").read_bytes())
+        self.assertEqual((result["success"], result["error"], result["attempts"]), (False, "api_timeout", 1))

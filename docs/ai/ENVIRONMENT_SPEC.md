@@ -297,6 +297,40 @@ The final snapshot survives Board teardown. It preserves the last tick's entitie
 
 Repeated `observe` and `get_legal_actions` read the frozen state without ticking or incrementing revision. Waiting pumps bounded SDL events and repaints. AI mode blocks gameplay input and focus-triggered pauses, disables vertical sync, and permits commanded Widget updates while minimized. Normal mode retains its existing focus, timing, input and vertical-sync behavior.
 
+## Independent retrospectives
+
+Use [the retrospective guide](RETROSPECTIVE_GUIDE.md) as the single source of the analysis method.
+From the repository root, prepare an **offline** request for a range of confirmed steps in a
+single full49 Pool Survival episode. Both endpoints are inclusive, starting at step 1.
+
+```sh
+python3 -B scripts/ai/retrospective.py logs/task025/game.jsonl --steps 591 610
+```
+
+The controller validates the trajectory, includes the opening observation, confirmed actions,
+plan changes and successive observations, and includes the stop reason only when the range
+reaches the last confirmed step. Detailed entity records can be large. Check the printed input
+size in bytes and choose a suitable window before authorizing a request. No automatic splitting
+or truncation occurs.
+
+**Only for a separately authorized review**, add `--send --timeout 120` to the command for
+the chosen trajectory and range. This prepares a fresh input and makes at most one isolated
+Codex request, with zero application retries. The timeout in seconds includes local preflight.
+Neither mode starts the game or feeds the answer into a policy. Each invocation prints a new
+directory under `logs/retrospectives/`. Use `--out logs/<new-directory>` to name it explicitly.
+
+The controller reads the current guide once. `request.json` records its path, version, byte length
+and SHA-256 alongside the scope and request hashes. The first `method_bytes` bytes of `input.txt`
+are the complete, unchanged guide. The transport schema in `schema.json` wraps free prose in
+`review`. A live run records the attempt and result separately, preserving the first visible
+message in `first_response.json` if received and the confirmed text in `first_review.txt`.
+
+To change the method, edit only the guide, increment the number in its unique
+`方法版本` line and briefly explain why in its change log. The next preparation reads that revision.
+Keep archived inputs unchanged. Guide versions are independent of game prompts, stage plans,
+engine builds and checkpoint formats. Run the offline checks with
+`cd scripts/ai && python3 -B -m unittest test_retrospective`.
+
 ## Lifecycle
 
 | State | Entry and exit |

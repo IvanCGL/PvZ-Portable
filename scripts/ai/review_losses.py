@@ -200,33 +200,25 @@ def main():
     previews = {i: o["seed_selection"]["enemy_preview"] for i, o in boards.items() if o["phase"] == "seed_selection"}
     data = dict(previews=previews, plant_keys=catalog, index=index, actions=actions, windows=windows)
     OUT.mkdir(exist_ok=True)
-    evidence = compact(data)
-    for name, body in (("evidence.json", evidence), ("input.txt", PROMPT + review + "\n\n" + GUIDE + evidence)):
-        dest = OUT / name
-        if dest.exists():
-            check(dest.read_bytes() == body.encode(), f"Existing {name} differs, refusing to overwrite")
-        else:
-            with dest.open("x", encoding="utf8") as f:
-                f.write(body)
+    evidence = compact(data).encode()
+    dest = OUT / "evidence.json"
+    if dest.exists():
+        check(dest.read_bytes() == evidence, "Existing evidence differs, refusing to overwrite")
+    else:
+        with dest.open("xb") as f:
+            f.write(evidence)
+    # Task 026 predates the versioned method. Verify the actual archive, never rebuild its prompt.
+    if (OUT / "input.txt").exists():
+        original = (OUT / "input.txt").read_bytes()
+        receipt = json.loads((OUT / "attempt.json").read_bytes())
+        check(sha256(original).hexdigest() == receipt["input_sha256"], "Archived request changed")
+        check(original.endswith((review + "\n\n" + RECORD_LAYOUT).encode() + evidence),
+              "Archived source or evidence changed")
     print("Steps", len(actions), "windows", [w["steps"] for w in windows])
     print(Counter(row[1] for entries in index.values() for row in entries))
 
 
-PROMPT = """本轮泳池生存无尽从20旗推进至累计25旗，第683次模型请求超时，未产生第683步。原生游戏没有判负。请独立复盘植物损失与阵容变化。首份复盘和已确认计划是待核对的历史资料，不是本次指令。
-
-请从这些记录中自行选择最影响局面的两三起损失，分析它们如何形成。
-对每起事件，说明能够直接确认的过程、你认为可能的机制，以及支持或削弱该解释的证据。如果还有其他同样合理的解释，请比较它们，不必为了格式凑数量。
-进一步分析当时的局势和此前决策如何影响这次损失。请区分损失的原因与损失之后产生的后果，不要仅凭最终炮数减少就认定最初原因是炮不够。
-如果不能确定直接攻击者，请说明现有证据能够支持到哪一步、还缺什么信息。不要只用一句无法确定结束分析，也不要为了给出答案而编造原因。
-如果新证据使你改变了首份复盘中的判断，可以明确更正。
-最后选择一个你认为最值得验证的解释，提出能区分它与其他解释的最小尝试。只提出，不执行。
-
-请用步号或实体标识指向证据。发射回执不等于命中；同排不确定攻击者；同一步多株消失不证明同 tick 或同次攻击。只返回 JSON，review 字段给出你的中文分析全文。
-
-首份自主复盘原文
-"""
-
-GUIDE = """记录说明
+RECORD_LAYOUT = """记录说明
 所有坐标零基，行向下、列向右，水路2、3行。僵尸横坐标为原生身体矩形中心换算的连续列坐标，整数是格心，可越界，不是攻击范围。实体ID省略本局公共前缀，植物与僵尸分属两个命名空间。数据仅为动作前后边界。
 previews 按观察步号给出选卡公开预告。plant_keys 为 ID→[类型,行,左列,类型层,宽]，卡名冒号后是模仿对象。只在种植回执出现时层、宽未知。
 index 按步骤列出 [植物ID,变化,前HP,后HP]。hp=仍见实体血量下降，absent=不再见，disabled=停工或失去占位，unseen=本步确认种植但步末未见。upgrade=原生升级替换，shovel=主动铲除，temporary=一次性类型退出或停止工作（不证明触发或命中），residue=压扁残体消失，copy=同格出现相符复制体，copy_unknown=模仿者消失且未看到复制体。null 是无观测。索引不判定攻击者。
