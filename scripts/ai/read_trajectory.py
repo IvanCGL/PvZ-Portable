@@ -448,6 +448,13 @@ def check_stage_update(value, choosing):
 def check_compact_call(row, state, config, plan, preview=None, plan_stage=None):
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
+    if "action_experience" in config:
+        check(inputs.get("experience_prompt_version") == "action-experience-v1"
+              and prompt.get("action_experience") == config["action_experience"]["text"],
+              "Action experience differs from the recorded run")
+    else:
+        check("action_experience" not in prompt and "experience_prompt_version" not in inputs,
+              "Unexpected action experience")
     choices = compact_choices(prompt, state)
     planning = config["planning"]
     choosing = state["phase"] == "seed_selection"
@@ -722,6 +729,16 @@ def read_episodes(lines):
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
             config = row["config"]
+            if "action_experience" in config:
+                experience = config["action_experience"]
+                metadata = ("version", "source_review", "method_version", "model", "reasoning_effort",
+                            "text", "source_sha256", "input_sha256", "text_sha256")
+                check(llm and config["backend"] == "codex_cli" and "state_encoding" in config
+                      and isinstance(experience, dict) and experience.keys() == set(metadata)
+                      and all(isinstance(v, str) and v.strip() for v in experience.values())
+                      and all(re.fullmatch("[0-9a-f]{64}", experience[k]) for k in ("input_sha256", "source_sha256"))
+                      and sha256(experience["text"].encode()).hexdigest() == experience["text_sha256"],
+                      "Invalid recorded action experience")
             staged = "stage_planning" in config
             if staged:
                 check(llm and config["backend"] == "codex_cli" and not config["planning"]

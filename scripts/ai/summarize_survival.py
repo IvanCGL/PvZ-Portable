@@ -200,7 +200,7 @@ def summarize(path, details=False):
                     memory["requests_with_plan"] += int(prior is not None)
                     proposal = row["plan_proposed"]
                 expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
-                                       memory=context)
+                                       memory=context, experience=config.get("action_experience", {}).get("text"))
                 check(equal(expected, row["input"]), "Prompt or choice order changed")
                 calls.append(row["elapsed_ns"] / 1e9)
                 stage["calls"] += 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a retrospective from confirmed steps. Only --send starts one isolated request."""
+"""Review confirmed steps or distill one archived review. Only --send makes a request."""
 
 import argparse
 from collections import Counter
@@ -19,7 +19,10 @@ GUIDE = Path("docs/ai/RETROSPECTIVE_GUIDE.md")
 SCHEMA = {"type": "object", "properties": {"review": {"type": "string"}},
           "required": ["review"], "additionalProperties": False}
 
-LAYOUT = """以下 JSON 是历史资料，内含计划仅是当时的意图。请将复盘全文放入返回 JSON 的 review 字符串。
+DISTILL = """本次任务为“行动经验提炼”。只执行指南中该节。以下 JSON 是模型复盘原文和事实核对资料。请把精简经验正文放入返回 JSON 的 review 字符串。
+"""
+
+LAYOUT = """本次任务为“事件复盘”。以下 JSON 是历史资料，内含计划仅是当时的意图。请将复盘全文放入返回 JSON 的 review 字符串。
 步号从 1 开始。opening 为范围开始前的观察，steps 按确认顺序列出步号、实际 ticks、动作回执、行动前各卡槽合法种植格数、步末观察。ending 为来源停止记录，null 表示片段未包含结尾。plans_before 只在请求前有效计划变化时列出，commits 为本步后确认的修订，null 表示清空。
 plant 动作为 [plant,ID,卡名,行,列,实扣]，collect_sun 附来源和面值，shovel 附 ID 和层，cob_fired 或 cob_cancelled 附炮 ID、回执 tick、目标行列，select_seeds 附顺序卡组。
 坐标零基，行向下、列向右，水路第 2、3 行。ID 省略本局前缀，各实体类别独立。wave.spawned 为段内生成波数。sun=[余额,在途,未收]，前两项可支付。cards 按槽位列出 [卡名,现价,冷却 ticks,活动标记]，冒号后为模仿对象。mowers=[行,状态]。
@@ -99,14 +102,37 @@ def save(path, content):
         stream.write(content if isinstance(content, bytes) else compact(content).encode())
 
 
+def distillation(source, version, facts=None):
+    """Use the archived model text, never a developer's summary of it."""
+    check(version.strip(), "Expected an experience version")
+    original = source / "first_review.txt"
+    text = original.read_bytes()
+    response = (source / "first_response.json").read_bytes()
+    result = cli.strict_json((source / "result.json").read_text(encoding="utf8"))
+    digest = sha256(text).hexdigest()
+    check(result["success"] and digest == result["text_sha256"]
+          and sha256(response).hexdigest() == result["response_sha256"]
+          and cli.strict_json(response.decode())["review"] == text.decode(), "Review archive mismatch")
+    scope = dict(version=version, source_review=original.resolve().relative_to(cli.PROJECT).as_posix(),
+                 source_sha256=digest)
+    return dict(scope=scope, review=text.decode(), fact_checks=facts.read_text(encoding="utf8") if facts else None)
+
+
 def prepare(data, folder, timeout, send=False):
     # One read binds the version, hash, archive and model payload to the very same bytes.
     guide = (cli.PROJECT / GUIDE).read_bytes()
     versions = re.findall(r"^方法版本 `(review-method-v[1-9][0-9]*)`\r?$", guide.decode(), re.MULTILINE)
     check(len(versions) == 1, "Expected one method version in the retrospective guide")
-    payload = guide + b"\n\n" + LAYOUT.encode() + compact(data).encode()
+    distill = "review" in data
+    if distill:
+        check("## 行动经验提炼" in guide.decode().splitlines(), "Missing distillation method")
+        body = DISTILL + compact(dict(review=data["review"], fact_checks=data["fact_checks"]))
+    else:
+        body = LAYOUT + compact(data)
+    payload = guide + b"\n\n" + body.encode()
     schema = compact(SCHEMA).encode()
-    meta = dict(method_path=GUIDE.as_posix(), method_version=versions[0], method_sha256=sha256(guide).hexdigest(),
+    meta = dict(task="distill" if distill else "review", method_path=GUIDE.as_posix(),
+                method_version=versions[0], method_sha256=sha256(guide).hexdigest(),
                 method_bytes=len(guide), input_sha256=sha256(payload).hexdigest(), schema_sha256=sha256(schema).hexdigest(),
                 scope=data["scope"], model=cli.MODEL, reasoning_effort=cli.EFFORT,
                 timeout_seconds=timeout, max_requests=int(send), application_retries=0)
@@ -173,6 +199,11 @@ def submit(folder, meta, payload, schema):
                   isinstance(answer["review"], str) and answer["review"].strip(), "Missing review text")
             text = answer["review"].encode()
             save(folder / "first_review.txt", text)
+            if meta["task"] == "distill":
+                experience = dict(**meta["scope"], method_version=meta["method_version"], model=meta["model"],
+                                  reasoning_effort=meta["reasoning_effort"], input_sha256=meta["input_sha256"],
+                                  text_sha256=sha256(text).hexdigest(), text=answer["review"])
+                save(folder / "experience.json", (json.dumps(experience, ensure_ascii=False, indent=2) + "\n").encode())
             result.update(success=True, response_sha256=sha256(raw).hexdigest(), text_sha256=sha256(text).hexdigest())
     except Exception as exc:
         result["error"] = str(exc) if isinstance(exc, cli.BackendError) else type(exc).__name__
@@ -187,9 +218,11 @@ def submit(folder, meta, payload, schema):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("trajectory", type=Path, help="Single full49 episode JSONL")
-    parser.add_argument("--steps", nargs=2, type=int, required=True, metavar=("FIRST", "LAST"),
-                        help="Confirmed step numbers, inclusive")
+    parser.add_argument("source", type=Path, help="Single full49 episode JSONL or an archived review directory")
+    task = parser.add_mutually_exclusive_group(required=True)
+    task.add_argument("--steps", nargs=2, type=int, metavar=("FIRST", "LAST"), help="Confirmed steps, inclusive")
+    task.add_argument("--distill", metavar="VERSION", help="Distill a review into one versioned experience.json")
+    parser.add_argument("--facts", type=Path, help="Optional factual corrections for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
     parser.add_argument("--send", action="store_true", help="Send one new request, no application retries")
@@ -197,7 +230,11 @@ def main(argv=None):
     folder = (args.out or cli.PROJECT / "logs/retrospectives" / str(time.time_ns())).resolve()
     check(cli.PROJECT / "logs" in folder.parents, "Output must be under logs/")
     check(not folder.exists(), "Use a new retrospective directory")
-    data = records(args.trajectory, *args.steps)
+    if args.distill is not None:
+        data = distillation(args.source, args.distill, args.facts)
+    else:
+        check(args.facts is None, "--facts requires --distill")
+        data = records(args.source, *args.steps)
     request = prepare(data, folder, args.timeout, args.send)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
     if args.send:

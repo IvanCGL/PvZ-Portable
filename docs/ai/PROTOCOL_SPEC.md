@@ -290,6 +290,22 @@ summary also reconstructs requests and checks the prompt and action order. The
 portable review links plan changes to confirmed frames and shows each preview's first
 request when available. A final chooser can have a public preview without a model call.
 
+### Action experience
+
+With `--experience FILE`, `episode_start.config.action_experience` records the selected
+`version`, `text`, `source_review`, `method_version`, `model`, `reasoning_effort` and
+the SHA-256 digests of the source review text, distillation input and resulting text
+(`source_sha256`, `input_sha256`, `text_sha256`). Without a trajectory the CLI writes the
+selection once to stderr. The model and effort here identify the distillation call.
+
+Every Codex decision records `input.experience_prompt_version=action-experience-v1`.
+Only the exact `text` goes into the prompt's `action_experience` field. It is optional
+historical advice, separate from current state, legal actions, public preview and any
+confirmed plan. The response schema and game protocol stay unchanged. When disabled,
+all experience fields are absent. Readers check each call against the logged text and
+rebuild from that snapshot without reopening a file. Experience never participates in
+checkpoint compatibility.
+
 ### Shovel in Pool Survival
 
 All Pool Survival fixtures support the tool. The Survival observation includes boolean

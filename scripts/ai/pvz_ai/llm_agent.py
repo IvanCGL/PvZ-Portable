@@ -114,7 +114,8 @@ class LLMAgent:
             if remaining <= 0:
                 raise AgentLimit("call_limit")
             inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant,
-                                 memory=memory.context() if memory else None)
+                                 memory=memory.context() if memory else None,
+                                 experience=self.config.get("action_experience", {}).get("text"))
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
                       "plan_before": prior, "plan_proposed": None, "budget": None,

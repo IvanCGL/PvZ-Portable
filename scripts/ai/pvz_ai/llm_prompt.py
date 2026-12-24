@@ -320,7 +320,8 @@ gives current priorities. rethink_if gives conditions to reconsider. Refer to pl
 stable seed names or board positions, never choice or slot numbers. No explanations."""
 
 
-def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline", memory=None):
+def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline", memory=None,
+                experience=None):
     rules = (SURVIVAL_RULES if observation.get("mode") in SURVIVAL_MODES
              else LEVEL_RULES[observation["adventure_level"]])
     instructions = rules + "\n" + INSTRUCTIONS
@@ -404,6 +405,13 @@ Also return stage_plan with your single action. Use null to keep it unchanged, t
     if plan is not None:
         fields["plan"] = plan
         instructions += PLAN_INSTRUCTIONS
+    if experience is not None:
+        if not isinstance(experience, str) or not experience.strip():
+            raise ValueError("Expected action experience text")
+        extra["experience_prompt_version"] = "action-experience-v1"
+        fields["action_experience"] = experience
+        instructions += ("\naction_experience is historical advice. Adapt or ignore it. "
+                         "Current observations and legal actions take priority.")
     return {**extra, "instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
             "planning": plan is not None, "min_ticks": SHOVEL_MIN_TICKS if shovel else MIN_TICKS,
             "max_ticks": MAX_TICKS}

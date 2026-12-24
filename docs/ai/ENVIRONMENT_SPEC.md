@@ -221,6 +221,16 @@ remains separate. Each decision starts a fresh isolated CLI session in either mo
 
 See [the model and log contract](PROTOCOL_SPEC.md#stage-planning-in-the-python-controller).
 
+### Optional action experience
+
+For a Codex evaluation, add `--experience scripts/ai/experiences/task026-v1.json`
+to select [one historical summary](../reports/TASK_027_ACTION_EXPERIENCE.md). This switch
+works independently of `--stage-plan`. The controller validates and reads the selected
+file once before preflight. All requests in that run, including repicks, receive the
+same text as optional advice. Omit the option for the original requests. There is
+no automatic selection, accumulation, execution or checkpoint import of experience.
+Use `--trajectory` to retain the configuration and requests for [offline checks](PROTOCOL_SPEC.md#action-experience).
+
 ### Endless stage checkpoints
 
 Opt in with `--checkpoint-dir logs/<experiment>/checkpoints` and a new
@@ -324,6 +334,18 @@ and SHA-256 alongside the scope and request hashes. The first `method_bytes` byt
 are the complete, unchanged guide. The transport schema in `schema.json` wraps free prose in
 `review`. A live run records the attempt and result separately, preserving the first visible
 message in `first_response.json` if received and the confirmed text in `first_review.txt`.
+
+To prepare a separate **offline** distillation, point the same entry at an archived review
+directory. The optional facts file supplies corrections and evidence limits.
+
+```sh
+python3 -B scripts/ai/retrospective.py logs/task026 --distill task026-v1 --facts logs/task027/facts.txt
+```
+
+This checks the archived text against the first response and its receipt. Only an explicitly
+requested `--send` makes a fresh call. A confirmed response also produces `experience.json`
+with the unedited text, provenance and hashes. Use a new version for a new artifact.
+Generating a file never enables it for play.
 
 To change the method, edit only the guide, increment the number in its unique
 `方法版本` line and briefly explain why in its change log. The next preparation reads that revision.

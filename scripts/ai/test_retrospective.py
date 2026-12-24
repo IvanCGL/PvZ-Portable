@@ -59,6 +59,40 @@ class RetrospectiveTests(TestCase):
         self.assertFalse(self.folder.exists())
         review.cli.check_runtime.assert_not_called()
 
+    def test_distillation_keeps_provenance_separate(self):
+        prior = self.project / "logs/prior"
+        prior.mkdir(parents=True)
+        text = "原始复盘".encode()
+        response = json.dumps({"review": text.decode()}).encode()
+        review.save(prior / "first_review.txt", text)
+        review.save(prior / "first_response.json", response)
+        review.save(prior / "result.json", dict(success=True, text_sha256=sha256(text).hexdigest(),
+                                                response_sha256=sha256(response).hexdigest()))
+        facts = self.project / "corrections.txt"
+        facts.write_text("核对材料", encoding="utf8")
+        output = "  保留原文\n" * 250
+
+        def simulate(argv, temp, trace, payload):
+            self.assertTrue(payload.startswith(self.guide.read_bytes()))
+            self.assertEqual(json.loads(payload.splitlines()[-1]), dict(review=text.decode(), fact_checks="核对材料"))
+            for line in events(json.dumps({"review": output})).splitlines():
+                trace.event(line)
+            return 0, b"", b""
+
+        review.cli.run.side_effect = simulate
+        data = review.distillation(prior, "example-v1", facts)
+        request = review.prepare(data, self.folder, 120, True)
+        review.submit(self.folder, *request)
+        record = review.cli.load_experience(self.folder / "experience.json")
+        self.assertEqual(record["text"], output)
+        self.assertEqual(record["source_sha256"], sha256(text).hexdigest())
+        self.assertEqual(record["input_sha256"], request[0]["input_sha256"])
+        self.assertEqual(record["method_version"], request[0]["method_version"])
+        (prior / "first_review.txt").write_text("edited")
+        with self.assertRaisesRegex(ValueError, "mismatch"):
+            review.distillation(prior, "example-v2")
+        review.cli.run.assert_called_once()
+
     def test_first_output_and_actual_request(self):
         raw = '{ "review": "  自由文本。  " }'
 

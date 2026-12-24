@@ -494,13 +494,32 @@ class CodexCLI:
                 trace.mark("cleanup_start")
 
 
+def load_experience(path):
+    """Freeze one local artifact. No source report or checkpoint access is needed."""
+    try:
+        record = strict_json(Path(path).read_text(encoding="utf8"))
+    except (ValueError, ProtocolError, RecursionError) as exc:
+        raise ValueError("Invalid action experience JSON") from exc
+    fields = {"version", "source_review", "source_sha256", "method_version", "model",
+              "reasoning_effort", "input_sha256", "text_sha256", "text"}
+    if not (isinstance(record, dict) and record.keys() == fields
+            and all(isinstance(v, str) and v.strip() for v in record.values())
+            and all(re.fullmatch("[0-9a-f]{64}", record[k]) for k in fields if k.endswith("_sha256"))
+            and record["text_sha256"] == sha256(record["text"].encode()).hexdigest()):
+        raise ValueError("Invalid action experience metadata or text digest")
+    return record
+
+
 class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
-    def __init__(self, max_calls, *, stage_planning=False):
+    def __init__(self, max_calls, *, stage_planning=False, experience_path=None):
+        experience = load_experience(experience_path) if experience_path is not None else None
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
         super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning)
+        if experience is not None:
+            self.config["action_experience"] = experience
 
     def reset(self, episode_index):
         super().reset(episode_index)
