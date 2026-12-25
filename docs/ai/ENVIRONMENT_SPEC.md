@@ -347,7 +347,14 @@ directory. The optional facts file supplies corrections and evidence limits.
 
 ```sh
 python3 -B scripts/ai/retrospective.py logs/task026 --distill task026-v1 --facts logs/task027/facts.txt
+python3 -B scripts/ai/retrospective.py logs/task028/review --distill task028-v2 --prior-experience scripts/ai/experiences/task026-v1.json --facts logs/task029/facts.txt
 ```
+
+To merge one previous version, pass its project file with `--prior-experience` during
+distillation. The controller checks the digest and sends the previous text alongside
+the review and any corrections. The request archive records the prior path, version and
+hashes separately from the review source. The resulting game file keeps the original
+schema. Each decision receives only its selected experience text.
 
 This checks the archived text against the first response and its receipt. Only an explicitly
 requested `--send` makes a fresh call. A confirmed response also produces `experience.json`

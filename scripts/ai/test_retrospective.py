@@ -88,6 +88,23 @@ class RetrospectiveTests(TestCase):
         self.assertEqual(record["source_sha256"], sha256(text).hexdigest())
         self.assertEqual(record["input_sha256"], request[0]["input_sha256"])
         self.assertEqual(record["method_version"], request[0]["method_version"])
+        self.assertNotIn("prior_experience", request[0])
+        previous = self.folder / "experience.json"
+        archive = self.project / "logs/next"
+        args = [str(prior), "--distill", "example-v2", "--facts", str(facts),
+                "--prior-experience", str(previous)]
+        review.main(args + ["--out", str(archive)])
+        meta = json.loads((archive / "request.json").read_bytes())
+        self.assertEqual(meta["prior_experience"], dict(path="logs/first/experience.json", version="example-v1",
+                         text_sha256=record["text_sha256"], input_sha256=record["input_sha256"]))
+        self.assertEqual(meta["scope"]["source_sha256"], sha256(text).hexdigest())
+        self.assertEqual(json.loads((archive / "input.txt").read_bytes().splitlines()[-1]),
+                         dict(review=text.decode(), fact_checks="核对材料", prior_experience=output))
+        previous.write_text(json.dumps(dict(record, text="changed")))
+        with self.assertRaisesRegex(ValueError, "digest"):
+            review.main(args)
+        with self.assertRaisesRegex(ValueError, "requires --distill"):
+            review.main(["unused", "--overview", "--prior-experience", str(previous)])
         (prior / "first_review.txt").write_text("edited")
         with self.assertRaisesRegex(ValueError, "mismatch"):
             review.distillation(prior, "example-v2")

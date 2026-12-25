@@ -159,7 +159,7 @@ def save(path, content):
         stream.write(content if isinstance(content, bytes) else compact(content).encode())
 
 
-def distillation(source, version, facts=None):
+def distillation(source, version, facts=None, prior_experience=None):
     """Use the archived model text, never a developer's summary of it."""
     check(version.strip(), "Expected an experience version")
     original = source / "first_review.txt"
@@ -172,7 +172,15 @@ def distillation(source, version, facts=None):
           and cli.strict_json(response.decode())["review"] == text.decode(), "Review archive mismatch")
     scope = dict(version=version, source_review=original.resolve().relative_to(cli.PROJECT).as_posix(),
                  source_sha256=digest)
-    return dict(scope=scope, review=text.decode(), fact_checks=facts.read_text(encoding="utf8") if facts else None)
+    data = dict(scope=scope, review=text.decode(), fact_checks=facts.read_text(encoding="utf8") if facts else None)
+    if prior_experience is not None:
+        prior = cli.load_experience(prior_experience)
+        data["prior_text"] = prior["text"]
+        # Keep lineage in the request archive, outside both the model payload and the game artifact.
+        data["prior_source"] = dict(path=prior_experience.resolve().relative_to(cli.PROJECT).as_posix(),
+                                    version=prior["version"], text_sha256=prior["text_sha256"],
+                                    input_sha256=prior["input_sha256"])
+    return data
 
 
 def prepare(data, folder, timeout, send=False):
@@ -183,7 +191,12 @@ def prepare(data, folder, timeout, send=False):
     distill = "review" in data
     if distill:
         check("## 行动经验提炼" in guide.decode().splitlines(), "Missing distillation method")
-        body = DISTILL + compact(dict(review=data["review"], fact_checks=data["fact_checks"]))
+        materials = dict(review=data["review"], fact_checks=data["fact_checks"])
+        body = DISTILL
+        if "prior_text" in data:
+            materials["prior_experience"] = data["prior_text"]
+            body += "prior_experience 是上一版经验正文。请自主决定保留、修订、合并、删除或新增哪些认识，返回一份完整的短经验。无需刻意改动。\n"
+        body += compact(materials)
     else:
         body = LAYOUT + (OVERVIEW if "windows" in data else "") + compact(data)
     payload = guide + b"\n\n" + body.encode()
@@ -193,6 +206,8 @@ def prepare(data, folder, timeout, send=False):
                 method_bytes=len(guide), input_sha256=sha256(payload).hexdigest(), schema_sha256=sha256(schema).hexdigest(),
                 scope=data["scope"], model=cli.MODEL, reasoning_effort=cli.EFFORT,
                 timeout_seconds=timeout, max_requests=int(send), application_retries=0)
+    if "prior_source" in data:
+        meta["prior_experience"] = data["prior_source"]
     check(timeout > 0, "Expected a positive timeout")
     folder.mkdir(parents=True, exist_ok=False)
     save(folder / "input.txt", payload)
@@ -283,6 +298,7 @@ def main(argv=None):
     parser.add_argument("--window", nargs=2, action="append", type=int, metavar=("FIRST", "LAST"),
                         help="Include this confirmed step range in --overview, repeat for other intervals")
     parser.add_argument("--facts", type=Path, help="Optional factual corrections for --distill")
+    parser.add_argument("--prior-experience", type=Path, help="One previous project experience file for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
     parser.add_argument("--send", action="store_true", help="Send one new request, no application retries")
@@ -292,9 +308,10 @@ def main(argv=None):
     check(not folder.exists(), "Use a new retrospective directory")
     check(args.overview or not args.window, "--window requires --overview")
     if args.distill is not None:
-        data = distillation(args.source, args.distill, args.facts)
+        data = distillation(args.source, args.distill, args.facts, args.prior_experience)
     else:
         check(args.facts is None, "--facts requires --distill")
+        check(args.prior_experience is None, "--prior-experience requires --distill")
         data = overview(args.source, args.window or []) if args.overview else records(args.source, *args.steps)
     request = prepare(data, folder, args.timeout, args.send)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
