@@ -171,6 +171,11 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
     <div class="end"><span id="outcome" class="pill"></span><p id="reason" class="muted"></p></div>
   </header>
   <div id="notice" hidden></div>
+  <details class="box" id="experience" hidden>
+    <summary id="experienceTitle"></summary>
+    <p id="experienceText" style="white-space:pre-wrap;line-height:1.7"></p>
+    <small>按运行记录显示。每次请求都带入相同的历史建议，模型可自行取舍。下方棋盘和行动以引擎确认为准。</small>
+  </details>
   <div class="controls">
     <div class="flex selector"><button class="step" id="prev" aria-label="上一快照">‹</button><select id="snapshot" aria-label="选择快照"></select><button class="step" id="next" aria-label="下一快照">›</button></div>
     <div class="flex scrub"><button class="jump" id="first">初始</button><input type="range" id="timeline" aria-label="快照进度" min="0" step="1"><button class="jump" id="last">最后确认</button></div>
@@ -375,6 +380,11 @@ function chooseRun(i){
   }
   $("notice").hidden=!notes.length;
   txt("notice",notes.join(" "));
+  const experience=run.action_experience;
+  $("experience").hidden=!experience;
+  $("experience").open=false;
+  txt("experienceTitle",experience?"本段行动经验 · "+experience.version+"　查看原文":"");
+  txt("experienceText",experience?.text||"");
   if(run.engineering)txt("heading",fixtureName(run));
   const details = run.agent==="llm" ?
     [run.model,run.effort,run.cli_version?"CLI "+run.cli_version:"原配置要求 CLI "+run.legacy_version, result.model_calls+" 次调用尝试"] :

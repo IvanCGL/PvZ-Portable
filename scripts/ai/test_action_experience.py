@@ -11,6 +11,7 @@ from pvz_ai import Budgets, Environment, Runner
 from pvz_ai.codex_cli import CodexAgent, load_experience, schema
 from pvz_ai.llm_prompt import build_input
 from read_trajectory import compact_choices, read_episodes
+from retrospective import overview, prepare
 from summarize_survival import summarize
 from test_codex_cli import OFFLINE, events
 from test_stage_planning import ENDLESS, FULL_SEEDS, FULL_VERSION, WAIT, chooser, endless, plan, reply
@@ -56,6 +57,15 @@ class ExperienceTests(TestCase):
                 result, = Runner(env, agent, Budgets(max_decisions=2), stream).run()
             self.assertEqual(result.steps, 2, result.detail)
             self.assertEqual(summarize(log)["config"]["action_experience"], exp)
+            overview_data = overview(log, [[2, 2]])
+            self.assertEqual(overview_data["selection_plans"][1]["intent"], plan("intent"))
+            self.assertEqual(overview_data["ending"]["reason"], "decision_limit")
+            self.assertEqual(overview_data["windows"][0]["steps"][0][:3], [2, 100, ["wait"]])
+            self.assertEqual(overview_data["plant_cells"], {2: {}})
+            meta, payload, _ = prepare(overview_data, Path(tmp) / "offline", 120)
+            self.assertEqual(meta["max_requests"], 0)
+            self.assertEqual(json.loads(payload.splitlines()[-1])["action_experience"], exp["text"])
+            self.assertNotIn(exp["source_review"], payload.decode())
             lines = log.read_text().splitlines()
             for i, call in zip((1, 4), run.call_args_list):
                 record = json.loads(lines[i])["input"]

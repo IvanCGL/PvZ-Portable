@@ -323,6 +323,13 @@ reaches the last confirmed step. Detailed entity records can be large. Check the
 size in bytes and choose a suitable window before authorizing a request. No automatic splitting
 or truncation occurs.
 
+For a stage-planned run with recorded action experience, use `--overview` in place of
+`--steps`. The offline request includes the experience text from the run, the actual stop
+reason, stage summaries, confirmed selections and their plans, and a timeline of planting,
+shoveling and cannon actions. Repeat `--window FIRST LAST` to add detailed observations for
+selected intervals. Each window starts from its own complete observation. For example,
+`--overview --window 67 68 --window 97 98` expands four steps in the Task028 trajectory.
+
 **Only for a separately authorized review**, add `--send --timeout 120` to the command for
 the chosen trajectory and range. This prepares a fresh input and makes at most one isolated
 Codex request, with zero application retries. The timeout in seconds includes local preflight.

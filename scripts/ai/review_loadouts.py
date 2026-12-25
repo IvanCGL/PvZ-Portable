@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("028 · 经验回用", "task028/game.jsonl"),
     ("025 · 二十旗续玩", "task025/game.jsonl"),
     ("024 · 十旗续玩", "task024/game.jsonl"),
     ("023 · 两旗续玩", "task023/game.jsonl"),
@@ -38,7 +39,7 @@ SOURCES = (
     ("016 · 02", "task016/engineering-2.jsonl"),
     ("015", "task015/game.jsonl"),
 )
-CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30)}
+CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30), "028": (20, 26)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -172,7 +173,7 @@ def extract(path, task):
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
-                if task.startswith(("024", "025")):
+                if task.startswith(("024", "025", "028")):
                     tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
                     check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
                               for p in obs["plants"]), "Missing original pool cannon")
@@ -410,7 +411,7 @@ def extract(path, task):
                             annotations.append("三叶草种下后")
                         if tracked_cannon and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
-                        if task.startswith("025") and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                        if task.startswith(("025", "028")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
                             annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
@@ -495,6 +496,9 @@ def extract(path, task):
         extra["plant_catalog"] = obs["plant_catalog"]
     if endless:
         extra["evaluation_flag_cap"] = start["budgets"]["evaluation_flag_cap"]
+    if "action_experience" in cfg:
+        # Always use the run snapshot. The selected file may have changed since play.
+        extra["action_experience"] = cfg["action_experience"]
     if staged:
         # A boundary can be observed without requesting another selection.
         previews = [dict(frame=i, first_call=preview_calls.get(f["revision"]))

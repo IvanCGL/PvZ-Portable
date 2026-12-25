@@ -12,7 +12,8 @@ import time
 
 from pvz_ai import codex_cli as cli
 from read_trajectory import check, full, label, read_episodes
-from review_losses import action_record, compact, entities, plant_state, zombie
+from review_losses import action_record, compact, entities, plant_state, uid, zombie
+from summarize_survival import combat_changes, summarize
 
 
 GUIDE = Path("docs/ai/RETROSPECTIVE_GUIDE.md")
@@ -20,6 +21,12 @@ SCHEMA = {"type": "object", "properties": {"review": {"type": "string"}},
           "required": ["review"], "additionalProperties": False}
 
 DISTILL = """本次任务为“行动经验提炼”。只执行指南中该节。以下 JSON 是模型复盘原文和事实核对资料。请把精简经验正文放入返回 JSON 的 review 字符串。
+"""
+
+OVERVIEW = """请结合本段实际收到的 action_experience，自行判断哪些经验适用、哪些可能需要修订。只分析，不修改文件。
+顶层 ending 是整段实际停止记录。stages 是各段汇总，observed 是各敌种首次观察 tick，remaining 为段末可工作植物，paid 为逐次实际支出，absent 为常驻植物在相邻边界不再可见或被压扁的次数，排除铲除和已识别的升级，不判定攻击者。loadouts 为各段选卡边界，chosen 为空表示未确认选择。selection_plans 只列选卡确认的意图。
+timeline 按 [步号,起始 tick,实际 ticks,动作,步前可支付阳光] 列出全部已确认的种植、铲除和瞄准。其余动作有阶段统计。losses 对应 absent，按 [步号,ID,类型,行,左列,步后状态或null] 列出，不含种下当步即失去的对象。
+windows 仅对 scope.windows 所列闭区间展开连续细节，每窗独立解码。plant_cells 按窗口内步号、槽号列出当步全部合法种植坐标 [行,列]，省略无合法落点的槽。窗口外不能假设没有其他行动、计划或状态变化。请说明观察范围。
 """
 
 LAYOUT = """本次任务为“事件复盘”。以下 JSON 是历史资料，内含计划仅是当时的意图。请将复盘全文放入返回 JSON 的 review 字符串。
@@ -51,10 +58,13 @@ def frame(obs, previous):
     return data, plants
 
 
-def records(path, first, last):
+def records(path, first, last, *, verified=None):
     """One verified full49 episode. Supply neither later outcomes nor unconfirmed actions."""
     with path.open(encoding="utf8") as stream:
-        result, = read_episodes(stream)
+        if verified is None:
+            result, = read_episodes(stream)
+        else:
+            result = verified
         check(1 <= first <= last <= result["steps"], "Expected an inclusive range of confirmed steps")
         stream.seek(0)
         start = json.loads(next(stream))
@@ -97,6 +107,53 @@ def records(path, first, last):
     return data
 
 
+def overview(path, windows):
+    """Aggregate the entire branch and expand only the requested action intervals."""
+    report = summarize(path, details=True)
+    result = report["result"]
+    experience = report["config"].get("action_experience")
+    check(experience and "memory" in report, "Expected a recorded experience and stage plans")
+    scope = dict(run_id=result["run_id"], episode_id=result["episode_id"], mode=report["mode"],
+                 source_checkpoint=(report.get("resumed_from") or {}).get("id"),
+                 start_flags=report.get("start_flags", 0), confirmed_steps=result["steps"], windows=windows,
+                 experience_version=experience["version"], trajectory_sha256=report["sha256"])
+    ending = dict(outcome=result["outcome"], reason=result["reason"], flags=report["flags"],
+                  terminal=report["last_snapshot"]["terminal"], calls=result["model_calls"])
+    stages = [{k: s[k] for k in ("stage", "start_tick", "end_tick", "start_sun", "end_sun", "wave",
+              "steps", "ticks", "actions", "observed", "paid", "absent", "remaining", "mowers", "mower_changes") if k in s}
+              for s in report["stages"]]
+    loads = [{k: s[k] for k in ("stage", "tick", "plants", "enemy_preview", "previous", "chosen")}
+             for s in report["loadouts"]]
+    memory = report["memory"]
+    plans = {c["step"]: c["plan"] for c in memory["changes"] if c["action"]["type"] == "select_seeds"}
+    timeline, losses, plant_cells = [], [], {}
+    with path.open(encoding="utf8") as stream:
+        for row in map(json.loads, stream):
+            if row["kind"] == "decision":
+                before, action = row["before"], row["action"]
+                if any(a <= row["index"] <= b for a, b in windows):
+                    cells = plant_cells[row["index"]] = {}
+                    for option in row["legal_actions"]:
+                        if option["type"] == "plant":
+                            cells.setdefault(option["slot"], []).append([option["row"], option["col"]])
+            elif row["kind"] == "transition":
+                if action["type"] in ("plant", "shovel", "fire_cob"):
+                    timeline.append([row["index"], before["tick"], row["executed_ticks"],
+                                     action_record(action, before, row["events"]),
+                                     before["sun"]["balance"] + before["sun"]["pending"]])
+                lost, _, _ = combat_changes(before, row["observation"], action)
+                if lost:
+                    after = entities(row["observation"])
+                    for p in lost:
+                        key = uid(p["id"])
+                        losses.append([row["index"], key, p["type"], p["row"], p["col"],
+                                       after.get(key, {}).get("state")])
+    return dict(scope=scope, ending=ending, action_experience=experience["text"], stages=stages, loadouts=loads,
+                initial_plan=memory.get("initial_plan"), selection_plans=plans, final_plan=memory["final_plan"],
+                timeline=timeline, losses=losses, plant_cells=plant_cells,
+                windows=[records(path, a, b, verified=result) for a, b in windows])
+
+
 def save(path, content):
     with path.open("xb") as stream:
         stream.write(content if isinstance(content, bytes) else compact(content).encode())
@@ -128,7 +185,7 @@ def prepare(data, folder, timeout, send=False):
         check("## 行动经验提炼" in guide.decode().splitlines(), "Missing distillation method")
         body = DISTILL + compact(dict(review=data["review"], fact_checks=data["fact_checks"]))
     else:
-        body = LAYOUT + compact(data)
+        body = LAYOUT + (OVERVIEW if "windows" in data else "") + compact(data)
     payload = guide + b"\n\n" + body.encode()
     schema = compact(SCHEMA).encode()
     meta = dict(task="distill" if distill else "review", method_path=GUIDE.as_posix(),
@@ -222,6 +279,9 @@ def main(argv=None):
     task = parser.add_mutually_exclusive_group(required=True)
     task.add_argument("--steps", nargs=2, type=int, metavar=("FIRST", "LAST"), help="Confirmed steps, inclusive")
     task.add_argument("--distill", metavar="VERSION", help="Distill a review into one versioned experience.json")
+    task.add_argument("--overview", action="store_true", help="Summarize a stage-planned branch with experience")
+    parser.add_argument("--window", nargs=2, action="append", type=int, metavar=("FIRST", "LAST"),
+                        help="Include this confirmed step range in --overview, repeat for other intervals")
     parser.add_argument("--facts", type=Path, help="Optional factual corrections for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
@@ -230,11 +290,12 @@ def main(argv=None):
     folder = (args.out or cli.PROJECT / "logs/retrospectives" / str(time.time_ns())).resolve()
     check(cli.PROJECT / "logs" in folder.parents, "Output must be under logs/")
     check(not folder.exists(), "Use a new retrospective directory")
+    check(args.overview or not args.window, "--window requires --overview")
     if args.distill is not None:
         data = distillation(args.source, args.distill, args.facts)
     else:
         check(args.facts is None, "--facts requires --distill")
-        data = records(args.source, *args.steps)
+        data = overview(args.source, args.window or []) if args.overview else records(args.source, *args.steps)
     request = prepare(data, folder, args.timeout, args.send)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
     if args.send:

@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -95,7 +95,13 @@ class ReviewTests(unittest.TestCase):
         self.check_resume(runs["023"], 2, 10)
         self.check_resume(runs["024"], 10, 20)
         self.check_resume(runs["025"], 20, 30)
-        for task in ("024", "025"):
+        self.check_resume(runs["028"], 20, 26)
+        self.assertEqual(runs["028"]["continuation"]["parent"]["id"], runs["025"]["continuation"]["parent"]["id"])
+        experience = runs["028"]["action_experience"]
+        self.assertEqual(experience["version"], "task026-v1")
+        self.assertEqual(sha256(experience["text"].encode()).hexdigest(), experience["text_sha256"])
+        self.assertNotIn("action_experience", runs["025"])
+        for task in ("024", "025", "028"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
             self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
