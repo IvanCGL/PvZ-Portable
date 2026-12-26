@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import unittest
 
-from review_loadouts import SOURCES, collect, dump, render
+from review_loadouts import SOURCES, collect, dump, read_snapshots, render
 from read_trajectory import label
 from summarize_survival import prices
 
@@ -17,7 +17,7 @@ REVIEW = Path(__file__).with_name("diagnostics") / "pool_review.json"
 class ReviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = json.loads(REVIEW.read_text(encoding="utf-8"))
+        cls.data = read_snapshots([REVIEW.with_name("pool_review_035-2.json"), REVIEW])
 
     def test_offline_page(self):
         self.assertEqual(json.loads(dump(self.data)), self.data)
@@ -130,6 +130,14 @@ class ReviewTests(unittest.TestCase):
         result = resumed["result"]
         self.assertEqual((result["outcome"], result["reason"], result["model_calls"], result["steps"]),
                          ("error", "api_timeout", 1, 0))
+        second = runs["035-2"]
+        self.check_resume(second, 10, 16)
+        self.assertEqual(second["continuation"]["parent"], resumed["continuation"]["parent"])
+        self.assertEqual(second["formation_review"], resumed["formation_review"])
+        self.assertEqual(second["stage_memory"]["imported"], resumed["stage_memory"]["imported"])
+        self.assertNotEqual(second["run_id"], resumed["run_id"])
+        self.assertNotIn("action_experience", second)
+        self.assertEqual(second["decks"][0]["stage"], 5)
         for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
@@ -153,7 +161,7 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
     def test_formation_feedback(self):
-        for task in ("033", "034", "035"):
+        for task in ("033", "034", "035", "035-2"):
             with self.subTest(task=task):
                 self.check_feedback(next(r for r in self.data["runs"] if r["task"] == task))
 

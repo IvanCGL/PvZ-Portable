@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("035-2", "task035-retry/game.jsonl"),
     ("035", "task035/game.jsonl"),
     ("034", "task034/game.jsonl"),
     ("033", "task033/game.jsonl"),
@@ -182,7 +183,7 @@ def extract(path, task):
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
-                if task in ("034", "035"):
+                if task in ("034", "035", "035-2"):
                     check("formation_review" in start["config"] and "action_experience" not in start["config"],
                           "Expected a formation run without experience")
                 if task == "034":
@@ -426,9 +427,9 @@ def extract(path, task):
                         if seed == "blover" and used[seed] == 1:
                             save("本阶段首次三叶草前")
                             annotations.append("三叶草种下后")
-                        if (tracked_cannon or task == "034") and seed == "cob_cannon":
+                        if (tracked_cannon or task in ("034", "035-2")) and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
-                        if task.startswith(("025", "028", "029", "030", "031", "033", "034")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                        if task.startswith(("025", "028", "029", "030", "031", "033", "034", "035")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
                             annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
@@ -597,6 +598,21 @@ def dump(data):
     return "\n".join([*lines, "  ]", "}", ""])
 
 
+def read_snapshots(paths):
+    """Combine separately published JSON files in display order, without rewriting history."""
+    runs = []
+    tasks = set()
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        check(data["format"] == FORMAT and data["plant_columns"] == COLUMNS and data["runs"],
+              f"Unexpected review format in {path}")
+        for run in data["runs"]:
+            check(run["task"] not in tasks, f"Duplicate review task: {run['task']}")
+            tasks.add(run["task"])
+            runs.append(run)
+    return dict(format=FORMAT, plant_columns=COLUMNS, runs=runs)
+
+
 def render(data):
     check(data["format"] == FORMAT and data["plant_columns"] == COLUMNS and data["runs"],
           "Unexpected review format")
@@ -608,12 +624,13 @@ def render(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--logs", type=Path, default=Path("logs"))
-    parser.add_argument("--from-json", type=Path, help="Use published snapshots without local game logs")
+    parser.add_argument("--from-json", type=Path, action="append",
+                        help="Use published snapshots without local logs. Repeat in display order.")
     parser.add_argument("--export", type=Path, help="Write a compact review JSON alongside the HTML")
     parser.add_argument("--html", type=Path, default=Path("logs/review/pvz_review.html"))
     args = parser.parse_args()
     if args.from_json:
-        data = json.loads(args.from_json.read_text(encoding="utf-8"))
+        data = read_snapshots(args.from_json)
     else:
         data = collect(args.logs)
     page = render(data)
