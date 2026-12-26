@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -109,7 +109,9 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(run["action_experience"], runs[previous]["action_experience"])
             self.assertEqual(run["continuation"]["parent"], runs[previous]["continuation"]["parent"])
         self.assertNotEqual(runs["030-v1"]["episode_id"], runs["030-v2"]["episode_id"])
-        for task in ("024", "025", "028", "029", "030-v1", "030-v2"):
+        self.check_resume(runs["031"], 10, 22)
+        self.assertEqual(runs["031"]["action_experience"], runs["028"]["action_experience"])
+        for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
             self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
@@ -130,6 +132,18 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], list(range(start + 2, cap + 1, 2)))
             self.assertFalse(previous["terminal"]["done"])
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+
+    def test_manual_stop_after_save(self):
+        run = next(r for r in self.data["runs"] if r["task"] == "031")
+        result = run["result"]
+        self.assertEqual((result["outcome"], result["reason"]), ("interrupted", "keyboard_interrupt"))
+        self.assertEqual(result["model_calls"], result["steps"] + 1)
+        saves = run["continuation"]["saves"]
+        self.assertEqual([s["boundary"]["flags"] for s in saves], [12, 14, 16, 18])
+        last = run["frames"][-1]
+        self.assertGreater(last["tick"], saves[-1]["boundary"]["tick"])
+        self.assertEqual(last["phase"], "playing")
+        self.assertFalse(last["terminal"]["done"])
 
     def test_timeout_keeps_last_confirmation(self):
         run = next(r for r in self.data["runs"] if r["task"].startswith("025"))

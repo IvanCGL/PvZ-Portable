@@ -244,6 +244,7 @@ const tags = {initial:"初始",selection:"选卡",starting:"确认卡组",entry:
 const phases = {seed_selection:"选卡中",starting:"入场中",playing:"战斗中",stage_transition:"阶段交接",finishing:"结算中",won:"胜利",lost:"战败"};
 Object.assign(tags,{dig_before:"铲前",dig_after:"铲后",replant:"同格首次再种"});
 reasons.shovel_verified="工程验证完成";
+reasons.keyboard_interrupt="人工提前停止，实验未完成";
 const layers = {base:"底座",main:"主植物",armor:"护甲",overlay:"覆盖层"};
 const seeds = {
   potato_mine:["土豆地雷","地雷",""],
@@ -337,6 +338,12 @@ function chooseRun(i){
   if(cp){
     notes.push("起点 "+cp.start_flags+" 旗，本段新增 "+cp.added_flags+" 旗，累计 "+flags(run)+"。");
     if(cp.parent)notes.push("从 "+cp.parent.id.slice(0,12)+"… 载入，本段单独计数。");
+    if(result.reason==="keyboard_interrupt"){
+      const saved=cp.saves.at(-1);
+      notes.push("最后确认第 "+result.steps+" 步。"+
+        (saved?"最近存档在 "+saved.boundary.flags+" 旗选卡时（tick "+saved.boundary.tick+"）。":"本段没有新存档。")+
+        "最后快照仅供查看，不能据此恢复。");
+    }
     if(result.reason==="api_timeout"){
       const saved=cp.saves.at(-1);
       notes.push("第 "+result.model_calls+" 次模型调用超时。最后确认第 "+result.steps+" 步。"+
