@@ -698,7 +698,7 @@ function drawDeck(f,d){
 }
 runs.forEach((r,i)=>{
   const button=node($("runs"),"button","","run");
-  const top=node(button,"span","Task "+r.task);
+  const top=node(button,"span","Task"+r.task);
   button.dataset.test=String(!official(r));
   node(top,"span",flags(r));
   node(button,"small",sourceName(r)+(r.engineering?" · 加速夹具":"")).style.color="inherit";

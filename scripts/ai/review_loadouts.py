@@ -14,6 +14,8 @@ from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("030-v1", "task030/v1/game.jsonl"),
+    ("030-v2", "task030/v2/game.jsonl"),
     ("029 · 经验迭代", "task029/game.jsonl"),
     ("028 · 经验回用", "task028/game.jsonl"),
     ("025 · 二十旗续玩", "task025/game.jsonl"),
@@ -40,7 +42,8 @@ SOURCES = (
     ("016 · 02", "task016/engineering-2.jsonl"),
     ("015", "task015/game.jsonl"),
 )
-CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30), "028": (20, 26), "029": (20, 26)}
+CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30),
+                 "028": (20, 26), "029": (20, 26), "030": (20, 22)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -174,7 +177,7 @@ def extract(path, task):
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
-                if task.startswith(("024", "025", "028", "029")):
+                if task.startswith(("024", "025", "028", "029", "030")):
                     tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
                     check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
                               for p in obs["plants"]), "Missing original pool cannon")
@@ -412,7 +415,7 @@ def extract(path, task):
                             annotations.append("三叶草种下后")
                         if tracked_cannon and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
-                        if task.startswith(("025", "028", "029")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                        if task.startswith(("025", "028", "029", "030")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
                             annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
@@ -529,7 +532,9 @@ def extract(path, task):
             frames[-1]["labels"].append("计划校验失败，未保存")
     if archive or receipts:
         extra.update(action_counts=actions, cli_notice_calls=notice_calls)
-    source = Path(*path.parts[-3:]) if path.parent.name == "engineering" else Path(*path.parts[-2:])
+    # Keep the task directory even when engineering or version branches sit below it.
+    nested = path.parent.parent.name == "task" + task[:3]
+    source = Path(*path.parts[-3:]) if nested else Path(*path.parts[-2:])
     return dict(task=task, source=f"logs/{source.as_posix()}", sha256=digest.hexdigest(),
                 run_id=start["run_id"], episode_id=start["episode_id"], agent=start["agent"],
                 controller="fixed" if fixed else {"rule": "rule", "shovel_test": "test",

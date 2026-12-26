@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -91,7 +91,7 @@ class ReviewTests(unittest.TestCase):
                                  else None, original["stage_memory"]["changes"][-1]["intent"])
 
     def test_resume_actions_and_saves(self):
-        runs = {r["task"][:3]: r for r in self.data["runs"]}
+        runs = {r["task"].split(" · ")[0]: r for r in self.data["runs"]}
         self.check_resume(runs["023"], 2, 10)
         self.check_resume(runs["024"], 10, 20)
         self.check_resume(runs["025"], 20, 30)
@@ -102,7 +102,14 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(experience["version"], version)
             self.assertEqual(sha256(experience["text"].encode()).hexdigest(), experience["text_sha256"])
         self.assertNotIn("action_experience", runs["025"])
-        for task in ("024", "025", "028", "029"):
+        for branch, previous in (("v1", "028"), ("v2", "029")):
+            run = runs["030-" + branch]
+            self.check_resume(run, 20, 22)
+            self.assertEqual(run["source"], f"logs/task030/{branch}/game.jsonl")
+            self.assertEqual(run["action_experience"], runs[previous]["action_experience"])
+            self.assertEqual(run["continuation"]["parent"], runs[previous]["continuation"]["parent"])
+        self.assertNotEqual(runs["030-v1"]["episode_id"], runs["030-v2"]["episode_id"])
+        for task in ("024", "025", "028", "029", "030-v1", "030-v2"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
             self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
