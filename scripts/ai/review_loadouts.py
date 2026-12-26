@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("033", "task033/game.jsonl"),
     ("031", "task031/game.jsonl"),
     ("030-v1", "task030/v1/game.jsonl"),
     ("030-v2", "task030/v2/game.jsonl"),
@@ -44,7 +45,8 @@ SOURCES = (
     ("015", "task015/game.jsonl"),
 )
 CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30),
-                 "028": (20, 26), "029": (20, 26), "030": (20, 22), "031": (10, 22)}
+                 "028": (20, 26), "029": (20, 26), "030": (20, 22), "031": (10, 22),
+                 "033": (10, 16)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -127,7 +129,7 @@ def extract(path, task):
     actions = Counter()
     notice_calls = []
     held_cells = set()
-    changes, preview_calls = [], {}
+    changes, preview_calls, feedback = [], {}, {}
     saved = []
     # Keep new action receipts between snapshots without duplicating full boards.
     continuation = CONTINUATIONS.get(task[:3])
@@ -178,7 +180,7 @@ def extract(path, task):
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
-                if task.startswith(("024", "025", "028", "029", "030", "031")):
+                if task.startswith(("024", "025", "028", "029", "030", "031", "033")):
                     tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
                     check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
                               for p in obs["plants"]), "Missing original pool cannon")
@@ -205,6 +207,8 @@ def extract(path, task):
                 if issues:
                     saved[-1]["warnings"] = issues
             elif row["kind"] == "model_call":
+                if "formation_input_version" in row["input"]:
+                    feedback[row["call"]] = json.loads(row["input"]["prompt"])["previous_stage"]
                 if has_cli_notice(row):
                     notice_calls.append(row["call"])
                 if staged:
@@ -416,7 +420,7 @@ def extract(path, task):
                             annotations.append("三叶草种下后")
                         if tracked_cannon and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
-                        if task.startswith(("025", "028", "029", "030", "031")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                        if task.startswith(("025", "028", "029", "030", "031", "033")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
                             annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])
@@ -509,6 +513,12 @@ def extract(path, task):
         previews = [dict(frame=i, first_call=preview_calls.get(f["revision"]))
                     for i, f in enumerate(frames) if f["phase"] == "seed_selection"]
         extra["stage_memory"] = dict(config=cfg["stage_planning"], previews=previews, changes=changes)
+        if "formation_review" in cfg:
+            extra["formation_review"] = {k: v for k, v in cfg["formation_review"].items()
+                                         if k not in ("guide", "mechanics")}
+            for preview in previews:
+                if preview["first_call"] is not None:
+                    preview["previous_stage"] = feedback[preview["first_call"]]
     if "checkpointing" in start:
         initial = start["initial"]
         flags = initial["wave"]["flags_completed"]

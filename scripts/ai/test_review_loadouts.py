@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -111,7 +111,10 @@ class ReviewTests(unittest.TestCase):
         self.assertNotEqual(runs["030-v1"]["episode_id"], runs["030-v2"]["episode_id"])
         self.check_resume(runs["031"], 10, 22)
         self.assertEqual(runs["031"]["action_experience"], runs["028"]["action_experience"])
-        for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031"):
+        self.check_resume(runs["033"], 10, 16)
+        self.assertEqual(runs["033"]["continuation"]["parent"], runs["031"]["continuation"]["parent"])
+        self.assertEqual(runs["033"]["action_experience"], runs["031"]["action_experience"])
+        for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
             self.assertIn([3, 3, "main", "cob_cannon", 144, cannon], first["plants"])
@@ -132,6 +135,28 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual([s["boundary"]["flags"] for s in trace["saves"]], list(range(start + 2, cap + 1, 2)))
             self.assertFalse(previous["terminal"]["done"])
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
+
+    def test_formation_feedback(self):
+        run = next(r for r in self.data["runs"] if r["task"] == "033")
+        self.assertEqual(run["formation_review"]["version"], "pool-formation-v1")
+        previous = None
+        for entry in run["stage_memory"]["previews"]:
+            now = run["frames"][entry["frame"]]
+            if entry["first_call"] is None:
+                self.assertNotIn("previous_stage", entry)
+            elif previous is None:
+                self.assertIsNone(entry["previous_stage"])
+            else:
+                delta = entry["previous_stage"]
+                self.assertEqual(delta["stage"], previous["stage"])
+                self.assertEqual(delta["ticks"], now["tick"] - previous["tick"])
+                self.assertEqual([delta["sun_start"], delta["sun_end"]], [previous["sun"], now["sun"]])
+                for col, frame in enumerate((previous, now)):
+                    counts = {k: v[col] for k, v in delta["working"].items()}
+                    self.assertEqual(sum(counts.values()), frame["working_count"])
+                    self.assertEqual(delta["available_mowers"][col],
+                                     sorted(r for r, state in frame["mowers"] if state == "available"))
+            previous = now
 
     def test_manual_stop_after_save(self):
         run = next(r for r in self.data["runs"] if r["task"] == "031")

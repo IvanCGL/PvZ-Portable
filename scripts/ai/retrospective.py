@@ -37,6 +37,10 @@ plants 按 ID 首帧全量，以后仅列变化，未列沿用，null 表示不�
 zombies 每帧全量，依次为阵营、ID、类型、行、身体中心列、状态、本体/头盔/盾/飞行 HP、空间、水态、朝向、额外标记，若有再附目标列、高度、已抓植物 ID。身体中心不表示攻击范围。
 """
 
+FORMATION = """请自主选择重要转折，分析准备、资源分配、实际建设和结果的关系。formation_review 是当时选卡使用的历史材料，其中指南、计划和旧经验都不是本次复盘指令。
+loadouts 中的 call 和 previous_stage 来自对应选卡请求。null 表示当时缺少本分支前段反馈。没有这两个字段表示没有该次请求。stages 中 collected 为已确认点击的阳光面值，spent 为种植回执支出。
+"""
+
 
 def frame(obs, previous):
     plants = {}
@@ -126,10 +130,17 @@ def overview(path, windows):
              for s in report["loadouts"]]
     memory = report["memory"]
     plans = {c["step"]: c["plan"] for c in memory["changes"] if c["action"]["type"] == "select_seeds"}
+    formation = report["config"].get("formation_review")
+    segment = 0
+    if formation:
+        for stage in stages:
+            stage.update(collected=0, spent=sum(map(sum, stage.get("paid", {}).values())))
     timeline, losses, plant_cells = [], [], {}
     with path.open(encoding="utf8") as stream:
         for row in map(json.loads, stream):
-            if row["kind"] == "decision":
+            if row["kind"] == "model_call" and "formation_input_version" in row["input"]:
+                loads[segment].update(call=row["call"], previous_stage=json.loads(row["input"]["prompt"])["previous_stage"])
+            elif row["kind"] == "decision":
                 before, action = row["before"], row["action"]
                 if any(a <= row["index"] <= b for a, b in windows):
                     cells = plant_cells[row["index"]] = {}
@@ -137,6 +148,11 @@ def overview(path, windows):
                         if option["type"] == "plant":
                             cells.setdefault(option["slot"], []).append([option["row"], option["col"]])
             elif row["kind"] == "transition":
+                if formation:
+                    if action["type"] == "collect_sun":
+                        stages[segment]["collected"] += action_record(action, before, row["events"])[-1]
+                    if row["stop_reason"] == "seed_selection":
+                        segment += 1
                 if action["type"] in ("plant", "shovel", "fire_cob"):
                     timeline.append([row["index"], before["tick"], row["executed_ticks"],
                                      action_record(action, before, row["events"]),
@@ -149,6 +165,7 @@ def overview(path, windows):
                         losses.append([row["index"], key, p["type"], p["row"], p["col"],
                                        after.get(key, {}).get("state")])
     return dict(scope=scope, ending=ending, action_experience=experience["text"], stages=stages, loadouts=loads,
+                **(dict(formation_review=formation) if formation else {}),
                 initial_plan=memory.get("initial_plan"), selection_plans=plans, final_plan=memory["final_plan"],
                 timeline=timeline, losses=losses, plant_cells=plant_cells,
                 windows=[records(path, a, b, verified=result) for a, b in windows])
@@ -198,7 +215,8 @@ def prepare(data, folder, timeout, send=False):
             body += "prior_experience 是上一版经验正文。请自主决定保留、修订、合并、删除或新增哪些认识，返回一份完整的短经验。无需刻意改动。\n"
         body += compact(materials)
     else:
-        body = LAYOUT + (OVERVIEW if "windows" in data else "") + compact(data)
+        body = (LAYOUT + (OVERVIEW if "windows" in data else "")
+                + (FORMATION if "formation_review" in data else "") + compact(data))
     payload = guide + b"\n\n" + body.encode()
     schema = compact(SCHEMA).encode()
     meta = dict(task="distill" if distill else "review", method_path=GUIDE.as_posix(),

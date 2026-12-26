@@ -136,6 +136,9 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 #memory .deckHead{flex-wrap:wrap;gap:8px}
 #planJump{border:1px solid var(--line);border-radius:7px;padding:5px 9px;max-width:100%;background:#f4f7f2}
 #previewSource{margin:10px 0;padding:9px 12px;border-radius:7px;background:#edf4ed;font-size:13px}
+#feedback{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;line-height:1.7;font-size:13px}
+#feedback b{color:#245644}
+#feedback summary{color:#315742}
 #intent{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:12px;margin:12px 0}
 #intent:empty{display:none}
 #intent div{border-left:3px solid #d9ae5e;padding-left:11px;overflow-wrap:anywhere}
@@ -213,6 +216,7 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
   <section class="box" id="memory" hidden>
     <div class="deckHead"><h2>阶段记忆</h2><select id="planJump" aria-label="跳到计划提交快照"></select></div>
     <div id="previewSource"></div>
+    <div id="feedback" hidden></div>
     <p id="planStatus" class="muted"></p>
     <div id="intent"></div>
     <small>计划是模型的意图。实际植物和资源以同一快照上方的棋盘为准。只有引擎确认后生效的变化才列入时间线。</small>
@@ -418,7 +422,7 @@ function chooseRun(i){
   $("memory").hidden=!memory;
   jump.replaceChildren();
   if(memory){
-    const link=node($("stages"),"a","查看阶段计划 · "+memory.changes.length+" 次变化 ↓");
+    const link=node($("stages"),"a",(run.formation_review?"阶段反馈与计划":"查看阶段计划")+" · "+memory.changes.length+" 次变化 ↓");
     link.href="#memory";
     node(jump,"option","跳到计划变化 · "+memory.changes.length+" 次").value="";
     for(const c of memory.changes){
@@ -523,11 +527,42 @@ function show(j,target){
 function previewText(list){
   return list==null?"未知":list.length?list.map(enemyName).join("、"):"空列表";
 }
+function drawFeedback(preview){
+  const box=$("feedback"), config=run.formation_review;
+  box.replaceChildren();
+  box.hidden=!config || !preview;
+  if(box.hidden)return;
+  node(box,"b","阵型评估 · "+config.guide_version+" · "+config.feedback_version);
+  if(preview.first_call==null){
+    node(box,"p","此处未请求下一次选卡，没有传入阶段反馈。");
+    return;
+  }
+  const d=preview.previous_stage;
+  if(d===null){
+    node(box,"p","本分支尚无完整上一阶段。选卡请求传入 previous_stage = null。");
+    return;
+  }
+  const rows=values=>values.join("、")||"无";
+  node(box,"p","选卡时收到阶段 "+d.stage+" 的反馈 · "+pretty(d.ticks)+" ticks · 收取 "+pretty(d.collected)+
+    " · 种植支出 "+pretty(d.spent)+" · 余额 "+pretty(d.sun_start.balance)+" → "+pretty(d.sun_end.balance)+
+    " · 在途 "+d.sun_start.pending+" → "+d.sun_end.pending);
+  node(box,"p","可用推车所在行　"+d.available_mowers.map(rows).join(" → "));
+  node(box,"p","可工作植物　"+Object.entries(d.working).map(([seed,[a,b]])=>
+    nameOf(seed)+" "+a+(a===b?"":"→"+b)).join("　"));
+  const detail=node(box,"details");
+  node(detail,"summary","查看 "+d.changed_sites.length+" 处可工作植物起点变化");
+  const title=t=>t?nameOf(t):"无可工作起点";
+  for(const [r,c,layer,a,b] of d.changed_sites){
+    node(detail,"div","("+r+","+c+") "+layers[layer]+"　"+title(a)+" → "+title(b)+(a===b?"（不同实体）":""));
+  }
+  node(detail,"small","对比两次选卡边界。双格炮只列左格。起点减少不代表格子可种，也不能确定离场原因。");
+}
 function drawMemory(f){
   const m=run.stage_memory;
   $("intent").replaceChildren();
   if(!m)return;
   const preview=m.previews.findLast(p=>p.frame<=index && run.frames[p.frame].stage===f.stage);
+  drawFeedback(preview);
   const source=preview && run.frames[preview.frame];
   txt("previewSource",source?"阶段 "+source.stage+" 选卡预告 · Rev "+source.revision+"　"+
     previewText(source.enemy_preview)+(preview.first_call==null?"　未再请求模型":"　首次传入调用 #"+preview.first_call)
