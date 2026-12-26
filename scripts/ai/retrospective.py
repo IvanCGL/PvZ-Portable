@@ -139,9 +139,13 @@ def overview(path, windows):
         for stage in stages:
             stage.update(collected=0, spent=sum(map(sum, stage.get("paid", {}).values())))
     timeline, losses, plant_cells = [], [], {}
+    snapshot = {}
     with path.open(encoding="utf8") as stream:
         for row in map(json.loads, stream):
-            if row["kind"] == "model_call" and "formation_input_version" in row["input"]:
+            if row["kind"] == "episode_start" and not result["steps"]:
+                # No confirmed action window exists. Keep the one public observation.
+                snapshot["opening"] = frame(row["initial"], {})[0]
+            elif row["kind"] == "model_call" and "formation_input_version" in row["input"]:
                 loads[segment].update(call=row["call"], previous_stage=json.loads(row["input"]["prompt"])["previous_stage"])
             elif row["kind"] == "decision":
                 before, action = row["before"], row["action"]
@@ -168,7 +172,7 @@ def overview(path, windows):
                         losses.append([row["index"], key, p["type"], p["row"], p["col"],
                                        after.get(key, {}).get("state")])
     return dict(scope=scope, ending=ending, action_experience=experience["text"] if experience else None,
-                stages=stages, loadouts=loads,
+                stages=stages, loadouts=loads, **snapshot,
                 **(dict(formation_review=formation) if formation else {}),
                 initial_plan=memory.get("initial_plan"), selection_plans=plans, final_plan=memory["final_plan"],
                 timeline=timeline, losses=losses, plant_cells=plant_cells,
@@ -221,9 +225,14 @@ def prepare(data, folder, timeout, send=False):
     else:
         body = LAYOUT
         if "windows" in data:
-            body += WITH_EXPERIENCE if data["action_experience"] is not None else WITHOUT_EXPERIENCE
+            if "opening" in data:
+                body += ("本段没有确认步骤或连续行动窗口。opening 是起点的公开观察，initial_plan 和 previous 是已有意图和上一组卡。"
+                         "请区分继承状态与本段结果，自主分析可见风险与证据边界，不假设发生过建设或损失，不代替本段选卡。"
+                         "action_experience 为 null 时表示未加载旧行动经验。阵型评估资料仅为历史输入。\n")
+            else:
+                body += WITH_EXPERIENCE if data["action_experience"] is not None else WITHOUT_EXPERIENCE
             body += OVERVIEW
-        if "formation_review" in data:
+        if "formation_review" in data and "opening" not in data:
             body += FORMATION.format(materials="指南、计划和旧经验" if data.get("action_experience") else "指南和计划")
         body += compact(data)
     payload = guide + b"\n\n" + body.encode()

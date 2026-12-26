@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034", "035")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -118,6 +118,18 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn("action_experience", runs["034"])
         self.assertNotIn("imported", runs["034"]["stage_memory"])
         self.assertEqual(runs["034"]["frames"][0]["plants"], [])
+        resumed = runs["035"]
+        self.check_resume(resumed, 10, 16)
+        self.assertEqual(resumed["continuation"]["parent"]["id"], runs["034"]["continuation"]["saves"][-1]["id"])
+        self.assertNotIn("action_experience", resumed)
+        self.assertEqual(resumed["stage_memory"]["previews"], [dict(frame=0, first_call=1, previous_stage=None)])
+        self.assertEqual(resumed["stage_memory"]["changes"], [])
+        self.assertEqual(resumed["decks"], [])
+        self.assertEqual(resumed["continuation"]["saves"], [])
+        self.assertFalse(resumed["frames"][-1]["terminal"]["done"])
+        result = resumed["result"]
+        self.assertEqual((result["outcome"], result["reason"], result["model_calls"], result["steps"]),
+                         ("error", "api_timeout", 1, 0))
         for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
@@ -141,7 +153,7 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
     def test_formation_feedback(self):
-        for task in ("033", "034"):
+        for task in ("033", "034", "035"):
             with self.subTest(task=task):
                 self.check_feedback(next(r for r in self.data["runs"] if r["task"] == task))
 

@@ -351,7 +351,10 @@ function chooseRun(i){
     }
     if(result.reason==="api_timeout"){
       const saved=cp.saves.at(-1);
-      notes.push("第 "+result.model_calls+" 次模型调用超时。最后确认第 "+result.steps+" 步。"+
+      const progress=cp.parent && !result.steps && result.model_calls===1
+        ?"首次选卡超时，未确认新卡组或行动。此处显示载入的棋盘和继承计划。"
+        :"第 "+result.model_calls+" 次模型调用超时。最后确认第 "+result.steps+" 步。";
+      notes.push(progress+
         (saved?"最新存档在 "+saved.boundary.flags+" 旗。":"本段没有新存档。"));
     }
     function warn(label,entry){
@@ -714,6 +717,9 @@ function drawDeck(f,d){
   if(!d){
     const failed=run.result.reason==="cli_version";
     node(cards,"div",failed?"版本错误 · 未产生模型选择":run.agent==="llm"?"未产生已确认的模型选择":"此节点没有已确认的卡组","emptyChoice");
+    const previous=run.continuation?.parent?.previous;
+    if(choosing && index===0 && previous?.length)
+      node(ch,"div","存档上一阶段的卡组 · "+previous.map(nameOf).join("、"));
     return;
   }
   d.order.forEach((seed,i)=>{
