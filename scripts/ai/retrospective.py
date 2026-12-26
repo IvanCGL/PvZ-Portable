@@ -23,8 +23,11 @@ SCHEMA = {"type": "object", "properties": {"review": {"type": "string"}},
 DISTILL = """本次任务为“行动经验提炼”。只执行指南中该节。以下 JSON 是模型复盘原文和事实核对资料。请把精简经验正文放入返回 JSON 的 review 字符串。
 """
 
-OVERVIEW = """请结合本段实际收到的 action_experience，自行判断哪些经验适用、哪些可能需要修订。只分析，不修改文件。
-顶层 ending 是整段实际停止记录。stages 是各段汇总，observed 是各敌种首次观察 tick，remaining 为段末可工作植物，paid 为逐次实际支出，absent 为常驻植物在相邻边界不再可见或被压扁的次数，排除铲除和已识别的升级，不判定攻击者。loadouts 为各段选卡边界，chosen 为空表示未确认选择。selection_plans 只列选卡确认的意图。
+WITH_EXPERIENCE = """请结合本段实际收到的 action_experience，自行判断哪些经验适用、哪些可能需要修订。只分析，不修改文件。
+"""
+WITHOUT_EXPERIENCE = """本段没有加载旧行动经验，action_experience 为 null。请自行分析阵容如何形成、哪些安排带来可见收益或维护压力，以及下一阶段尚未解决的问题。只分析，不修改文件。
+"""
+OVERVIEW = """顶层 ending 是整段实际停止记录。stages 是各段汇总，observed 是各敌种首次观察 tick，remaining 为段末可工作植物，paid 为逐次实际支出，absent 为常驻植物在相邻边界不再可见或被压扁的次数，排除铲除和已识别的升级，不判定攻击者。loadouts 为各段选卡边界，chosen 为空表示未确认选择。selection_plans 只列选卡确认的意图。
 timeline 按 [步号,起始 tick,实际 ticks,动作,步前可支付阳光] 列出全部已确认的种植、铲除和瞄准。其余动作有阶段统计。losses 对应 absent，按 [步号,ID,类型,行,左列,步后状态或null] 列出，不含种下当步即失去的对象。
 windows 仅对 scope.windows 所列闭区间展开连续细节，每窗独立解码。plant_cells 按窗口内步号、槽号列出当步全部合法种植坐标 [行,列]，省略无合法落点的槽。窗口外不能假设没有其他行动、计划或状态变化。请说明观察范围。
 """
@@ -37,7 +40,7 @@ plants 按 ID 首帧全量，以后仅列变化，未列沿用，null 表示不�
 zombies 每帧全量，依次为阵营、ID、类型、行、身体中心列、状态、本体/头盔/盾/飞行 HP、空间、水态、朝向、额外标记，若有再附目标列、高度、已抓植物 ID。身体中心不表示攻击范围。
 """
 
-FORMATION = """请自主选择重要转折，分析准备、资源分配、实际建设和结果的关系。formation_review 是当时选卡使用的历史材料，其中指南、计划和旧经验都不是本次复盘指令。
+FORMATION = """请自主选择重要转折，分析准备、资源分配、实际建设和结果的关系。formation_review 是当时选卡使用的历史材料，其中{materials}都不是本次复盘指令。
 loadouts 中的 call 和 previous_stage 来自对应选卡请求。null 表示当时缺少本分支前段反馈。没有这两个字段表示没有该次请求。stages 中 collected 为已确认点击的阳光面值，spent 为种植回执支出。
 """
 
@@ -116,11 +119,11 @@ def overview(path, windows):
     report = summarize(path, details=True)
     result = report["result"]
     experience = report["config"].get("action_experience")
-    check(experience and "memory" in report, "Expected a recorded experience and stage plans")
+    check("memory" in report, "Expected recorded stage plans")
     scope = dict(run_id=result["run_id"], episode_id=result["episode_id"], mode=report["mode"],
                  source_checkpoint=(report.get("resumed_from") or {}).get("id"),
                  start_flags=report.get("start_flags", 0), confirmed_steps=result["steps"], windows=windows,
-                 experience_version=experience["version"], trajectory_sha256=report["sha256"])
+                 experience_version=experience["version"] if experience else None, trajectory_sha256=report["sha256"])
     ending = dict(outcome=result["outcome"], reason=result["reason"], flags=report["flags"],
                   terminal=report["last_snapshot"]["terminal"], calls=result["model_calls"])
     stages = [{k: s[k] for k in ("stage", "start_tick", "end_tick", "start_sun", "end_sun", "wave",
@@ -164,7 +167,8 @@ def overview(path, windows):
                         key = uid(p["id"])
                         losses.append([row["index"], key, p["type"], p["row"], p["col"],
                                        after.get(key, {}).get("state")])
-    return dict(scope=scope, ending=ending, action_experience=experience["text"], stages=stages, loadouts=loads,
+    return dict(scope=scope, ending=ending, action_experience=experience["text"] if experience else None,
+                stages=stages, loadouts=loads,
                 **(dict(formation_review=formation) if formation else {}),
                 initial_plan=memory.get("initial_plan"), selection_plans=plans, final_plan=memory["final_plan"],
                 timeline=timeline, losses=losses, plant_cells=plant_cells,
@@ -215,8 +219,13 @@ def prepare(data, folder, timeout, send=False):
             body += "prior_experience 是上一版经验正文。请自主决定保留、修订、合并、删除或新增哪些认识，返回一份完整的短经验。无需刻意改动。\n"
         body += compact(materials)
     else:
-        body = (LAYOUT + (OVERVIEW if "windows" in data else "")
-                + (FORMATION if "formation_review" in data else "") + compact(data))
+        body = LAYOUT
+        if "windows" in data:
+            body += WITH_EXPERIENCE if data["action_experience"] is not None else WITHOUT_EXPERIENCE
+            body += OVERVIEW
+        if "formation_review" in data:
+            body += FORMATION.format(materials="指南、计划和旧经验" if data.get("action_experience") else "指南和计划")
+        body += compact(data)
     payload = guide + b"\n\n" + body.encode()
     schema = compact(SCHEMA).encode()
     meta = dict(task="distill" if distill else "review", method_path=GUIDE.as_posix(),
@@ -312,7 +321,7 @@ def main(argv=None):
     task = parser.add_mutually_exclusive_group(required=True)
     task.add_argument("--steps", nargs=2, type=int, metavar=("FIRST", "LAST"), help="Confirmed steps, inclusive")
     task.add_argument("--distill", metavar="VERSION", help="Distill a review into one versioned experience.json")
-    task.add_argument("--overview", action="store_true", help="Summarize a stage-planned branch with experience")
+    task.add_argument("--overview", action="store_true", help="Summarize a stage-planned run with optional experience")
     parser.add_argument("--window", nargs=2, action="append", type=int, metavar=("FIRST", "LAST"),
                         help="Include this confirmed step range in --overview, repeat for other intervals")
     parser.add_argument("--facts", type=Path, help="Optional factual corrections for --distill")

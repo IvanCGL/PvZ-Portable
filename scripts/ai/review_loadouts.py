@@ -14,6 +14,7 @@ from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 # These are labels for the source files. Controller, result and cards come from each trace.
 SOURCES = (
+    ("034", "task034/game.jsonl"),
     ("033", "task033/game.jsonl"),
     ("031", "task031/game.jsonl"),
     ("030-v1", "task030/v1/game.jsonl"),
@@ -46,7 +47,7 @@ SOURCES = (
 )
 CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30),
                  "028": (20, 26), "029": (20, 26), "030": (20, 22), "031": (10, 22),
-                 "033": (10, 16)}
+                 "033": (10, 16), "034": (0, 10)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -176,10 +177,14 @@ def extract(path, task):
                 staged = "stage_planning" in start["config"]
                 origin = start.get("resumed_from")
                 if continuation:
-                    check(staged and endless and full(obs) and official and origin
+                    check(staged and endless and full(obs) and official and bool(origin) == (continuation[0] > 0)
                           and start["checkpointing"]["autosave"] and
                           (obs["wave"]["flags_completed"], start["budgets"]["evaluation_flag_cap"]) == continuation,
                           f"Unexpected source for {task}")
+                if task == "034":
+                    check(not obs["plants"] and obs["sun"] == {"balance": 50, "pending": 0}
+                          and "formation_review" in start["config"] and "action_experience" not in start["config"],
+                          "Expected a fresh formation run without experience")
                 if task.startswith(("024", "025", "028", "029", "030", "031", "033")):
                     tracked_cannon = obs["board"]["occupancy"][3][3]["main"]
                     check(any(p["id"] == tracked_cannon and p["type"] == "cob_cannon" and p["hp"] == 144
@@ -418,9 +423,9 @@ def extract(path, task):
                         if seed == "blover" and used[seed] == 1:
                             save("本阶段首次三叶草前")
                             annotations.append("三叶草种下后")
-                        if tracked_cannon and seed == "cob_cannon":
+                        if (tracked_cannon or task == "034") and seed == "cob_cannon":
                             annotations.append(f"第 {row['index']} 步 · 新建玉米炮 ({item['row']},{item['col']})")
-                        if task.startswith(("025", "028", "029", "030", "031", "033")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
+                        if task.startswith(("025", "028", "029", "030", "031", "033", "034")) and seed.split(":")[-1] in ("sunflower", "twin_sunflower"):
                             annotations.append(f"第 {row['index']} 步 · 种植生产卡 ({item['row']},{item['col']})")
                     elif action["type"] == "collect_sun":
                         sun = next(s for s in obs["collectible_sun"] if s["id"] == action["id"])

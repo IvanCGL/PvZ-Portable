@@ -339,6 +339,7 @@ function chooseRun(i){
   $("task").classList.toggle("engineering",!official(run));
   const notes=[];
   const cp=run.continuation;
+  if(run.formation_review && !run.action_experience)notes.push("本局未加载行动经验。");
   if(cp){
     notes.push("起点 "+cp.start_flags+" 旗，本段新增 "+cp.added_flags+" 旗，累计 "+flags(run)+"。");
     if(cp.parent)notes.push("从 "+cp.parent.id.slice(0,12)+"… 载入，本段单独计数。");

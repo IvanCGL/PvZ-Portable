@@ -14,6 +14,7 @@ from pvz_ai.codex_cli import CodexAgent, schema
 from pvz_ai.llm_prompt import build_input
 from pvz_ai.stage_plan import CONFIG
 from read_trajectory import read_episodes
+from retrospective import overview, prepare as prepare_review
 from summarize_survival import summarize
 from test_codex_cli import OFFLINE, events
 from test_stage_planning import ENDLESS, FULL_SEEDS, FULL_VERSION, WAIT, chooser, endless, plan, reply
@@ -66,8 +67,14 @@ class FormationTests(TestCase):
     @patch("pvz_ai.codex_cli.command")
     @patch("pvz_ai.codex_cli.run")
     def test_frozen_profile_and_chooser_only_payload(self, run, *_):
+        for experience in (None, EXPERIENCE):
+            with self.subTest(experience=experience):
+                run.reset_mock()
+                self.check_profile(run, experience)
+
+    def check_profile(self, run, experience):
         profile = make_profile()
-        agent = CodexAgent(2, stage_planning=True, formation=FormationReview(profile), experience_path=EXPERIENCE)
+        agent = CodexAgent(2, stage_planning=True, formation=FormationReview(profile), experience_path=experience)
         self.assertEqual(agent.config["stage_planning"], CONFIG)
         env = Mock(config=Environment("-", "-", mode=ENDLESS, loadout="agent", catalog="full49").config)
         env.start.return_value = dict(state="ready", max_step_ticks=1000, step_actions=["fire_cob"], engine_build="test")
@@ -89,7 +96,18 @@ class FormationTests(TestCase):
             with TemporaryDirectory() as folder:
                 trace = Path(folder) / "offline.jsonl"
                 trace.write_text(stream.getvalue())
-                self.assertEqual(summarize(trace)["result"]["steps"], 2)
+                report = summarize(trace)
+                self.assertEqual(report["result"]["steps"], 2)
+                self.assertEqual("action_experience" in report["config"], experience is not None)
+                review = overview(trace, [])
+                self.assertIsNone(review["loadouts"][0]["previous_stage"])
+                self.assertEqual(review["formation_review"], profile)
+                meta, payload, _ = prepare_review(review, Path(folder) / "review", 120)
+                self.assertEqual(meta["max_requests"], 0)
+                self.assertEqual(meta["scope"]["experience_version"] is None, experience is None)
+                self.assertEqual(review["action_experience"] is None, experience is None)
+                self.assertEqual("没有加载旧行动经验" in payload.decode(), experience is None)
+                self.assertEqual("哪些经验适用" in payload.decode(), experience is not None)
             frozen = FormationReview(json.loads(lines[0])["config"]["formation_review"])
         for i, call in zip((1, 4), run.call_args_list):
             data = json.loads(lines[i])["input"]
@@ -97,6 +115,7 @@ class FormationTests(TestCase):
             self.assertEqual(payload, data["instructions"] + "\n\n" + data["prompt"])
             self.assertEqual(frozen.instructions() in payload, i == 1)
             self.assertEqual("previous_stage" in json.loads(data["prompt"]), i == 1)
+            self.assertEqual("action_experience" in json.loads(data["prompt"]), experience is not None)
         for change in ("guide", "feedback"):
             row = json.loads(lines[1])
             if change == "guide":

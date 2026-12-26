@@ -61,7 +61,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -114,6 +114,10 @@ class ReviewTests(unittest.TestCase):
         self.check_resume(runs["033"], 10, 16)
         self.assertEqual(runs["033"]["continuation"]["parent"], runs["031"]["continuation"]["parent"])
         self.assertEqual(runs["033"]["action_experience"], runs["031"]["action_experience"])
+        self.check_resume(runs["034"], 0, 10)
+        self.assertNotIn("action_experience", runs["034"])
+        self.assertNotIn("imported", runs["034"]["stage_memory"])
+        self.assertEqual(runs["034"]["frames"][0]["plants"], [])
         for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
@@ -122,7 +126,7 @@ class ReviewTests(unittest.TestCase):
     def check_resume(self, run, start, cap):
         trace, result = run["continuation"], run["result"]
         self.assertEqual((trace["start_flags"], run["evaluation_flag_cap"]), (start, cap))
-        self.assertTrue(trace["parent"])
+        self.assertEqual(bool(trace["parent"]), start > 0)
         first = previous = run["frames"][0]
         for frame in run["frames"]:
             steps = frame["confirmed"]
@@ -137,7 +141,11 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
     def test_formation_feedback(self):
-        run = next(r for r in self.data["runs"] if r["task"] == "033")
+        for task in ("033", "034"):
+            with self.subTest(task=task):
+                self.check_feedback(next(r for r in self.data["runs"] if r["task"] == task))
+
+    def check_feedback(self, run):
         self.assertEqual(run["formation_review"]["version"], "pool-formation-v1")
         previous = None
         for entry in run["stage_memory"]["previews"]:
