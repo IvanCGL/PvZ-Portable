@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from formation_review import FormationReview, make_profile
 from pvz_ai import (Budgets, CommandError, Environment, FoundationModels, LLMAgent, ProtocolError,
                     RandomAgent, RuleAgent, Runner, evaluate)
 from pvz_ai.llm_prompt import VERSIONS
@@ -41,6 +42,8 @@ def main():
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
     parser.add_argument("--stage-plan", action="store_true",
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
+    parser.add_argument("--formation-review", action="store_true",
+                        help="Add formation guide, space rules and confirmed stage changes at selection")
     parser.add_argument("--experience", type=Path, action="append", metavar="FILE",
                         help="Use one versioned action experience file for this Codex run")
     parser.add_argument("--prompt", choices=VERSIONS, default="baseline", help="Pool LLM prompt (default baseline)")
@@ -65,6 +68,8 @@ def main():
     if args.max_ticks is None:
         args.max_ticks = Budgets.max_ticks
     llm = args.agent == "llm"
+    if args.formation_review and not args.stage_plan:
+        parser.error("--formation-review requires --stage-plan")
     if args.experience and not (llm and args.backend == "codex" and len(args.experience) == 1):
         parser.error("--experience accepts one file and requires --agent llm --backend codex")
     if args.stage_plan and not (llm and args.backend == "codex" and args.mode == ENDLESS
@@ -107,11 +112,15 @@ def main():
         if args.backend == "codex":
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
                                stage_planning=args.stage_plan,
+                               formation=FormationReview(make_profile()) if args.formation_review else None,
                                experience_path=args.experience[0] if args.experience else None)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],
                                   cli_version=agent.config["cli_version"])), file=sys.stderr, flush=True)
             if args.experience and not args.trajectory:
                 print(json.dumps(dict(kind="action_experience", **agent.config["action_experience"]),
+                                 ensure_ascii=False), file=sys.stderr, flush=True)
+            if args.formation_review and not args.trajectory:
+                print(json.dumps(dict(kind="formation_review", **agent.config["formation_review"]),
                                  ensure_ascii=False), file=sys.stderr, flush=True)
         elif llm:
             backend = FoundationModels.load(args.llm_config or Path(__file__).with_name("llm.example.json"))

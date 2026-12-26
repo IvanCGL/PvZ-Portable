@@ -290,6 +290,37 @@ summary also reconstructs requests and checks the prompt and action order. The
 portable review links plan changes to confirmed frames and shows each preview's first
 request when available. A final chooser can have a public preview without a model call.
 
+### Formation review
+
+The optional [chooser extension](ENVIRONMENT_SPEC.md#optional-formation-review) requires
+stage planning. `episode_start.config.formation_review` records the input version
+`pool-formation-v1`, `guide_version` (initially `formation-review-v1`),
+`mechanics_version=pool-space-v1`, `feedback_version=chooser-delta-v1`, the exact
+`guide` and `mechanics` texts, and their UTF-8 SHA-256 digests. Without a trajectory
+the CLI prints the profile to stderr. Only selection calls add
+`input.formation_input_version`, append both texts to instructions and include
+`previous_stage` in the JSON prompt. This leaves the game protocol, four-field
+plan, checkpoint compatibility and ordinary action prompts unchanged.
+
+The segment begins at the preceding chooser in this branch and ends upon arrival
+at the current chooser. Its first confirmed action must be selection. Include
+entry and handoff ticks, even when the board changes stage during transition.
+A new episode, restore or gap yields null until one complete segment is available.
+No source branch feedback is assumed. No unconfirmed action contributes.
+
+| chooser-delta-v1 field | Definition |
+| --- | --- |
+| `stage`, `ticks` | Previous zero-based stage and elapsed confirmed ticks between chooser observations. |
+| `working` | Plant type to [start count, end count] for types working at either boundary. Count a reloading cannon once. |
+| `changed_sites` | Sorted [row, col, occupied layer, old type or null, new type or null] at working plant origins. Equal types indicate a different entity ID. A null entry means no working origin on that layer, even if a plant is disabled or the tile is the right half of a cannon. |
+| `spent`, `collected` | Sum of confirmed planted `cost_sun` and face values of explicitly collected sun. Collection can precede credit. |
+| `sun_start`, `sun_end`, `available_mowers` | Boundary balance and pending sun, plus [start rows, end rows] of available mowers. |
+
+Boundary differences omit intervening changes and assign no cause. Current board
+occupancy, quotes and legal actions remain authoritative. `read_trajectory.py`
+checks the archived profile and recomputes feedback from prior confirmations.
+`summarize_survival.py` rebuilds complete requests with that profile.
+
 ### Action experience
 
 With `--experience FILE`, `episode_start.config.action_experience` records the selected

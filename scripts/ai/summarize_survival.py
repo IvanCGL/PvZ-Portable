@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 from statistics import median
 
+from formation_review import FormationReview
 from read_trajectory import (ENDLESS, PLAN_WARNINGS, TWO_FLAGS, SURVIVAL_MODES, check, equal,
                              read_episodes, label, choices_by_seed, full, imported_memory)
 from pvz_ai.llm_prompt import build_input
@@ -164,6 +165,7 @@ def summarize(path, details=False):
             report.update(resumed_from=origin, checkpoints=[], start_flags=obs["wave"]["flags_completed"],
                           initial_tick=initial_tick)
         staged = "stage_planning" in config
+        formation = FormationReview(config["formation_review"]) if "formation_review" in config else None
         if staged:
             report["memory"] = dict(changes=[], operations=Counter(), seen=[], final_plan=None,
                                     requests_with_plan=0, battle_previews=0, longest=0)
@@ -200,7 +202,8 @@ def summarize(path, details=False):
                     memory["requests_with_plan"] += int(prior is not None)
                     proposal = row["plan_proposed"]
                 expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
-                                       memory=context, experience=config.get("action_experience", {}).get("text"))
+                                       memory=context, formation=formation,
+                                       experience=config.get("action_experience", {}).get("text"))
                 check(equal(expected, row["input"]), "Prompt or choice order changed")
                 calls.append(row["elapsed_ns"] / 1e9)
                 stage["calls"] += 1
@@ -238,6 +241,8 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
+                if formation:
+                    formation.confirm(obs, action, row)
                 if staged:
                     update = row["plan_resolution"]
                     memory["operations"][update["operation"]] += 1

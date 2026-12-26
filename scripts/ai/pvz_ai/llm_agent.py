@@ -54,7 +54,7 @@ class LLMAgent:
     name = "llm"
 
     def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline",
-                 stage_planning=False):
+                 stage_planning=False, formation=None):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
@@ -74,24 +74,37 @@ class LLMAgent:
                        "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
         if stage_planning:
             self.config["stage_planning"] = dict(CONFIG)
+        self.formation = formation
+        if formation is not None:
+            if not stage_planning:
+                raise ValueError("Formation review requires stage planning")
+            self.config["formation_review"] = formation.profile
         self.reset(1)
 
     def reset(self, episode_index):
         self.calls = 0
         self._records = []
         self.stage_memory = StageMemory() if "stage_planning" in self.config else None
+        if self.formation:
+            self.formation.reset()
+        self._review_pending = None
         self.plan = "" if self.config["planning"] else None
         self._pending = None
 
     def discard_pending(self):
         self._pending = None
+        self._review_pending = None
         if self.stage_memory:
             self.stage_memory.pending = None
 
     def confirm_step(self, step=None):
         """Only the runner calls this, after a validated step."""
         if self.stage_memory:
-            return self.stage_memory.confirm(step)
+            pending, self._review_pending = self._review_pending, None
+            resolution = self.stage_memory.confirm(step)
+            if resolution and pending:
+                self.formation.confirm(*pending, step)
+            return resolution
         if self._pending is None:
             return None
         self.plan, self._pending = self._pending, None
@@ -103,6 +116,7 @@ class LLMAgent:
 
     def decide(self, observation, legal_actions):
         self._pending = None
+        self._review_pending = None
         planning = self.config["planning"]
         memory = self.stage_memory
         if memory is not None:
@@ -115,6 +129,7 @@ class LLMAgent:
                 raise AgentLimit("call_limit")
             inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant,
                                  memory=memory.context() if memory else None,
+                                 formation=self.formation,
                                  experience=self.config.get("action_experience", {}).get("text"))
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
@@ -136,6 +151,8 @@ class LLMAgent:
                 record["plan_proposed"] = proposal
                 if memory:
                     memory.propose(observation, self.calls, proposal)
+                    if self.formation:
+                        self._review_pending = (observation, decision.action)
                 else:
                     self._pending = proposal
                 record["error"] = None

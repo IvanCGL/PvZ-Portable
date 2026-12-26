@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 import sys
 
+from formation_review import FormationReview
+
 
 def check(condition, message):
     if not condition:
@@ -445,7 +447,7 @@ def check_stage_update(value, choosing):
                   for text in value.values()), "Invalid stage plan")
 
 
-def check_compact_call(row, state, config, plan, preview=None, plan_stage=None):
+def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, formation=None):
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
     if "action_experience" in config:
@@ -458,6 +460,16 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None):
     choices = compact_choices(prompt, state)
     planning = config["planning"]
     choosing = state["phase"] == "seed_selection"
+    if formation and choosing:
+        check(inputs.get("formation_input_version") == formation.profile["version"]
+              and inputs["instructions"].endswith(formation.instructions())
+              and "previous_stage" in prompt and equal(prompt["previous_stage"], formation.feedback(state)),
+              "Formation review differs from recorded guide, rules or confirmed steps")
+    else:
+        check("formation_input_version" not in inputs and "previous_stage" not in prompt
+              and (not formation or all(formation.profile[k] not in inputs["instructions"]
+                                        for k in ("guide", "mechanics"))),
+              "Unexpected formation review")
     if state.get("loadout_control") == "agent":
         if full(state):
             check(inputs["plant_rules_version"] == "pool-full-rules-v1"
@@ -543,9 +555,9 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None):
     return choices, choices[choice], ticks
 
 
-def check_call(row, state, config, plan=None, preview=None, plan_stage=None):
+def check_call(row, state, config, plan=None, preview=None, plan_stage=None, formation=None):
     if "state_encoding" in config:
-        return check_compact_call(row, state, config, plan, preview, plan_stage)
+        return check_compact_call(row, state, config, plan, preview, plan_stage, formation)
     inputs = row["input"]
     prompt = json.loads(inputs["prompt"])
     visible = prompt["state"]
@@ -740,6 +752,10 @@ def read_episodes(lines):
                       and sha256(experience["text"].encode()).hexdigest() == experience["text_sha256"],
                       "Invalid recorded action experience")
             staged = "stage_planning" in config
+            formation = None
+            if "formation_review" in config:
+                check(staged, "Formation review without stage planning")
+                formation = FormationReview(config["formation_review"])
             if staged:
                 check(llm and config["backend"] == "codex_cli" and not config["planning"]
                       and config["max_retries"] == 0 and config["state_encoding"] == "lawn-layers-v2"
@@ -803,7 +819,7 @@ def read_episodes(lines):
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
             if staged:
                 preview = preview_at(state, preview)
-            accepted = check_call(row, state, config, plan, preview, plan_stage)
+            accepted = check_call(row, state, config, plan, preview, plan_stage, formation)
             proposal = row.get("plan_proposed")
             for key in ("input_tokens", "output_tokens", "total_tokens"):
                 tokens = (row["usage"] or {}).get(key)
@@ -887,6 +903,8 @@ def read_episodes(lines):
                 plan = proposal
             else:
                 check("plan_commit" not in row, "Unexpected plan commit")
+            if formation:
+                formation.confirm(state, pending["action"], row)
             steps += 1
             ticks += executed
             state, pending = after, None

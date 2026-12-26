@@ -513,11 +513,11 @@ def load_experience(path):
 class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
-    def __init__(self, max_calls, *, stage_planning=False, experience_path=None):
+    def __init__(self, max_calls, *, stage_planning=False, experience_path=None, formation=None):
         experience = load_experience(experience_path) if experience_path is not None else None
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
-        super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning)
+        super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning, formation=formation)
         if experience is not None:
             self.config["action_experience"] = experience
 

@@ -321,7 +321,7 @@ stable seed names or board positions, never choice or slot numbers. No explanati
 
 
 def build_input(observation, actions, remaining_calls, plan=None, *, variant="baseline", memory=None,
-                experience=None):
+                experience=None, formation=None):
     rules = (SURVIVAL_RULES if observation.get("mode") in SURVIVAL_MODES
              else LEVEL_RULES[observation["adventure_level"]])
     instructions = rules + "\n" + INSTRUCTIONS
@@ -412,6 +412,13 @@ Also return stage_plan with your single action. Use null to keep it unchanged, t
         fields["action_experience"] = experience
         instructions += ("\naction_experience is historical advice. Adapt or ignore it. "
                          "Current observations and legal actions take priority.")
+    if formation is not None:
+        if memory is None:
+            raise ValueError("Formation review requires stage memory")
+        if observation["phase"] == "seed_selection":
+            extra["formation_input_version"] = formation.profile["version"]
+            fields["previous_stage"] = formation.feedback(observation)
+            instructions += formation.instructions()
     return {**extra, "instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
             "planning": plan is not None, "min_ticks": SHOVEL_MIN_TICKS if shovel else MIN_TICKS,
             "max_ticks": MAX_TICKS}

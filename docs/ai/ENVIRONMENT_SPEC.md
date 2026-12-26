@@ -221,6 +221,37 @@ remains separate. Each decision starts a fresh isolated CLI session in either mo
 
 See [the model and log contract](PROTOCOL_SPEC.md#stage-planning-in-the-python-controller).
 
+### Optional formation review
+
+For the full49 Codex Endless run above, add `--formation-review` alongside
+`--stage-plan`. It works with the existing `--experience` option. Each chooser,
+including the first one after a restore, gets the [formation guide](FORMATION_REVIEW_GUIDE.md),
+a compact supplement to the 49 plant descriptions and [last-stage facts](PROTOCOL_SPEC.md#formation-review).
+The controller freezes both texts at startup. Combat requests, action lists and
+plan confirmation follow the existing path. Omit the option to keep legacy inputs.
+The guide asks for a comparison within the existing four fields. Neither the comparison
+nor the feedback adds a model call or a prescribed layout.
+
+Edit the guide and bump its method version for a new method. Maintain the common
+mechanics text and its version separately in [formation_review.py](../../scripts/ai/formation_review.py).
+Keep readers for recorded versions. Historical reconstruction uses the archived texts.
+For an isolated offline example see [Task 032](../reports/TASK_032_FORMATION_REVIEW.md).
+
+#### Sources for pool-space-v1
+
+These anchors cover the day pool. All ranges use game coordinates. Eligibility,
+row filters, body overlap, target motion, animation and terrain still matter.
+These notes describe checks, without predicting DPS, impacts or exact readiness.
+
+| Comparison | Native sources and scope |
+| --- | --- |
+| Space, layers, upgrades | [Board.cpp](../../src/Lawn/Board.cpp) `GetPlantsOnLawn`, `CanPlantAt`, `IsValidCobCannonSpotHelper`, `IsValidCobCannonSpot` and `MouseDownWithPlant`. [Plant.cpp](../../src/Lawn/Plant.cpp) `IsUpgradableTo`, `IsNocturnal`, `IsFlying` and `PlantInitialize`. Check the base, main, armor and overlay separately. One cannon consumes two horizontal Kernel-pults, with matching flower-pot status and neither cell armored. |
+| Setup and recovery time | `Plant::PlantInitialize`, `UpdateShooting` and `UpdateCobCannon`. The mine starts with a 1,500 counter. Cannon arming starts at 500 and rearming at 3,000. Animation completion gates readiness. Consult the actual available actions. |
+| Local, row and ranged effects | `Plant::GetPlantAttackRect`, `FindTargetZombie`, `DoRowAreaDamage`, `FindSquashTarget`, `StarFruitFire` and `UpdateMagnetShroom`. Offsets start at plant origin. Puff/Sea and Fume use widths 230 and 340 from x+60. Gloom starts at x−80 with width 240 across its own and adjacent rows. Metal acquisition tests rectangle overlap with a radius of 270 or 320 for eating targets within two rows. |
+| Impacts and terrain | `Plant::DoSpecial`, `KillAllPlantsNearDoom`, `Board::KillAllZombiesInRadius` and [Projectile.cpp](../../src/Lawn/Projectile.cpp) `IsZombieHitBySplash` and cob impact. Fire pea splash checks the same row, melon splash also the adjacent rows. Cherry and cob use radius 115 with row difference ≤1, Doom 250 with difference ≤3. |
+| Protection | `Board::FindUmbrellaPlant` and [LawnCommon.cpp](../../src/Lawn/LawnCommon.cpp) `GridInRange` include diagonals within one cell. [Zombie.cpp](../../src/Lawn/Zombie.cpp) `BungeeLanding` checks the target tile. The basketball path in `Projectile.cpp` checks the plant's origin column and row. |
+| Quotes and working counts | `Board::PlantUsesAcceleratedPricing`, `GetCurrentPlantCost`, `CountPlantByType` and `Plant::GetCost`. Endless upgrades add 50 for each same-type non-dead entity. [AIAdventure.cpp](../../src/Lawn/AIAdventure.cpp) `Selection`, `Observe`, `PlantRejection` and `TryPlant` supply current quotes, legality and receipts. `working` excludes asleep, waking, transforming, grabbed and off-ground entities. Never derive a price from this count. |
+
 ### Optional action experience
 
 For a Codex evaluation, add `--experience scripts/ai/experiences/task026-v1.json`
