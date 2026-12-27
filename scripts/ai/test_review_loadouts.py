@@ -17,7 +17,8 @@ REVIEW = Path(__file__).with_name("diagnostics") / "pool_review.json"
 class ReviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = read_snapshots([REVIEW.with_name("pool_review_035-2.json"), REVIEW])
+        cls.data = read_snapshots([REVIEW.with_name("pool_review_036.json"),
+                                   REVIEW.with_name("pool_review_035-2.json"), REVIEW])
 
     def test_offline_page(self):
         self.assertEqual(json.loads(dump(self.data)), self.data)
@@ -61,7 +62,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034", "035")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034", "035", "036")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -138,6 +139,11 @@ class ReviewTests(unittest.TestCase):
         self.assertNotEqual(second["run_id"], resumed["run_id"])
         self.assertNotIn("action_experience", second)
         self.assertEqual(second["decks"][0]["stage"], 5)
+        continued = runs["036"]
+        self.check_resume(continued, 16, 20)
+        self.assertEqual(continued["continuation"]["parent"]["id"], second["continuation"]["saves"][-1]["id"])
+        self.assertEqual(continued["formation_review"], second["formation_review"])
+        self.assertNotIn("action_experience", continued)
         for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
@@ -161,7 +167,7 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
     def test_formation_feedback(self):
-        for task in ("033", "034", "035", "035-2"):
+        for task in ("033", "034", "035", "035-2", "036"):
             with self.subTest(task=task):
                 self.check_feedback(next(r for r in self.data["runs"] if r["task"] == task))
 
