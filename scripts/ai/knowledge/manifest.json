@@ -1,0 +1,11 @@
+{
+  "version": "pool-mechanics-v1",
+  "mode": "pool_survival_endless",
+  "revision": "863ceab850594b79c4664e1fb00643f4190748cc",
+  "build": "0.3.1-29-g863ceab85059",
+  "sha256": {
+    "catalog.json": "e5ae18c301eafea4b433dfba61a4762c23a18339c2ed9839ffae393650e7f9e7",
+    "sources.json": "5eb07d686d3cfcb1c73e6fe9e3f1cd2d5a293951dc7c8d4ed583876e9778f47c",
+    "rules.json": "907e8e26c7ace119f150c3d04eb858fab14caa5631c1374397b86e35956045b9"
+  }
+}

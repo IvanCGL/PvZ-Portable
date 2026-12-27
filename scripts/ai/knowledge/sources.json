@@ -1,0 +1,2222 @@
+{
+  "A1072": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TryCollectSun",
+    "line": 1072
+  },
+  "A1073": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TryCollectSun",
+    "line": 1073
+  },
+  "A1111": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TryShovel",
+    "line": 1111
+  },
+  "A1126": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TryShovel",
+    "line": 1126
+  },
+  "A113": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "SeedName",
+    "line": 113
+  },
+  "A1370": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1370
+  },
+  "A1371": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1371
+  },
+  "A1380": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1380
+  },
+  "A1390": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1390
+  },
+  "A1395": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1395
+  },
+  "A1396": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1396
+  },
+  "A1400": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1400
+  },
+  "A1404": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1404
+  },
+  "A1410": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1410
+  },
+  "A1420": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1420
+  },
+  "A1469": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1469
+  },
+  "A1475": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1475
+  },
+  "A1508": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1508
+  },
+  "A1509": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Observe",
+    "line": 1509
+  },
+  "A175": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "Catalog",
+    "line": 175
+  },
+  "A289": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "ZombieName",
+    "line": 289
+  },
+  "A316": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "ZombieName",
+    "line": 316
+  },
+  "A559": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "CollectibleSuns",
+    "line": 559
+  },
+  "A739": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "Carried",
+    "line": 739
+  },
+  "A759": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Selection",
+    "line": 759
+  },
+  "A760": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Selection",
+    "line": 760
+  },
+  "A761": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::Selection",
+    "line": 761
+  },
+  "A818": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TrySelect",
+    "line": 818
+  },
+  "A823": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::TrySelect",
+    "line": 823
+  },
+  "A944": {
+    "file": "src/Lawn/AIAdventure.cpp",
+    "symbol": "AIAdventure::LegalActions",
+    "line": 944
+  },
+  "B1048": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickBackground",
+    "line": 1048
+  },
+  "B1354": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::InitLevel",
+    "line": 1354
+  },
+  "B1391": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::InitLevel",
+    "line": 1391
+  },
+  "B2179": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetPlantsOnLawn",
+    "line": 2179
+  },
+  "B2186": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetPlantsOnLawn",
+    "line": 2186
+  },
+  "B2206": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetPlantsOnLawn",
+    "line": 2206
+  },
+  "B2213": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetPlantsOnLawn",
+    "line": 2213
+  },
+  "B2240": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetTopPlantAt",
+    "line": 2240
+  },
+  "B2246": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetTopPlantAt",
+    "line": 2246
+  },
+  "B2247": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetTopPlantAt",
+    "line": 2247
+  },
+  "B2287": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CountPlantByType",
+    "line": 2287
+  },
+  "B2316": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsValidCobCannonSpotHelper",
+    "line": 2316
+  },
+  "B2327": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsValidCobCannonSpot",
+    "line": 2327
+  },
+  "B2330": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsValidCobCannonSpot",
+    "line": 2330
+  },
+  "B2395": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickGraveRisingZombieType",
+    "line": 2395
+  },
+  "B2408": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickGraveRisingZombieType",
+    "line": 2408
+  },
+  "B2431": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2431
+  },
+  "B2442": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2442
+  },
+  "B2448": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2448
+  },
+  "B2462": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2462
+  },
+  "B2470": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2470
+  },
+  "B2479": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieType",
+    "line": 2479
+  },
+  "B2506": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsZombieTypePoolOnly",
+    "line": 2506
+  },
+  "B2520": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::RowCanHaveZombieType",
+    "line": 2520
+  },
+  "B2536": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::RowCanHaveZombieType",
+    "line": 2536
+  },
+  "B2545": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::RowCanHaveZombieType",
+    "line": 2545
+  },
+  "B2549": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::RowCanHaveZombieType",
+    "line": 2549
+  },
+  "B2551": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::RowCanHaveZombieType",
+    "line": 2551
+  },
+  "B2600": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickRowForNewZombie",
+    "line": 2600
+  },
+  "B2700": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsIceAt",
+    "line": 2700
+  },
+  "B2703": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsIceAt",
+    "line": 2703
+  },
+  "B2747": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2747
+  },
+  "B2752": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2752
+  },
+  "B2781": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2781
+  },
+  "B2791": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2791
+  },
+  "B2798": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2798
+  },
+  "B2806": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2806
+  },
+  "B2813": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2813
+  },
+  "B2822": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2822
+  },
+  "B2831": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2831
+  },
+  "B2850": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2850
+  },
+  "B2861": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2861
+  },
+  "B2872": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2872
+  },
+  "B2908": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanPlantAt",
+    "line": 2908
+  },
+  "B3586": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownCobcannonFire",
+    "line": 3586
+  },
+  "B3807": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithPlant",
+    "line": 3807
+  },
+  "B3812": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithPlant",
+    "line": 3812
+  },
+  "B3833": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithPlant",
+    "line": 3833
+  },
+  "B3842": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithPlant",
+    "line": 3842
+  },
+  "B3874": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithPlant",
+    "line": 3874
+  },
+  "B4028": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithTool",
+    "line": 4028
+  },
+  "B4033": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::MouseDownWithTool",
+    "line": 4033
+  },
+  "B4730": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4730
+  },
+  "B4746": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4746
+  },
+  "B4752": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4752
+  },
+  "B4754": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4754
+  },
+  "B4758": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4758
+  },
+  "B4767": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4767
+  },
+  "B4768": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4768
+  },
+  "B4770": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4770
+  },
+  "B4772": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromPool",
+    "line": 4772
+  },
+  "B4861": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombiesFromGraves",
+    "line": 4861
+  },
+  "B4959": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombieWave",
+    "line": 4959
+  },
+  "B4961": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::SpawnZombieWave",
+    "line": 4961
+  },
+  "B5226": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateSunSpawning",
+    "line": 5226
+  },
+  "B5229": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateSunSpawning",
+    "line": 5229
+  },
+  "B5276": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateZombieSpawning",
+    "line": 5276
+  },
+  "B538": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetNumWavesPerFlag",
+    "line": 538
+  },
+  "B5409": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateIce",
+    "line": 5409
+  },
+  "B548": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsFlagWave",
+    "line": 548
+  },
+  "B5673": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateGame",
+    "line": 5673
+  },
+  "B5674": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateGame",
+    "line": 5674
+  },
+  "B5678": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::UpdateGame",
+    "line": 5678
+  },
+  "B5730": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::Update",
+    "line": 5730
+  },
+  "B575": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PutZombieInWave",
+    "line": 575
+  },
+  "B5786": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::Update",
+    "line": 5786
+  },
+  "B680": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PickZombieWaves",
+    "line": 680
+  },
+  "B82": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "SUN_COUNTDOWN",
+    "line": 82
+  },
+  "B83": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "SUN_COUNTDOWN_RANGE",
+    "line": 83
+  },
+  "B84": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "SUN_COUNTDOWN_MAX",
+    "line": 84
+  },
+  "B8506": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::AddSunMoney",
+    "line": 8506
+  },
+  "B8518": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CountSunBeingCollected",
+    "line": 8518
+  },
+  "B8545": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::TakeSunMoney",
+    "line": 8545
+  },
+  "B8556": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::CanTakeSunMoney",
+    "line": 8556
+  },
+  "B8930": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GridToPixelX",
+    "line": 8930
+  },
+  "B9011": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "GetRectOverlap",
+    "line": 9011
+  },
+  "B9029": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::KillAllPlantsInRadius",
+    "line": 9029
+  },
+  "B9033": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::KillAllPlantsInRadius",
+    "line": 9033
+  },
+  "B9263": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::FindUmbrellaPlant",
+    "line": 9263
+  },
+  "B9418": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetNumWavesPerSurvivalStage",
+    "line": 9418
+  },
+  "B9443": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::PlantUsesAcceleratedPricing",
+    "line": 9443
+  },
+  "B9451": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::GetCurrentPlantCost",
+    "line": 9451
+  },
+  "B9568": {
+    "file": "src/Lawn/Board.cpp",
+    "symbol": "Board::IsZombieTypeSpawnedOnly",
+    "line": 9568
+  },
+  "C1054": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::Collect",
+    "line": 1054
+  },
+  "C1302": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::GetSunValue",
+    "line": 1302
+  },
+  "C1500": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::GetDisappearTime",
+    "line": 1500
+  },
+  "C1502": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::GetDisappearTime",
+    "line": 1502
+  },
+  "C443": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::ScoreCoin",
+    "line": 443
+  },
+  "C572": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::UpdateFall",
+    "line": 572
+  },
+  "C585": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::UpdateFall",
+    "line": 585
+  },
+  "C588": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::UpdateFall",
+    "line": 588
+  },
+  "C725": {
+    "file": "src/Lawn/Coin.cpp",
+    "symbol": "Coin::UpdateCollected",
+    "line": 725
+  },
+  "D564": {
+    "file": "src/Lawn/CutScene.cpp",
+    "symbol": "CutScene::PlaceStreetZombies",
+    "line": 564
+  },
+  "E1036": {
+    "file": "src/ConstEnums.h",
+    "symbol": "SeedType",
+    "line": 1036
+  },
+  "E1341": {
+    "file": "src/ConstEnums.h",
+    "symbol": "ZombieType",
+    "line": 1341
+  },
+  "G2174": {
+    "file": "src/LawnApp.cpp",
+    "symbol": "LawnApp::IsContinuousChallenge",
+    "line": 2174
+  },
+  "H2264": {
+    "file": "src/Lawn/Challenge.cpp",
+    "symbol": "Challenge::InitZombieWavesSurvival",
+    "line": 2264
+  },
+  "H2273": {
+    "file": "src/Lawn/Challenge.cpp",
+    "symbol": "Challenge::InitZombieWavesSurvival",
+    "line": 2273
+  },
+  "H2276": {
+    "file": "src/Lawn/Challenge.cpp",
+    "symbol": "Challenge::InitZombieWavesSurvival",
+    "line": 2276
+  },
+  "H2307": {
+    "file": "src/Lawn/Challenge.cpp",
+    "symbol": "Challenge::InitZombieWaves",
+    "line": 2307
+  },
+  "J182": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::FindCollisionTargetPlant",
+    "line": 182
+  },
+  "J190": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::FindCollisionTargetPlant",
+    "line": 190
+  },
+  "J251": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::FindCollisionTarget",
+    "line": 251
+  },
+  "J420": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::GetDamageFlags",
+    "line": 420
+  },
+  "J45": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "gProjectileDefinition",
+    "line": 45
+  },
+  "J459": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::IsZombieHitBySplash",
+    "line": 459
+  },
+  "J478": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoSplashDamage",
+    "line": 478
+  },
+  "J488": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoSplashDamage",
+    "line": 488
+  },
+  "J49": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "gProjectileDefinition",
+    "line": 49
+  },
+  "J501": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoSplashDamage",
+    "line": 501
+  },
+  "J513": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 513
+  },
+  "J531": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 531
+  },
+  "J562": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 562
+  },
+  "J571": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 571
+  },
+  "J581": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 581
+  },
+  "J585": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 585
+  },
+  "J593": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 593
+  },
+  "J601": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 601
+  },
+  "J604": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 604
+  },
+  "J611": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 611
+  },
+  "J619": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 619
+  },
+  "J628": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::UpdateLobMotion",
+    "line": 628
+  },
+  "J71": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::ProjectileInitialize",
+    "line": 71
+  },
+  "K28": {
+    "file": "src/GameConstants.h",
+    "symbol": "MAX_GRID_SIZE_X",
+    "line": 28
+  },
+  "K37": {
+    "file": "src/GameConstants.h",
+    "symbol": "LAWN_XMIN",
+    "line": 37
+  },
+  "L57": {
+    "file": "src/Lawn/LawnCommon.cpp",
+    "symbol": "GridInRange",
+    "line": 57
+  },
+  "P1002": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::MakesSun",
+    "line": 1002
+  },
+  "P1007": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1007
+  },
+  "P1010": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1010
+  },
+  "P1027": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1027
+  },
+  "P1035": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1035
+  },
+  "P1040": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1040
+  },
+  "P1051": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1051
+  },
+  "P1056": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateProductionPlant",
+    "line": 1056
+  },
+  "P1085": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateSunShroom",
+    "line": 1085
+  },
+  "P1096": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateSunShroom",
+    "line": 1096
+  },
+  "P1152": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdatePotato",
+    "line": 1152
+  },
+  "P1162": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdatePotato",
+    "line": 1162
+  },
+  "P158": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 158
+  },
+  "P1654": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateUmbrella",
+    "line": 1654
+  },
+  "P1673": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateCobCannon",
+    "line": 1673
+  },
+  "P1688": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateCobCannon",
+    "line": 1688
+  },
+  "P187": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 187
+  },
+  "P193": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 193
+  },
+  "P2326": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::Squish",
+    "line": 2326
+  },
+  "P2346": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::Squish",
+    "line": 2346
+  },
+  "P2522": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2522
+  },
+  "P2536": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2536
+  },
+  "P2542": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2542
+  },
+  "P2548": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2548
+  },
+  "P2571": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2571
+  },
+  "P2586": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateAbilities",
+    "line": 2586
+  },
+  "P2603": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IsUpgradableTo",
+    "line": 2603
+  },
+  "P2605": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IsUpgradableTo",
+    "line": 2605
+  },
+  "P2888": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::NotOnGround",
+    "line": 2888
+  },
+  "P303": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 303
+  },
+  "P319": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 319
+  },
+  "P3210": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3210
+  },
+  "P3225": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3225
+  },
+  "P3241": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3241
+  },
+  "P3248": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3248
+  },
+  "P3305": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3305
+  },
+  "P3406": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateShooting",
+    "line": 3406
+  },
+  "P347": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 347
+  },
+  "P389": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 389
+  },
+  "P403": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 403
+  },
+  "P4198": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::MouseDown",
+    "line": 4198
+  },
+  "P4210": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IceZombies",
+    "line": 4210
+  },
+  "P4213": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IceZombies",
+    "line": 4213
+  },
+  "P4356": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoSpecial",
+    "line": 4356
+  },
+  "P438": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 438
+  },
+  "P4393": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoSpecial",
+    "line": 4393
+  },
+  "P4410": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::ImitaterMorph",
+    "line": 4410
+  },
+  "P4441": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateImitater",
+    "line": 4441
+  },
+  "P4454": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::UpdateImitater",
+    "line": 4454
+  },
+  "P4466": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::CobCannonFire",
+    "line": 4466
+  },
+  "P447": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 447
+  },
+  "P4485": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::Fire",
+    "line": 4485
+  },
+  "P4487": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::Fire",
+    "line": 4487
+  },
+  "P462": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::PlantInitialize",
+    "line": 462
+  },
+  "P4765": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::Fire",
+    "line": 4765
+  },
+  "P4805": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::FindTargetZombie",
+    "line": 4805
+  },
+  "P4888": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::FindTargetZombie",
+    "line": 4888
+  },
+  "P4890": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::FindTargetZombie",
+    "line": 4890
+  },
+  "P4893": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::FindTargetZombie",
+    "line": 4893
+  },
+  "P4897": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::FindTargetZombie",
+    "line": 4897
+  },
+  "P50": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 50
+  },
+  "P5024": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::GetCost",
+    "line": 5024
+  },
+  "P5032": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::GetCost",
+    "line": 5032
+  },
+  "P5069": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::GetRefreshTime",
+    "line": 5069
+  },
+  "P5081": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IsNocturnal",
+    "line": 5081
+  },
+  "P51": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 51
+  },
+  "P5122": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IsFlying",
+    "line": 5122
+  },
+  "P5125": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::IsUpgrade",
+    "line": 5125
+  },
+  "P5184": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::GetPlantAttackRect",
+    "line": 5184
+  },
+  "P5186": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::GetPlantAttackRect",
+    "line": 5186
+  },
+  "P52": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 52
+  },
+  "P53": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 53
+  },
+  "P54": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 54
+  },
+  "P55": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 55
+  },
+  "P56": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 56
+  },
+  "P57": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 57
+  },
+  "P58": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 58
+  },
+  "P59": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 59
+  },
+  "P60": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 60
+  },
+  "P61": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 61
+  },
+  "P62": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 62
+  },
+  "P63": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 63
+  },
+  "P64": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 64
+  },
+  "P65": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 65
+  },
+  "P653": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::SpikeRockTakeDamage",
+    "line": 653
+  },
+  "P66": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 66
+  },
+  "P67": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 67
+  },
+  "P68": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 68
+  },
+  "P684": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoRowAreaDamage",
+    "line": 684
+  },
+  "P69": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 69
+  },
+  "P695": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoRowAreaDamage",
+    "line": 695
+  },
+  "P699": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoRowAreaDamage",
+    "line": 699
+  },
+  "P70": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 70
+  },
+  "P701": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoRowAreaDamage",
+    "line": 701
+  },
+  "P705": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "Plant::DoRowAreaDamage",
+    "line": 705
+  },
+  "P71": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 71
+  },
+  "P72": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 72
+  },
+  "P73": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 73
+  },
+  "P74": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 74
+  },
+  "P75": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 75
+  },
+  "P76": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 76
+  },
+  "P77": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 77
+  },
+  "P78": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 78
+  },
+  "P79": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 79
+  },
+  "P80": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 80
+  },
+  "P81": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 81
+  },
+  "P82": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 82
+  },
+  "P83": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 83
+  },
+  "P84": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 84
+  },
+  "P85": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 85
+  },
+  "P86": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 86
+  },
+  "P87": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 87
+  },
+  "P88": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 88
+  },
+  "P89": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 89
+  },
+  "P90": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 90
+  },
+  "P91": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 91
+  },
+  "P92": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 92
+  },
+  "P93": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 93
+  },
+  "P94": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 94
+  },
+  "P95": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 95
+  },
+  "P96": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 96
+  },
+  "P97": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 97
+  },
+  "P98": {
+    "file": "src/Lawn/Plant.cpp",
+    "symbol": "gPlantDefs",
+    "line": 98
+  },
+  "R168": {
+    "file": "src/PvzpLib/PvzpCommon.cpp",
+    "symbol": "PvzpPickFromWeightedGridArray",
+    "line": 168
+  },
+  "R384": {
+    "file": "src/PvzpLib/PvzpCommon.cpp",
+    "symbol": "RandRangeInt",
+    "line": 384
+  },
+  "R390": {
+    "file": "src/PvzpLib/PvzpCommon.cpp",
+    "symbol": "RandRangeFloat",
+    "line": 390
+  },
+  "S1127": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::SetPacketType",
+    "line": 1127
+  },
+  "S1132": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::SetPacketType",
+    "line": 1132
+  },
+  "S1138": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::SetPacketType",
+    "line": 1138
+  },
+  "S1144": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::SetPacketType",
+    "line": 1144
+  },
+  "S175": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::Update",
+    "line": 175
+  },
+  "S178": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::Update",
+    "line": 178
+  },
+  "S897": {
+    "file": "src/Lawn/SeedPacket.cpp",
+    "symbol": "SeedPacket::WasPlanted",
+    "line": 897
+  },
+  "W1108": {
+    "file": "src/Lawn/Widget/SeedChooserScreen.cpp",
+    "symbol": "SeedChooserScreen::CloseSeedChooser",
+    "line": 1108
+  },
+  "W188": {
+    "file": "src/Lawn/Widget/SeedChooserScreen.cpp",
+    "symbol": "SeedChooserScreen::SeedChooserScreen",
+    "line": 188
+  },
+  "Z100": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 100
+  },
+  "Z101": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 101
+  },
+  "Z102": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 102
+  },
+  "Z104": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 104
+  },
+  "Z105": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 105
+  },
+  "Z106": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 106
+  },
+  "Z107": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 107
+  },
+  "Z108": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 108
+  },
+  "Z1093": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1093
+  },
+  "Z1108": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1108
+  },
+  "Z1116": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1116
+  },
+  "Z1121": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1121
+  },
+  "Z1126": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1126
+  },
+  "Z1129": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1129
+  },
+  "Z1146": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::PickBungeeZombieTarget",
+    "line": 1146
+  },
+  "Z116": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 116
+  },
+  "Z1236": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeStealTarget",
+    "line": 1236
+  },
+  "Z1273": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeLiftTarget",
+    "line": 1273
+  },
+  "Z1300": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeLanding",
+    "line": 1300
+  },
+  "Z1303": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeLanding",
+    "line": 1303
+  },
+  "Z1304": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeLanding",
+    "line": 1304
+  },
+  "Z1337": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::BungeeLanding",
+    "line": 1337
+  },
+  "Z1346": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieBungee",
+    "line": 1346
+  },
+  "Z1349": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieBungee",
+    "line": 1349
+  },
+  "Z1367": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieBungee",
+    "line": 1367
+  },
+  "Z1383": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieBungee",
+    "line": 1383
+  },
+  "Z1485": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombiePogo",
+    "line": 1485
+  },
+  "Z1553": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieCatapultFire",
+    "line": 1553
+  },
+  "Z1566": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::FindCatapultTarget",
+    "line": 1566
+  },
+  "Z1583": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieCatapult",
+    "line": 1583
+  },
+  "Z1595": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieCatapult",
+    "line": 1595
+  },
+  "Z164": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 164
+  },
+  "Z1758": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombiePolevaulter",
+    "line": 1758
+  },
+  "Z1889": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieDolphinRider",
+    "line": 1889
+  },
+  "Z204": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 204
+  },
+  "Z2042": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieJackInTheBox",
+    "line": 2042
+  },
+  "Z205": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 205
+  },
+  "Z2061": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieJackInTheBox",
+    "line": 2061
+  },
+  "Z2070": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieJackInTheBox",
+    "line": 2070
+  },
+  "Z2090": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2090
+  },
+  "Z2105": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2105
+  },
+  "Z2110": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2110
+  },
+  "Z2119": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2119
+  },
+  "Z2156": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2156
+  },
+  "Z2160": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2160
+  },
+  "Z2175": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2175
+  },
+  "Z2183": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2183
+  },
+  "Z2186": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2186
+  },
+  "Z2190": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2190
+  },
+  "Z2192": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2192
+  },
+  "Z2206": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2206
+  },
+  "Z2211": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2211
+  },
+  "Z2212": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2212
+  },
+  "Z2227": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2227
+  },
+  "Z2230": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2230
+  },
+  "Z2243": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieGargantuar",
+    "line": 2243
+  },
+  "Z2297": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieImp",
+    "line": 2297
+  },
+  "Z2304": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieImp",
+    "line": 2304
+  },
+  "Z2314": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieImp",
+    "line": 2314
+  },
+  "Z2704": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::DiggerLoseAxe",
+    "line": 2704
+  },
+  "Z2721": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieDigger",
+    "line": 2721
+  },
+  "Z2749": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieDigger",
+    "line": 2749
+  },
+  "Z2800": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieDigger",
+    "line": 2800
+  },
+  "Z2809": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieDigger",
+    "line": 2809
+  },
+  "Z308": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 308
+  },
+  "Z313": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 313
+  },
+  "Z3974": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieNotWalking",
+    "line": 3974
+  },
+  "Z3982": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieNotWalking",
+    "line": 3982
+  },
+  "Z4041": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZamboni",
+    "line": 4041
+  },
+  "Z4050": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZamboni",
+    "line": 4050
+  },
+  "Z4053": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZamboni",
+    "line": 4053
+  },
+  "Z4113": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieWalking",
+    "line": 4113
+  },
+  "Z4126": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieWalking",
+    "line": 4126
+  },
+  "Z421": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 421
+  },
+  "Z4211": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieWalking",
+    "line": 4211
+  },
+  "Z4214": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdateZombieWalking",
+    "line": 4214
+  },
+  "Z425": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 425
+  },
+  "Z4254": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckForZombieStep",
+    "line": 4254
+  },
+  "Z426": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 426
+  },
+  "Z428": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 428
+  },
+  "Z455": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 455
+  },
+  "Z4651": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::UpdatePlaying",
+    "line": 4651
+  },
+  "Z476": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 476
+  },
+  "Z504": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 504
+  },
+  "Z507": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 507
+  },
+  "Z509": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 509
+  },
+  "Z5096": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::IsWalkingBackwards",
+    "line": 5096
+  },
+  "Z52": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "BUNGEE_ZOMBIE_HEIGHT",
+    "line": 52
+  },
+  "Z62": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "ZOMBIE_LIMP_SPEED_FACTOR",
+    "line": 62
+  },
+  "Z6376": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanTargetPlant",
+    "line": 6376
+  },
+  "Z6392": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanTargetPlant",
+    "line": 6392
+  },
+  "Z6410": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanTargetPlant",
+    "line": 6410
+  },
+  "Z6440": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::FindPlantTarget",
+    "line": 6440
+  },
+  "Z6491": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::SquishAllInSquare",
+    "line": 6491
+  },
+  "Z6496": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::SquishAllInSquare",
+    "line": 6496
+  },
+  "Z6509": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZamboniDeath",
+    "line": 6509
+  },
+  "Z6573": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckSquish",
+    "line": 6573
+  },
+  "Z66": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "JACK_IN_THE_BOX_PLANT_RADIUS",
+    "line": 66
+  },
+  "Z6842": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckIfPreyCaught",
+    "line": 6842
+  },
+  "Z6866": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckIfPreyCaught",
+    "line": 6866
+  },
+  "Z6869": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckIfPreyCaught",
+    "line": 6869
+  },
+  "Z6871": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckIfPreyCaught",
+    "line": 6871
+  },
+  "Z6929": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CheckForPool",
+    "line": 6929
+  },
+  "Z70": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "TICKS_BETWEEN_EATS",
+    "line": 70
+  },
+  "Z72": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "THOWN_ZOMBIE_GRAVITY",
+    "line": 72
+  },
+  "Z73": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "CHILLED_SPEED_FACTOR",
+    "line": 73
+  },
+  "Z7536": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ApplyChill",
+    "line": 7536
+  },
+  "Z7541": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ApplyChill",
+    "line": 7541
+  },
+  "Z7737": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeHelmDamage",
+    "line": 7737
+  },
+  "Z7837": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeBodyDamage",
+    "line": 7837
+  },
+  "Z7855": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeBodyDamage",
+    "line": 7855
+  },
+  "Z7880": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeBodyDamage",
+    "line": 7880
+  },
+  "Z8039": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeChilled",
+    "line": 8039
+  },
+  "Z8048": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeChilled",
+    "line": 8048
+  },
+  "Z8056": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeChilled",
+    "line": 8056
+  },
+  "Z8067": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeFrozen",
+    "line": 8067
+  },
+  "Z8075": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeFrozen",
+    "line": 8075
+  },
+  "Z8085": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeFrozen",
+    "line": 8085
+  },
+  "Z8195": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::RiseFromGrave",
+    "line": 8195
+  },
+  "Z8208": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::RiseFromGrave",
+    "line": 8208
+  },
+  "Z8284": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieTypeCanGoInPool",
+    "line": 8284
+  },
+  "Z84": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 84
+  },
+  "Z8400": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::HitIceTrap",
+    "line": 8400
+  },
+  "Z8410": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::HitIceTrap",
+    "line": 8410
+  },
+  "Z8414": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::HitIceTrap",
+    "line": 8414
+  },
+  "Z8427": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::HitIceTrap",
+    "line": 8427
+  },
+  "Z85": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 85
+  },
+  "Z86": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 86
+  },
+  "Z87": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 87
+  },
+  "Z88": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 88
+  },
+  "Z89": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 89
+  },
+  "Z891": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 891
+  },
+  "Z90": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 90
+  },
+  "Z91": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 91
+  },
+  "Z92": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 92
+  },
+  "Z93": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 93
+  },
+  "Z94": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 94
+  },
+  "Z95": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 95
+  },
+  "Z9584": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::IsFlying",
+    "line": 9584
+  },
+  "Z96": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 96
+  },
+  "Z97": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 97
+  },
+  "Z98": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 98
+  },
+  "Z99": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "gZombieDefs",
+    "line": 99
+  }
+}

@@ -1,0 +1,2713 @@
+[
+  {
+    "id": "plant.peashooter",
+    "category": "plant",
+    "objects": [
+      "plant.peashooter"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_PEASHOOTER",
+      "enum": 0,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P50",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.sunflower",
+    "category": "plant",
+    "objects": [
+      "plant.sunflower"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SUNFLOWER",
+      "enum": 1,
+      "base_sun": 50,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 2500,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P51",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.cherry_bomb",
+    "category": "plant",
+    "objects": [
+      "plant.cherry_bomb"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_CHERRYBOMB",
+      "enum": 2,
+      "base_sun": 150,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P52",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.wall_nut",
+    "category": "plant",
+    "objects": [
+      "plant.wall_nut"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_WALLNUT",
+      "enum": 3,
+      "base_sun": 50,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P53",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.potato_mine",
+    "category": "plant",
+    "objects": [
+      "plant.potato_mine"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_POTATOMINE",
+      "enum": 4,
+      "base_sun": 25,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P54",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.snow_pea",
+    "category": "plant",
+    "objects": [
+      "plant.snow_pea"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SNOWPEA",
+      "enum": 5,
+      "base_sun": 175,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P55",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.chomper",
+    "category": "plant",
+    "objects": [
+      "plant.chomper"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_CHOMPER",
+      "enum": 6,
+      "base_sun": 150,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P56",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.repeater",
+    "category": "plant",
+    "objects": [
+      "plant.repeater"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_REPEATER",
+      "enum": 7,
+      "base_sun": 200,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P57",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.puff_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.puff_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_PUFFSHROOM",
+      "enum": 8,
+      "base_sun": 0,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P58",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.sun_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.sun_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SUNSHROOM",
+      "enum": 9,
+      "base_sun": 25,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 2500,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P59",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.fume_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.fume_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_FUMESHROOM",
+      "enum": 10,
+      "base_sun": 75,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P60",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.grave_buster",
+    "category": "plant",
+    "objects": [
+      "plant.grave_buster"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_GRAVEBUSTER",
+      "enum": 11,
+      "base_sun": 75,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P61",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.hypno_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.hypno_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_HYPNOSHROOM",
+      "enum": 12,
+      "base_sun": 75,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P62",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.scaredy_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.scaredy_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SCAREDYSHROOM",
+      "enum": 13,
+      "base_sun": 25,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P63",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.ice_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.ice_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_ICESHROOM",
+      "enum": 14,
+      "base_sun": 75,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P64",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.doom_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.doom_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_DOOMSHROOM",
+      "enum": 15,
+      "base_sun": 125,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P65",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.lily_pad",
+    "category": "plant",
+    "objects": [
+      "plant.lily_pad"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_LILYPAD",
+      "enum": 16,
+      "base_sun": 25,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P66",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.squash",
+    "category": "plant",
+    "objects": [
+      "plant.squash"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SQUASH",
+      "enum": 17,
+      "base_sun": 50,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P67",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.threepeater",
+    "category": "plant",
+    "objects": [
+      "plant.threepeater"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_THREEPEATER",
+      "enum": 18,
+      "base_sun": 325,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P68",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.tangle_kelp",
+    "category": "plant",
+    "objects": [
+      "plant.tangle_kelp"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_TANGLEKELP",
+      "enum": 19,
+      "base_sun": 25,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P69",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.jalapeno",
+    "category": "plant",
+    "objects": [
+      "plant.jalapeno"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_JALAPENO",
+      "enum": 20,
+      "base_sun": 125,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P70",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.spikeweed",
+    "category": "plant",
+    "objects": [
+      "plant.spikeweed"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SPIKEWEED",
+      "enum": 21,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P71",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.torchwood",
+    "category": "plant",
+    "objects": [
+      "plant.torchwood"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_TORCHWOOD",
+      "enum": 22,
+      "base_sun": 175,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P72",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.tall_nut",
+    "category": "plant",
+    "objects": [
+      "plant.tall_nut"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_TALLNUT",
+      "enum": 23,
+      "base_sun": 125,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P73",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.sea_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.sea_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SEASHROOM",
+      "enum": 24,
+      "base_sun": 0,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P74",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.plantern",
+    "category": "plant",
+    "objects": [
+      "plant.plantern"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_PLANTERN",
+      "enum": 25,
+      "base_sun": 25,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 2500,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P75",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.cactus",
+    "category": "plant",
+    "objects": [
+      "plant.cactus"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_CACTUS",
+      "enum": 26,
+      "base_sun": 125,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P76",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.blover",
+    "category": "plant",
+    "objects": [
+      "plant.blover"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_BLOVER",
+      "enum": 27,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P77",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.split_pea",
+    "category": "plant",
+    "objects": [
+      "plant.split_pea"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SPLITPEA",
+      "enum": 28,
+      "base_sun": 125,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P78",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.starfruit",
+    "category": "plant",
+    "objects": [
+      "plant.starfruit"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_STARFRUIT",
+      "enum": 29,
+      "base_sun": 125,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P79",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.pumpkin",
+    "category": "plant",
+    "objects": [
+      "plant.pumpkin"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_PUMPKINSHELL",
+      "enum": 30,
+      "base_sun": 125,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P80",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.magnet_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.magnet_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_MAGNETSHROOM",
+      "enum": 31,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": true,
+      "prerequisite": null
+    },
+    "sources": [
+      "P81",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.cabbage_pult",
+    "category": "plant",
+    "objects": [
+      "plant.cabbage_pult"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_CABBAGEPULT",
+      "enum": 32,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 300,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P82",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.flower_pot",
+    "category": "plant",
+    "objects": [
+      "plant.flower_pot"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_FLOWERPOT",
+      "enum": 33,
+      "base_sun": 25,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P83",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.kernel_pult",
+    "category": "plant",
+    "objects": [
+      "plant.kernel_pult"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_KERNELPULT",
+      "enum": 34,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 300,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P84",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.coffee_bean",
+    "category": "plant",
+    "objects": [
+      "plant.coffee_bean"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_INSTANT_COFFEE",
+      "enum": 35,
+      "base_sun": 75,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P85",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.garlic",
+    "category": "plant",
+    "objects": [
+      "plant.garlic"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_GARLIC",
+      "enum": 36,
+      "base_sun": 50,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P86",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.umbrella_leaf",
+    "category": "plant",
+    "objects": [
+      "plant.umbrella_leaf"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_UMBRELLA",
+      "enum": 37,
+      "base_sun": 100,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P87",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.marigold",
+    "category": "plant",
+    "objects": [
+      "plant.marigold"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_MARIGOLD",
+      "enum": 38,
+      "base_sun": 50,
+      "refresh_ticks": 3000,
+      "launch_rate_ticks": 2500,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P88",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.melon_pult",
+    "category": "plant",
+    "objects": [
+      "plant.melon_pult"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_MELONPULT",
+      "enum": 39,
+      "base_sun": 300,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 300,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P89",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "pending",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.gatling_pea",
+    "category": "plant",
+    "objects": [
+      "plant.gatling_pea"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_GATLINGPEA",
+      "enum": 40,
+      "base_sun": 250,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": "plant.repeater"
+    },
+    "sources": [
+      "P90",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.twin_sunflower",
+    "category": "plant",
+    "objects": [
+      "plant.twin_sunflower"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_TWINSUNFLOWER",
+      "enum": 41,
+      "base_sun": 150,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 2500,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": "plant.sunflower"
+    },
+    "sources": [
+      "P91",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.gloom_shroom",
+    "category": "plant",
+    "objects": [
+      "plant.gloom_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_GLOOMSHROOM",
+      "enum": 42,
+      "base_sun": 150,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 200,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": true,
+      "prerequisite": "plant.fume_shroom"
+    },
+    "sources": [
+      "P92",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.cattail",
+    "category": "plant",
+    "objects": [
+      "plant.cattail"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_CATTAIL",
+      "enum": 43,
+      "base_sun": 225,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 150,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": "plant.lily_pad"
+    },
+    "sources": [
+      "P93",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.winter_melon",
+    "category": "plant",
+    "objects": [
+      "plant.winter_melon"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_WINTERMELON",
+      "enum": 44,
+      "base_sun": 200,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 300,
+      "subclass": "SUBCLASS_SHOOTER",
+      "nocturnal": false,
+      "prerequisite": "plant.melon_pult"
+    },
+    "sources": [
+      "P94",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.gold_magnet",
+    "category": "plant",
+    "objects": [
+      "plant.gold_magnet"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_GOLD_MAGNET",
+      "enum": 45,
+      "base_sun": 50,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": "plant.magnet_shroom"
+    },
+    "sources": [
+      "P95",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.spikerock",
+    "category": "plant",
+    "objects": [
+      "plant.spikerock"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_SPIKEROCK",
+      "enum": 46,
+      "base_sun": 125,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": "plant.spikeweed"
+    },
+    "sources": [
+      "P96",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.cob_cannon",
+    "category": "plant",
+    "objects": [
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_COBCANNON",
+      "enum": 47,
+      "base_sun": 500,
+      "refresh_ticks": 5000,
+      "launch_rate_ticks": 600,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": "plant.kernel_pult"
+    },
+    "sources": [
+      "P97",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "verified",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "partial",
+      "interaction": "partial",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "plant.imitater",
+    "category": "plant",
+    "objects": [
+      "plant.imitater"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "SEED_IMITATER",
+      "enum": 48,
+      "base_sun": 0,
+      "refresh_ticks": 750,
+      "launch_rate_ticks": 0,
+      "subclass": "SUBCLASS_NORMAL",
+      "nocturnal": false,
+      "prerequisite": null
+    },
+    "sources": [
+      "P98",
+      "A113",
+      "E1036",
+      "A175",
+      "P2603",
+      "P5081"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "base_price_refresh": "verified",
+      "upgrade_type": "not_applicable",
+      "economy": "partial",
+      "build": "partial",
+      "attack": "pending",
+      "interaction": "pending",
+      "timing": "partial"
+    }
+  },
+  {
+    "id": "zombie.normal",
+    "category": "zombie",
+    "objects": [
+      "zombie.normal"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_NORMAL",
+      "enum": 0,
+      "points": 1,
+      "starting_level": 1,
+      "first_wave": 1,
+      "weight": 4000
+    },
+    "sources": [
+      "Z84",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.flag",
+    "category": "zombie",
+    "objects": [
+      "zombie.flag"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_FLAG",
+      "enum": 1,
+      "points": 1,
+      "starting_level": 1,
+      "first_wave": 1,
+      "weight": 0
+    },
+    "sources": [
+      "Z85",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.conehead",
+    "category": "zombie",
+    "objects": [
+      "zombie.conehead"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_TRAFFIC_CONE",
+      "enum": 2,
+      "points": 2,
+      "starting_level": 3,
+      "first_wave": 1,
+      "weight": 4000
+    },
+    "sources": [
+      "Z86",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.pole_vaulter",
+    "category": "zombie",
+    "objects": [
+      "zombie.pole_vaulter"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_POLEVAULTER",
+      "enum": 3,
+      "points": 2,
+      "starting_level": 6,
+      "first_wave": 5,
+      "weight": 2000
+    },
+    "sources": [
+      "Z87",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.buckethead",
+    "category": "zombie",
+    "objects": [
+      "zombie.buckethead"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_PAIL",
+      "enum": 4,
+      "points": 4,
+      "starting_level": 8,
+      "first_wave": 1,
+      "weight": 3000
+    },
+    "sources": [
+      "Z88",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.newspaper",
+    "category": "zombie",
+    "objects": [
+      "zombie.newspaper"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_NEWSPAPER",
+      "enum": 5,
+      "points": 2,
+      "starting_level": 11,
+      "first_wave": 1,
+      "weight": 1000
+    },
+    "sources": [
+      "Z89",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.screen_door",
+    "category": "zombie",
+    "objects": [
+      "zombie.screen_door"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_DOOR",
+      "enum": 6,
+      "points": 4,
+      "starting_level": 13,
+      "first_wave": 5,
+      "weight": 3500
+    },
+    "sources": [
+      "Z90",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.football",
+    "category": "zombie",
+    "objects": [
+      "zombie.football"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_FOOTBALL",
+      "enum": 7,
+      "points": 7,
+      "starting_level": 16,
+      "first_wave": 5,
+      "weight": 2000
+    },
+    "sources": [
+      "Z91",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.dancer",
+    "category": "zombie",
+    "objects": [
+      "zombie.dancer"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_DANCER",
+      "enum": 8,
+      "points": 5,
+      "starting_level": 18,
+      "first_wave": 5,
+      "weight": 1000
+    },
+    "sources": [
+      "Z92",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.backup_dancer",
+    "category": "zombie",
+    "objects": [
+      "zombie.backup_dancer"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_BACKUP_DANCER",
+      "enum": 9,
+      "points": 1,
+      "starting_level": 18,
+      "first_wave": 1,
+      "weight": 0
+    },
+    "sources": [
+      "Z93",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.ducky_tube",
+    "category": "zombie",
+    "objects": [
+      "zombie.ducky_tube"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_DUCKY_TUBE",
+      "enum": 10,
+      "points": 1,
+      "starting_level": 21,
+      "first_wave": 5,
+      "weight": 0
+    },
+    "sources": [
+      "Z94",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.snorkel",
+    "category": "zombie",
+    "objects": [
+      "zombie.snorkel"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_SNORKEL",
+      "enum": 11,
+      "points": 3,
+      "starting_level": 23,
+      "first_wave": 10,
+      "weight": 2000
+    },
+    "sources": [
+      "Z95",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.zamboni",
+    "category": "zombie",
+    "objects": [
+      "zombie.zamboni"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_ZAMBONI",
+      "enum": 12,
+      "points": 7,
+      "starting_level": 26,
+      "first_wave": 10,
+      "weight": 2000
+    },
+    "sources": [
+      "Z96",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.bobsled",
+    "category": "zombie",
+    "objects": [
+      "zombie.bobsled"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_BOBSLED",
+      "enum": 13,
+      "points": 3,
+      "starting_level": 26,
+      "first_wave": 10,
+      "weight": 2000
+    },
+    "sources": [
+      "Z97",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.dolphin_rider",
+    "category": "zombie",
+    "objects": [
+      "zombie.dolphin_rider"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_DOLPHIN_RIDER",
+      "enum": 14,
+      "points": 3,
+      "starting_level": 28,
+      "first_wave": 10,
+      "weight": 1500
+    },
+    "sources": [
+      "Z98",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.jack_in_the_box",
+    "category": "zombie",
+    "objects": [
+      "zombie.jack_in_the_box"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_JACK_IN_THE_BOX",
+      "enum": 15,
+      "points": 3,
+      "starting_level": 31,
+      "first_wave": 10,
+      "weight": 1000
+    },
+    "sources": [
+      "Z99",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.balloon",
+    "category": "zombie",
+    "objects": [
+      "zombie.balloon"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_BALLOON",
+      "enum": 16,
+      "points": 2,
+      "starting_level": 33,
+      "first_wave": 10,
+      "weight": 2000
+    },
+    "sources": [
+      "Z100",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.digger",
+    "category": "zombie",
+    "objects": [
+      "zombie.digger"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_DIGGER",
+      "enum": 17,
+      "points": 4,
+      "starting_level": 36,
+      "first_wave": 10,
+      "weight": 1000
+    },
+    "sources": [
+      "Z101",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.pogo",
+    "category": "zombie",
+    "objects": [
+      "zombie.pogo"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_POGO",
+      "enum": 18,
+      "points": 4,
+      "starting_level": 38,
+      "first_wave": 10,
+      "weight": 1000
+    },
+    "sources": [
+      "Z102",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.bungee",
+    "category": "zombie",
+    "objects": [
+      "zombie.bungee"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_BUNGEE",
+      "enum": 20,
+      "points": 3,
+      "starting_level": 41,
+      "first_wave": 10,
+      "weight": 1000
+    },
+    "sources": [
+      "Z104",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "pending",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.ladder",
+    "category": "zombie",
+    "objects": [
+      "zombie.ladder"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_LADDER",
+      "enum": 21,
+      "points": 4,
+      "starting_level": 43,
+      "first_wave": 10,
+      "weight": 1000
+    },
+    "sources": [
+      "Z105",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "pending",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.catapult",
+    "category": "zombie",
+    "objects": [
+      "zombie.catapult"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_CATAPULT",
+      "enum": 22,
+      "points": 5,
+      "starting_level": 46,
+      "first_wave": 10,
+      "weight": 1500
+    },
+    "sources": [
+      "Z106",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "pending",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.gargantuar",
+    "category": "zombie",
+    "objects": [
+      "zombie.gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_GARGANTUAR",
+      "enum": 23,
+      "points": 10,
+      "starting_level": 48,
+      "first_wave": 15,
+      "weight": 1500
+    },
+    "sources": [
+      "Z107",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.imp",
+    "category": "zombie",
+    "objects": [
+      "zombie.imp"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_IMP",
+      "enum": 24,
+      "points": 10,
+      "starting_level": 48,
+      "first_wave": 1,
+      "weight": 0
+    },
+    "sources": [
+      "Z108",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  },
+  {
+    "id": "zombie.redeye_gargantuar",
+    "category": "zombie",
+    "objects": [
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "kind": "native",
+    "status": "verified",
+    "access": "computed",
+    "values": {
+      "native": "ZOMBIE_REDEYE_GARGANTUAR",
+      "enum": 32,
+      "points": 10,
+      "starting_level": 48,
+      "first_wave": 15,
+      "weight": 6000
+    },
+    "sources": [
+      "Z116",
+      "A289",
+      "E1341"
+    ],
+    "coverage": {
+      "definition": "verified",
+      "attack": "partial",
+      "movement": "partial",
+      "spawn": "partial",
+      "interaction": "partial",
+      "timing": "pending"
+    }
+  }
+]

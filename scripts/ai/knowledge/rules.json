@@ -1,0 +1,1608 @@
+[
+  {
+    "id": "economy.production",
+    "category": "economy",
+    "objects": [
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "新实体，按实际进入产阳更新的次数计",
+    "effect": "首次闭区间 [300,launch_rate/2]，每次先减一，归零产出并重抽 [launch_rate−150,launch_rate]。普通一枚、双子两枚普通阳光，菇见成长规则。观察不含 launch counter。",
+    "values": {
+      "first_ticks": [
+        300,
+        1250
+      ],
+      "repeat_ticks": [
+        2350,
+        2500
+      ],
+      "sunflower_tokens": 1,
+      "twin_tokens": 2
+    },
+    "limit": "",
+    "sources": [
+      "P51",
+      "P59",
+      "P91",
+      "P193",
+      "P1002",
+      "P1027",
+      "P1035",
+      "P1056",
+      "R384",
+      "A1371",
+      "P1051",
+      "P158"
+    ]
+  },
+  {
+    "id": "economy.enabled",
+    "category": "economy",
+    "objects": [
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom",
+      "plant.imitater",
+      "zombie.bungee"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "正常战斗中核对工作时间",
+    "effect": "暂停不推进常规更新。未入场、奖励已落、睡眠、压扁、被抓或升起时不推进产阳。模仿变形完成后才新建目标。working 不能排除成长动画等停计。",
+    "values": {},
+    "limit": "",
+    "sources": [
+      "P1007",
+      "P1010",
+      "P2542",
+      "P2571",
+      "B5730",
+      "A1380",
+      "P4410",
+      "B5786"
+    ]
+  },
+  {
+    "id": "economy.growth",
+    "category": "economy",
+    "objects": [
+      "plant.sun_shroom",
+      "plant.coffee_bean"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "阳光菇醒后有效状态更新",
+    "effect": "小菇产小阳光。成长计数归零先切 growing，当次仍更新生产且按普通面值。随后成长动画分支暂停生产，转 big 后继续原计数。",
+    "values": {
+      "growth_ticks": 12000
+    },
+    "limit": "",
+    "sources": [
+      "P389",
+      "P1040",
+      "P1085",
+      "P1096",
+      "P2548",
+      "A1371"
+    ]
+  },
+  {
+    "id": "economy.sky",
+    "category": "economy",
+    "objects": [
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "白天棋盘初始化及有效落阳更新",
+    "effect": "初始倒计时 [425,700]。第 n 次落下普通阳光后重设 min(950,425+10n)+Rand(275)，随机加 0..274。生成位置 x=100..649，y=60。",
+    "values": {
+      "initial_ticks": [
+        425,
+        700
+      ],
+      "random_ticks": [
+        0,
+        274
+      ],
+      "step_ticks": 10,
+      "base_cap_ticks": 950
+    },
+    "limit": "",
+    "sources": [
+      "B82",
+      "B83",
+      "B84",
+      "B1391",
+      "B5226",
+      "B5229",
+      "R384",
+      "B5673"
+    ]
+  },
+  {
+    "id": "economy.payment",
+    "category": "economy",
+    "objects": [
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "阳光拾取与支付",
+    "effect": "可支付额为 balance + pending。未点 collectible_sun 不计，在途仅计一次。付款直接扣 balance，可暂负。入账时加面值并封顶。按可拾取 ID 点击后进入收取，ScoreCoin 时入账。",
+    "values": {
+      "small_sun": 15,
+      "normal_sun": 25,
+      "large_sun": 50,
+      "cap_sun": 9990
+    },
+    "limit": "",
+    "sources": [
+      "C1302",
+      "C443",
+      "B8506",
+      "B8518",
+      "B8545",
+      "B8556",
+      "A1508",
+      "A1509",
+      "A1073",
+      "A559",
+      "A1072",
+      "C1054",
+      "C725"
+    ]
+  },
+  {
+    "id": "economy.break_even",
+    "category": "economy",
+    "objects": [
+      "plant.sunflower"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "derived",
+    "access": "estimate",
+    "when": "新普通向日葵，连续有效更新，全部拾取、无截顶、忽略收取延迟和底座",
+    "effect": "净额=25×已收枚数−50。第二枚生成窗口为首次加一次间隔，第三枚再加一次。实际入账另看收取。",
+    "values": {
+      "second_ticks": [
+        2650,
+        3750
+      ],
+      "third_ticks": [
+        5000,
+        6250
+      ],
+      "second_net_sun": 0,
+      "third_net_sun": 25
+    },
+    "limit": "",
+    "sources": [
+      "P51",
+      "P193",
+      "P1035",
+      "P1051",
+      "C1302"
+    ]
+  },
+  {
+    "id": "economy.price",
+    "category": "economy",
+    "objects": [
+      "plant.gatling_pea",
+      "plant.twin_sunflower",
+      "plant.gloom_shroom",
+      "plant.cattail",
+      "plant.winter_melon",
+      "plant.gold_magnet",
+      "plant.spikerock",
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "泳池无尽，购买升级卡",
+    "effect": "cost_sun = 基价 + 50×同种未死实体数，包括仍未死的压扁实体。双格只计一个。普通卡按基价，前置和底座另付。",
+    "values": {
+      "per_entity_sun": 50
+    },
+    "limit": "",
+    "sources": [
+      "B2287",
+      "B9443",
+      "B9451",
+      "P5032",
+      "A759",
+      "A1469",
+      "P5125"
+    ]
+  },
+  {
+    "id": "economy.shovel",
+    "category": "economy",
+    "objects": [
+      "plant.peashooter",
+      "plant.sunflower",
+      "plant.cherry_bomb",
+      "plant.wall_nut",
+      "plant.potato_mine",
+      "plant.snow_pea",
+      "plant.chomper",
+      "plant.repeater",
+      "plant.puff_shroom",
+      "plant.sun_shroom",
+      "plant.fume_shroom",
+      "plant.grave_buster",
+      "plant.hypno_shroom",
+      "plant.scaredy_shroom",
+      "plant.ice_shroom",
+      "plant.doom_shroom",
+      "plant.lily_pad",
+      "plant.squash",
+      "plant.threepeater",
+      "plant.tangle_kelp",
+      "plant.jalapeno",
+      "plant.spikeweed",
+      "plant.torchwood",
+      "plant.tall_nut",
+      "plant.sea_shroom",
+      "plant.plantern",
+      "plant.cactus",
+      "plant.blover",
+      "plant.split_pea",
+      "plant.starfruit",
+      "plant.pumpkin",
+      "plant.magnet_shroom",
+      "plant.cabbage_pult",
+      "plant.flower_pot",
+      "plant.kernel_pult",
+      "plant.coffee_bean",
+      "plant.garlic",
+      "plant.umbrella_leaf",
+      "plant.marigold",
+      "plant.melon_pult",
+      "plant.gatling_pea",
+      "plant.twin_sunflower",
+      "plant.gloom_shroom",
+      "plant.cattail",
+      "plant.winter_melon",
+      "plant.gold_magnet",
+      "plant.spikerock",
+      "plant.cob_cannon",
+      "plant.imitater"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "合法铲除指定实体",
+    "effect": "目标 Die，零费用、无阳光返还、无升级前置退款。铲香蒲且仍有南瓜时补一片睡莲。",
+    "values": {
+      "cost_sun": 0,
+      "refund_sun": 0
+    },
+    "limit": "",
+    "sources": [
+      "B4028",
+      "B4033",
+      "A1111",
+      "A1126"
+    ]
+  },
+  {
+    "id": "timing.packet",
+    "category": "timing",
+    "objects": [
+      "plant.peashooter",
+      "plant.sunflower",
+      "plant.cherry_bomb",
+      "plant.wall_nut",
+      "plant.potato_mine",
+      "plant.snow_pea",
+      "plant.chomper",
+      "plant.repeater",
+      "plant.puff_shroom",
+      "plant.sun_shroom",
+      "plant.fume_shroom",
+      "plant.grave_buster",
+      "plant.hypno_shroom",
+      "plant.scaredy_shroom",
+      "plant.ice_shroom",
+      "plant.doom_shroom",
+      "plant.lily_pad",
+      "plant.squash",
+      "plant.threepeater",
+      "plant.tangle_kelp",
+      "plant.jalapeno",
+      "plant.spikeweed",
+      "plant.torchwood",
+      "plant.tall_nut",
+      "plant.sea_shroom",
+      "plant.plantern",
+      "plant.cactus",
+      "plant.blover",
+      "plant.split_pea",
+      "plant.starfruit",
+      "plant.pumpkin",
+      "plant.magnet_shroom",
+      "plant.cabbage_pult",
+      "plant.flower_pot",
+      "plant.kernel_pult",
+      "plant.coffee_bean",
+      "plant.garlic",
+      "plant.umbrella_leaf",
+      "plant.marigold",
+      "plant.melon_pult",
+      "plant.gatling_pea",
+      "plant.twin_sunflower",
+      "plant.gloom_shroom",
+      "plant.cattail",
+      "plant.winter_melon",
+      "plant.gold_magnet",
+      "plant.spikerock",
+      "plant.cob_cannon",
+      "plant.imitater"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "普通用卡后和重选",
+    "effect": "从零递增到严格大于 refresh_time 才激活，重充为表值+1。首段设卡先判 5000→3500，再判其他升级→8000，再判 3000→2000。后续设卡跳过初始延迟，重选可恢复刷新计数，模仿者沿用自身进度并按当前目标计算。初装倒计时同样要加 1 才是 on_install_ticks。",
+    "values": {
+      "recharge_offset_ticks": 1
+    },
+    "limit": "",
+    "sources": [
+      "S175",
+      "S178",
+      "S897",
+      "S1127",
+      "S1132",
+      "S1138",
+      "S1144",
+      "W188",
+      "W1108",
+      "A739",
+      "A760",
+      "P5069",
+      "A761"
+    ]
+  },
+  {
+    "id": "build.replace",
+    "category": "build",
+    "objects": [
+      "plant.gatling_pea",
+      "plant.twin_sunflower",
+      "plant.gloom_shroom",
+      "plant.cattail",
+      "plant.winter_melon",
+      "plant.gold_magnet",
+      "plant.spikerock",
+      "plant.cob_cannon",
+      "plant.sunflower",
+      "plant.fume_shroom",
+      "plant.kernel_pult",
+      "plant.lily_pad"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "合法升级",
+    "effect": "消耗对应前置并新建升级实体。双子重新抽首次生产计数。忧郁菇继承大喷菇清醒或唤醒进度。香蒲消耗无主植的睡莲，炮消耗两株玉米投手。",
+    "values": {},
+    "limit": "",
+    "sources": [
+      "P2605",
+      "B3807",
+      "B3812",
+      "B3833",
+      "B3842",
+      "B3874",
+      "P193"
+    ]
+  },
+  {
+    "id": "build.layers",
+    "category": "build",
+    "objects": [
+      "plant.lily_pad",
+      "plant.flower_pot",
+      "plant.pumpkin",
+      "plant.coffee_bean",
+      "plant.cob_cannon",
+      "plant.cattail",
+      "plant.potato_mine",
+      "plant.spikeweed",
+      "plant.spikerock",
+      "plant.sea_shroom",
+      "plant.tangle_kelp",
+      "plant.imitater"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "零基 (行,列)，按有效种类分层",
+    "effect": "睡莲和花盆为底座，南瓜为护甲，咖啡为临时覆盖，其余通常主层。普通水上主植需睡莲，地雷不能上睡莲。花盆要求陆地且无主植、底座、甲。南瓜可空套或套香蒲，不能套炮的任一格。冰道等另查合法表。睡莲、缠绕水草、海蘑菇需水格无主植或底座。地刺类不能上水或用底座。模仿底座变形期间另有限制。",
+    "values": {},
+    "limit": "",
+    "sources": [
+      "B2179",
+      "B2186",
+      "B2206",
+      "B2213",
+      "B2752",
+      "B2781",
+      "B2806",
+      "B2813",
+      "B2822",
+      "B2831",
+      "B2850",
+      "B2861",
+      "P5122",
+      "B2791",
+      "B2798",
+      "B2872"
+    ]
+  },
+  {
+    "id": "build.cob",
+    "category": "build",
+    "objects": [
+      "plant.cob_cannon",
+      "plant.kernel_pult",
+      "plant.pumpkin",
+      "plant.flower_pot",
+      "plant.lily_pad"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "非作弊，左格作为升级原点",
+    "effect": "同一行两株相邻玉米投手，两格均无甲，有盆情况一致。水路分别需要底座。升级后一个主层实体占原点与右格，保留底座。",
+    "values": {
+      "offsets_rc": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ]
+    },
+    "limit": "",
+    "sources": [
+      "B2316",
+      "B2327",
+      "B2330",
+      "B2186",
+      "B2908",
+      "B3833",
+      "A1370"
+    ]
+  },
+  {
+    "id": "timing.cob",
+    "category": "timing",
+    "objects": [
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "estimate",
+    "when": "初装或接受发射后正常更新",
+    "effect": "初装倒数后播装填动画，结束才 ready。选炮后 30 步内忽略距离小于 100px 的点击。发射计数 206 减至 1 创建弹体。Z 从 0 每步 −8，低于 −700 后转目标行并每步 +8。下降到 Z>−60（水路 >−20）后查碰撞，撞敌或 Z>−40 时判爆。射击动画完成进入 3000 倒数再装填。",
+    "values": {
+      "initial_ticks": 500,
+      "guard_ticks": 30,
+      "shooting_counter_ticks": 206,
+      "rearm_ticks": 3000,
+      "blast_px": 115,
+      "row_delta": 1
+    },
+    "limit": "总延迟受操作、动画和碰撞影响，未给固定命中 tick。",
+    "sources": [
+      "P447",
+      "P1673",
+      "P1688",
+      "P4198",
+      "P4466",
+      "P3210",
+      "P3248",
+      "P3305",
+      "P3406",
+      "P4765",
+      "J71",
+      "J513",
+      "J531",
+      "J562",
+      "J571",
+      "J593",
+      "J628",
+      "B3586",
+      "J585",
+      "J251"
+    ]
+  },
+  {
+    "id": "timing.mine",
+    "category": "timing",
+    "objects": [
+      "plant.potato_mine",
+      "plant.lily_pad"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "实战地雷未就绪",
+    "effect": "1500 有效倒计时结束才开始升起动画，动画完成后武装。",
+    "values": {
+      "arming_ticks": 1500
+    },
+    "limit": "",
+    "sources": [
+      "P347",
+      "P1152",
+      "P1162",
+      "B2850",
+      "A1371"
+    ]
+  },
+  {
+    "id": "timing.copy",
+    "category": "timing",
+    "objects": [
+      "plant.imitater"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "可用且在机枪射手之前的普通目标",
+    "effect": "独立卡包，价格和刷新取目标。按目标分层，先等待 200 再播变形动画，0.8 事件为粒子，动画结束原实体死亡并创建目标。",
+    "values": {
+      "wait_ticks": 200
+    },
+    "limit": "",
+    "sources": [
+      "A818",
+      "A823",
+      "B2179",
+      "P319",
+      "P4441",
+      "P4454",
+      "P4410",
+      "P5024",
+      "P5069"
+    ]
+  },
+  {
+    "id": "timing.wake",
+    "category": "timing",
+    "objects": [
+      "plant.puff_shroom",
+      "plant.sun_shroom",
+      "plant.fume_shroom",
+      "plant.hypno_shroom",
+      "plant.scaredy_shroom",
+      "plant.ice_shroom",
+      "plant.doom_shroom",
+      "plant.sea_shroom",
+      "plant.magnet_shroom",
+      "plant.gloom_shroom",
+      "plant.coffee_bean"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "白天夜行植物初始睡眠",
+    "effect": "咖啡要求空覆盖层、睡眠主植、未开始唤醒且未被抓。自身特殊倒数归零后对仍睡眠的主植设置唤醒倒数，后者归零解除睡眠。",
+    "values": {
+      "coffee_ticks": 100,
+      "wake_ticks": 100
+    },
+    "limit": "",
+    "sources": [
+      "P187",
+      "P5081",
+      "B2747",
+      "B2752",
+      "P438",
+      "P2586",
+      "P4393",
+      "P2536",
+      "B3874"
+    ]
+  },
+  {
+    "id": "attack.gloom",
+    "category": "attack",
+    "objects": [
+      "plant.gloom_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "射击计数降至四个触发点",
+    "effect": "攻击框从 (x−80,y−80) 起宽高 240。同层高度、同行或相邻行、符合伤害标志且与身体框横向重叠 >0。",
+    "values": {
+      "trigger_ticks": [
+        126,
+        98,
+        70,
+        42
+      ],
+      "width_px": 240,
+      "row_delta": 1,
+      "damage_per_hit": 20
+    },
+    "limit": "",
+    "sources": [
+      "P5184",
+      "P684",
+      "P695",
+      "P3225",
+      "P4485",
+      "B9011",
+      "P4487"
+    ]
+  },
+  {
+    "id": "attack.cattail",
+    "category": "attack",
+    "objects": [
+      "plant.cattail",
+      "zombie.balloon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "香蒲选择合格目标",
+    "effect": "跨行按植物中心到身体框中心的距离取负作权重，飞行加 10000，保留最高权重者。目标选择与最终命中分开。",
+    "values": {
+      "flying_bonus": 10000
+    },
+    "limit": "",
+    "sources": [
+      "P5186",
+      "P4805",
+      "P4888",
+      "P4893",
+      "P3241",
+      "P4890",
+      "P4897",
+      "Z9584"
+    ]
+  },
+  {
+    "id": "attack.winter",
+    "category": "attack",
+    "objects": [
+      "plant.winter_melon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "estimate",
+    "when": "冰西瓜溅射分支",
+    "effect": "同或邻行，符合伤害标志，投射物与身体框横向重叠 ≥0。主伤 80，旁伤整除 3 起算，合计超主伤七倍时缩放。带寒冷标志，实际减速受受击层和免疫限制。",
+    "values": {
+      "direct_damage": 80,
+      "initial_splash_damage": 26,
+      "row_delta": 1
+    },
+    "limit": "未穷举盾牌与其他伤害同时发生的顺序。",
+    "sources": [
+      "J45",
+      "J420",
+      "J459",
+      "J478",
+      "J488",
+      "J501",
+      "B9011",
+      "Z7737",
+      "Z7837"
+    ]
+  },
+  {
+    "id": "movement.coordinates",
+    "category": "movement",
+    "objects": [
+      "zombie.normal",
+      "zombie.imp",
+      "zombie.digger",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "零基棋盘，逻辑像素",
+    "effect": "格左缘 40+80×列。x_px 是 mPosX，body_x_px 是身体框中心，body_col=(中心−40)/80−0.5。攻击框独立，找植物看同行、横向重叠 ≥20 和可攻击性。精灵图与目标格不能互代。",
+    "values": {
+      "left_px": 40,
+      "col_px": 80,
+      "min_overlap_px": 20
+    },
+    "limit": "",
+    "sources": [
+      "K37",
+      "B8930",
+      "A1390",
+      "A1396",
+      "Z204",
+      "Z205",
+      "Z425",
+      "Z426",
+      "Z6440",
+      "B9011",
+      "A1395"
+    ]
+  },
+  {
+    "id": "spawn.roster",
+    "category": "spawn",
+    "objects": [
+      "zombie.normal",
+      "zombie.flag",
+      "zombie.conehead",
+      "zombie.buckethead",
+      "zombie.newspaper",
+      "zombie.backup_dancer",
+      "zombie.dancer",
+      "zombie.imp",
+      "zombie.bobsled",
+      "zombie.ducky_tube",
+      "zombie.bungee",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "hidden",
+    "when": "阶段生成与预告",
+    "effect": "首段允许普通、路障、铁桶，旗波另有旗手。后续阶段随机补充类型，伴舞、雪橇队和小鬼不参加常规抽型，鸭圈也排除。蹦极在无尽常规选波仅限旗波。泳池展示额外加入鸭圈，预告不等于未来列表。",
+    "values": {
+      "waves_per_stage": 20,
+      "waves_per_flag": 10
+    },
+    "limit": "",
+    "sources": [
+      "H2307",
+      "H2264",
+      "H2273",
+      "H2276",
+      "B9568",
+      "B680",
+      "B2431",
+      "B538",
+      "B9418",
+      "A316",
+      "D564",
+      "B548"
+    ]
+  },
+  {
+    "id": "spawn.rows",
+    "category": "spawn",
+    "objects": [
+      "zombie.normal",
+      "zombie.conehead",
+      "zombie.buckethead",
+      "zombie.flag",
+      "zombie.snorkel",
+      "zombie.dolphin_rider",
+      "zombie.balloon",
+      "zombie.pole_vaulter",
+      "zombie.newspaper",
+      "zombie.screen_door",
+      "zombie.football",
+      "zombie.dancer",
+      "zombie.backup_dancer",
+      "zombie.zamboni",
+      "zombie.bobsled",
+      "zombie.jack_in_the_box",
+      "zombie.digger",
+      "zombie.pogo",
+      "zombie.ladder",
+      "zombie.catapult",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "普通按行挑选，排除特殊重定位",
+    "effect": "潜水、海豚只走水行。普通、路障、铁桶、旗手、气球在 mCurrentWave≥5 时也可选水行。其余列出的种类限陆行，雪橇还需冰道。行权重受用车历史影响。右侧进入与池内升起分开。",
+    "values": {
+      "water_rows": [
+        2,
+        3
+      ],
+      "land_rows": [
+        0,
+        1,
+        4,
+        5
+      ],
+      "mixed_min_wave_index": 5
+    },
+    "limit": "",
+    "sources": [
+      "B1048",
+      "B2506",
+      "B2520",
+      "B2536",
+      "B2545",
+      "B2549",
+      "B2600",
+      "Z8284",
+      "Z164",
+      "Z6929"
+    ]
+  },
+  {
+    "id": "spawn.pool",
+    "category": "spawn",
+    "objects": [
+      "zombie.normal",
+      "zombie.conehead",
+      "zombie.buckethead",
+      "plant.ice_shroom",
+      "plant.cob_cannon",
+      "plant.lily_pad"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "阶段末波生成时设 200，刷怪更新将计数减至零时尝试",
+    "effect": "若棋盘冰冻计数大于零则跳过本次，冰菇设 300，刷怪检查早于本次冰冻计数递减。否则两水行末四列八格等权，抽后权重置零，不筛植物。尝试三次，创建失败提前返回。普通及允许的路障、铁桶按权重选。精灵 x=格左缘−25，池内升起计数 50。",
+    "values": {
+      "rows": [
+        2,
+        3
+      ],
+      "cols": [
+        5,
+        6,
+        7,
+        8
+      ],
+      "attempts": 3,
+      "delay_ticks": 200,
+      "ice_ticks": 300,
+      "rise_ticks": 50
+    },
+    "limit": "",
+    "sources": [
+      "K28",
+      "B1354",
+      "B9418",
+      "B4959",
+      "G2174",
+      "B5276",
+      "B4861",
+      "B4730",
+      "B4746",
+      "B4752",
+      "B4767",
+      "B4770",
+      "B2395",
+      "B2408",
+      "R168",
+      "Z8195",
+      "Z8208",
+      "P4213",
+      "B5678",
+      "B4754",
+      "B4758",
+      "B5674",
+      "B4961",
+      "B4768",
+      "B4772"
+    ]
+  },
+  {
+    "id": "spawn.giant",
+    "category": "spawn",
+    "objects": [
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar",
+      "zombie.zamboni"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "hidden",
+    "when": "阶段可选且点数足够的常规波选择",
+    "effect": "两巨人均陆路，生存允许第 0 行。红眼至少完成 10 旗。基础首波 15，随完成旗数 18→50 线性提前 0→15 波，下限 1。普通巨人与冰车各自单波上限曲线 (10,2)→(50,50)。红眼旗波按单波 (14,1)→(100,50)，非旗波按累计计数 (10,1)→(110,50)。",
+    "values": {
+      "redeye_min_flags": 10,
+      "base_first_wave": 15
+    },
+    "limit": "",
+    "sources": [
+      "Z107",
+      "Z116",
+      "H2273",
+      "B2442",
+      "B2448",
+      "B575",
+      "B2462",
+      "B2470",
+      "B2479",
+      "B2551"
+    ]
+  },
+  {
+    "id": "movement.digger",
+    "category": "movement",
+    "objects": [
+      "zombie.digger",
+      "plant.magnet_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "敌方矿工",
+    "effect": "持镐向左潜行至 mPosX<10，升起计数 130，眩晕动画循环数>1 后右行。升起或眩晕已可显示朝右。地下失镐则停 200，再无镐升起 130，转向左行。",
+    "values": {
+      "turn_below_px": 10,
+      "rise_ticks": 130,
+      "disarmed_pause_ticks": 200
+    },
+    "limit": "",
+    "sources": [
+      "Z2704",
+      "Z2721",
+      "Z2749",
+      "Z2800",
+      "Z2809",
+      "Z5096",
+      "Z4214",
+      "Z3974",
+      "A1400"
+    ]
+  },
+  {
+    "id": "spawn.bungee",
+    "category": "spawn",
+    "objects": [
+      "zombie.bungee",
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom",
+      "plant.grave_buster",
+      "plant.cob_cannon",
+      "plant.pumpkin",
+      "plant.coffee_bean"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "hidden",
+    "when": "蹦极选格",
+    "effect": "排除墓碑、土格、已有蹦极瞄准的格。按覆盖层、主植、甲、底座取首个，墓碑吞噬者和炮排除。有植物权重 10000，空格 1。瞄准产阳计数等于 CountSunFlowers−1 时跳过 MakesSun，无候选即退场。",
+    "values": {
+      "empty_weight": 1,
+      "occupied_weight": 10000
+    },
+    "limit": "",
+    "sources": [
+      "Z313",
+      "Z1093",
+      "Z1108",
+      "Z1116",
+      "Z1121",
+      "Z1129",
+      "B2246",
+      "R168",
+      "Z1126",
+      "Z1146"
+    ]
+  },
+  {
+    "id": "movement.bungee",
+    "category": "movement",
+    "objects": [
+      "zombie.bungee",
+      "plant.umbrella_leaf",
+      "plant.cob_cannon",
+      "plant.grave_buster",
+      "plant.cattail",
+      "plant.pumpkin"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "direct",
+    "when": "普通偷取分支，未定身",
+    "effect": "高度 3000..3150，每次下降 8，≤40 按目标格查伞，命中转上升。到底等待 300 后重选该格在地植物，排除炮与墓碑吞噬者。抓取动画后提起，每步升 8，≥600 离场。准星不锁定实体。",
+    "values": {
+      "bottom_ticks": 300,
+      "step_px": 8,
+      "exit_px": 600
+    },
+    "limit": "被中断后的逐层恢复未完整核对。",
+    "sources": [
+      "Z52",
+      "Z308",
+      "Z1303",
+      "Z1337",
+      "Z1346",
+      "Z1367",
+      "Z1383",
+      "Z1236",
+      "Z1273",
+      "A1410",
+      "Z1300",
+      "Z1349"
+    ]
+  },
+  {
+    "id": "movement.throw",
+    "category": "movement",
+    "objects": [
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar",
+      "zombie.imp"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "敌方有头、未定身、仍携带小鬼且可开始新动作",
+    "effect": "本体血严格低于上限一半且 mPosX−360>40 才进入投掷。动画 0.74 事件消耗携带物，尝试同排生成。设释放时 X=mPosX，D=X−360，下限 40，原 D>140 时减 RandRangeFloat(0,100)。小鬼起点 X−133，高 88，继承寒冷计数。",
+    "values": {
+      "normal_hp": 3000,
+      "redeye_hp": 6000,
+      "threshold_x_px": 400,
+      "initial_altitude_px": 88
+    },
+    "limit": "",
+    "sources": [
+      "Z421",
+      "Z428",
+      "Z455",
+      "Z891",
+      "Z2156",
+      "Z2160",
+      "Z2175",
+      "Z2183",
+      "Z2186",
+      "Z2192",
+      "Z2212",
+      "Z2227",
+      "Z2230",
+      "R390",
+      "Z2190",
+      "Z2211"
+    ]
+  },
+  {
+    "id": "movement.imp",
+    "category": "movement",
+    "objects": [
+      "zombie.imp",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "敌方小鬼飞行及落地",
+    "effect": "初始竖速 0.5×(D/3)×0.05。每步竖速减 0.05，高度加竖速及行高差，x 减 3。高度≤0 转落地动画，结束才转普通行走。飞行及落地阶段排除普通行走和啃食。啃食另查目标、攻击框和年龄取模，通常每 4，寒冷每 8。",
+    "values": {
+      "dx_px": -3,
+      "gravity": 0.05,
+      "bite_ticks": [
+        4,
+        8
+      ]
+    },
+    "limit": "",
+    "sources": [
+      "Z72",
+      "Z2212",
+      "Z2297",
+      "Z2304",
+      "Z2314",
+      "Z3982",
+      "Z4651",
+      "Z6842",
+      "Z6871",
+      "Z6440",
+      "Z70",
+      "Z2206",
+      "Z4113",
+      "Z2190"
+    ]
+  },
+  {
+    "id": "movement.imp_window",
+    "category": "movement",
+    "objects": [
+      "zombie.imp",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "derived",
+    "access": "estimate",
+    "when": "示例 X=600，平地无行高差和其他位移，连续飞行",
+    "effect": "D 取 140..240 包络。首个使 88+nD/120−0.025n(n+1)≤0 的 n 为 87..111，落地精灵 x=467−3n，约 134..206。仅为条件包络，不代表身体中心或首咬格。",
+    "values": {
+      "release_px": 600,
+      "flight_ticks": [
+        87,
+        111
+      ],
+      "sprite_x_px": [
+        134,
+        206
+      ]
+    },
+    "limit": "",
+    "sources": [
+      "Z2156",
+      "Z2183",
+      "Z2186",
+      "Z2212",
+      "Z2297",
+      "Z2304",
+      "Z2190"
+    ]
+  },
+  {
+    "id": "attack.chew",
+    "category": "attack",
+    "objects": [
+      "plant.pumpkin",
+      "plant.tall_nut",
+      "zombie.normal",
+      "zombie.ladder",
+      "zombie.imp"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "普通啃食与架梯",
+    "effect": "护甲优先于主植再到底座，上层还需可攻击。南瓜初始 4000，高坚果 8000。持梯时对无梯的坚果、高坚果或甲另走架梯判定。",
+    "values": {
+      "pumpkin_hp": 4000,
+      "tall_nut_hp": 8000
+    },
+    "limit": "",
+    "sources": [
+      "B2240",
+      "Z6392",
+      "Z6410",
+      "Z6440",
+      "Z6866",
+      "P303",
+      "P403"
+    ]
+  },
+  {
+    "id": "interaction.vault",
+    "category": "interaction",
+    "objects": [
+      "plant.tall_nut",
+      "zombie.pole_vaulter",
+      "zombie.pogo",
+      "zombie.dolphin_rider"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "direct",
+    "when": "对应跳跃检查时找到高坚果",
+    "effect": "撑杆与海豚提前结束跳跃并转下落，弹跳杆在前跳第二段计数 70 触发折杆。",
+    "values": {},
+    "limit": "",
+    "sources": [
+      "Z1485",
+      "Z1758",
+      "Z1889"
+    ]
+  },
+  {
+    "id": "attack.drive",
+    "category": "attack",
+    "objects": [
+      "zombie.zamboni",
+      "zombie.catapult",
+      "plant.pumpkin",
+      "plant.tall_nut",
+      "plant.spikeweed",
+      "plant.spikerock"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "computed",
+    "when": "轮胎未瘪时检查碾压",
+    "effect": "同行攻击框与植物框横向重叠至少 20，选首个合格非刺目标。按目标原点同格压扁，跳过刺类。普通压扁不扣光 HP，失去占位和工作，消失计数初值 500，减至负数才死亡。樱桃、辣椒、三叶草、窝瓜不作直接碾压目标，冰菇和毁灭菇只在睡眠时可作此目标。",
+    "values": {
+      "disappear_ticks": 500
+    },
+    "limit": "同格连带触发即时植物的所有顺序未穷举。",
+    "sources": [
+      "Z4254",
+      "Z6376",
+      "Z6573",
+      "Z6491",
+      "P2326",
+      "P2346",
+      "P2888",
+      "P2522"
+    ]
+  },
+  {
+    "id": "interaction.track",
+    "category": "interaction",
+    "objects": [
+      "zombie.zamboni",
+      "zombie.bobsled"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "泳池陆路冰车更新",
+    "effect": "冰道左界取历史最小与 max(25,int(x+118)) 的较小值。当前冰点 <800 时刷新 3000。计时有效且左界≤750，从左界+12 转出的格向右通过 IsIceAt 阻止常规种植。",
+    "values": {
+      "track_ticks": 3000
+    },
+    "limit": "",
+    "sources": [
+      "Z4041",
+      "Z4050",
+      "B2700",
+      "B2703",
+      "B2781",
+      "B5409",
+      "Z4053",
+      "A1420"
+    ]
+  },
+  {
+    "id": "interaction.spike",
+    "category": "interaction",
+    "objects": [
+      "plant.spikeweed",
+      "plant.spikerock",
+      "zombie.zamboni",
+      "zombie.catapult"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "带刺伤害命中冰车或投篮车",
+    "effect": "传入伤害 1800，普通地刺自毁，地刺王每次减 50，耗尽死亡。车辆有专门死亡分支，冰车爆胎停下并进入濒死。",
+    "values": {
+      "damage": 1800,
+      "rock_hp": 450,
+      "hp_loss": 50
+    },
+    "limit": "",
+    "sources": [
+      "P462",
+      "P653",
+      "P699",
+      "P705",
+      "Z7855",
+      "Z6509",
+      "Z7880",
+      "P701"
+    ]
+  },
+  {
+    "id": "attack.smash",
+    "category": "attack",
+    "objects": [
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar",
+      "plant.spikerock",
+      "plant.tall_nut",
+      "plant.pumpkin",
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "敌方巨人进入砸击，动画事件 0.64",
+    "effect": "重新按啃食目标查找。普通目标按原点压扁同格各层，甲和高血不免疫。地刺王分支巨人受 20，刺王损 50，耗尽再压同格。",
+    "values": {
+      "event_fraction": 0.64
+    },
+    "limit": "",
+    "sources": [
+      "Z2090",
+      "Z2105",
+      "Z2110",
+      "Z2119",
+      "Z2243",
+      "Z6496",
+      "P653",
+      "P2346"
+    ]
+  },
+  {
+    "id": "attack.jack",
+    "category": "attack",
+    "objects": [
+      "zombie.jack_in_the_box",
+      "plant.pumpkin",
+      "plant.tall_nut",
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "跑动计数耗尽且仍有头",
+    "effect": "初始距离 450+Rand(300)，1/20 整除三，计数 int(距离/速度)×2。开盒再计 110。敌方爆炸以精灵矩形中心作半径 90 的圆，与植物矩形相交就直接 Die，逐实体判定。魅惑分支不杀植物。",
+    "values": {
+      "pop_ticks": 110,
+      "plant_radius_px": 90
+    },
+    "limit": "",
+    "sources": [
+      "Z62",
+      "Z66",
+      "Z504",
+      "Z507",
+      "Z2042",
+      "Z2070",
+      "B9029",
+      "B9033",
+      "Z509",
+      "Z2061"
+    ]
+  },
+  {
+    "id": "attack.ball",
+    "category": "attack",
+    "objects": [
+      "zombie.catapult",
+      "plant.umbrella_leaf",
+      "plant.pumpkin",
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "estimate",
+    "when": "车 x≤650，有弹且有目标",
+    "effect": "同排候选要求车 mX≥植物 x+100，在地且非刺，选最左列并按投篮优先级取层，发射再查。实际碰撞取同行横向重叠>8 的首个候选，按覆盖、主植、甲、底座取层。无伞时该层减 75。",
+    "values": {
+      "ammo": 20,
+      "damage": 75
+    },
+    "limit": "不预测飞行中替换目标后的命中。",
+    "sources": [
+      "Z476",
+      "Z1566",
+      "Z1583",
+      "Z1595",
+      "Z1553",
+      "J49",
+      "J182",
+      "J190",
+      "B2247",
+      "J581",
+      "J601",
+      "J619"
+    ]
+  },
+  {
+    "id": "interaction.umbrella",
+    "category": "interaction",
+    "objects": [
+      "plant.umbrella_leaf",
+      "zombie.bungee",
+      "zombie.catapult",
+      "plant.cob_cannon"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "computed",
+    "when": "未死且在地的伞，零基目标格",
+    "effect": "行列差分别≤1，含对角。篮球按碰撞选中实体的原点查找（炮取左格），未触发时启动伞并设 5 步计数，反射态消球。蹦极按准星格查伞后返回。空间覆盖只说明几何条件。",
+    "values": {
+      "radius_cells": 1,
+      "trigger_ticks": 5
+    },
+    "limit": "",
+    "sources": [
+      "B9263",
+      "L57",
+      "P2888",
+      "J601",
+      "J604",
+      "J611",
+      "P1654",
+      "Z1304",
+      "P4356"
+    ]
+  },
+  {
+    "id": "interaction.chill",
+    "category": "interaction",
+    "objects": [
+      "plant.winter_melon",
+      "plant.snow_pea",
+      "plant.ice_shroom",
+      "zombie.zamboni",
+      "zombie.bobsled",
+      "zombie.digger",
+      "zombie.dancer",
+      "zombie.backup_dancer"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "partial",
+    "kind": "native",
+    "access": "estimate",
+    "when": "寒冷施加与行动",
+    "effect": "冰车、仍带雪橇的队员、死亡或濒死、魅惑、矿工潜行及两种升起或失镐暂停、出土和舞者升起阶段排除。普通寒冷至少 1000，冰菇至少 2000，取较长值。部分直接速度分支乘 0.4，啃食检查间隔翻倍。",
+    "values": {
+      "chill_ticks": 1000,
+      "ice_chill_ticks": 2000
+    },
+    "limit": "部分动画位移与舞团联动未量化。",
+    "sources": [
+      "Z8039",
+      "Z8048",
+      "Z8056",
+      "Z7536",
+      "Z7541",
+      "Z4211",
+      "Z73",
+      "Z6869",
+      "Z4126"
+    ]
+  },
+  {
+    "id": "interaction.freeze",
+    "category": "interaction",
+    "objects": [
+      "plant.ice_shroom",
+      "zombie.bungee",
+      "zombie.imp",
+      "zombie.balloon",
+      "zombie.pole_vaulter",
+      "zombie.dolphin_rider",
+      "zombie.snorkel",
+      "zombie.pogo",
+      "zombie.jack_in_the_box",
+      "zombie.bobsled",
+      "zombie.zamboni",
+      "zombie.digger",
+      "zombie.gargantuar",
+      "zombie.redeye_gargantuar"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "冰菇先尝试寒冷，再判冻结",
+    "effect": "须可寒冷。撑杆越过、海豚入水或跳跃、潜水入水、飞行气球、小鬼飞行或落地、雪橇撞毁、开盒、弹跳等排除。蹦极仅到底等待可冻。可冻时水中 300，陆地已有寒冷或冰冻 300..400，否则 400..600，再调用 20 伤害。",
+    "values": {
+      "pool_ticks": 300,
+      "cold_ticks": [
+        300,
+        400
+      ],
+      "fresh_ticks": [
+        400,
+        600
+      ]
+    },
+    "limit": "",
+    "sources": [
+      "P4210",
+      "Z8067",
+      "Z8075",
+      "Z8085",
+      "Z8400",
+      "Z8410",
+      "Z8427",
+      "Z9584",
+      "A1404",
+      "Z8414"
+    ]
+  },
+  {
+    "id": "interaction.concurrent",
+    "category": "interaction",
+    "objects": [
+      "plant.umbrella_leaf",
+      "zombie.catapult",
+      "zombie.bungee"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "pending",
+    "kind": "unknown",
+    "access": "hidden",
+    "when": "篮球和蹦极接近同一伞的同一更新",
+    "effect": "跨对象更新顺序待核验。",
+    "values": {},
+    "limit": "不可由几何覆盖推断同时拦截数。",
+    "sources": [
+      "P1654",
+      "J604",
+      "Z1304"
+    ]
+  },
+  {
+    "id": "timing.sun_fade",
+    "category": "timing",
+    "objects": [
+      "plant.sunflower",
+      "plant.twin_sunflower",
+      "plant.sun_shroom"
+    ],
+    "mode": "pool_survival_endless",
+    "status": "verified",
+    "kind": "native",
+    "access": "estimate",
+    "when": "未收取的普通落地阳光，无跳动箭头",
+    "effect": "落地分支推进消失计数，达到 750 开始淡出。观察不含该计数，可拾取性以当前合法列表为准。",
+    "values": {
+      "fade_start_ticks": 750
+    },
+    "limit": "",
+    "sources": [
+      "C572",
+      "C585",
+      "C588",
+      "C1500",
+      "C1502",
+      "A944",
+      "A1475"
+    ]
+  }
+]
