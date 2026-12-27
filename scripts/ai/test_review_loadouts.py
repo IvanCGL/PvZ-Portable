@@ -17,7 +17,8 @@ REVIEW = Path(__file__).with_name("diagnostics") / "pool_review.json"
 class ReviewTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = read_snapshots([REVIEW.with_name("pool_review_036.json"),
+        cls.data = read_snapshots([REVIEW.with_name("pool_review_038.json"),
+                                   REVIEW.with_name("pool_review_036.json"),
                                    REVIEW.with_name("pool_review_035-2.json"), REVIEW])
 
     def test_offline_page(self):
@@ -62,7 +63,7 @@ class ReviewTests(unittest.TestCase):
     def test_checkpoint_provenance(self):
         sources = {}
         for run in reversed(self.data["runs"]):
-            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034", "035", "036")):
+            if not run["task"].startswith(("022", "023", "024", "025", "028", "029", "030", "031", "033", "034", "035", "036", "038")):
                 self.assertNotIn("continuation", run)
                 continue
             trace = run["continuation"]
@@ -144,6 +145,15 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(continued["continuation"]["parent"]["id"], second["continuation"]["saves"][-1]["id"])
         self.assertEqual(continued["formation_review"], second["formation_review"])
         self.assertNotIn("action_experience", continued)
+        fresh = runs["038"]
+        self.check_resume(fresh, 0, 10)
+        self.assertEqual(fresh["formation_review"], runs["034"]["formation_review"])
+        self.assertNotIn("imported", fresh["stage_memory"])
+        self.assertEqual(fresh["frames"][0]["plants"], [])
+        self.assertEqual(fresh["frames"][0]["sun"], {"balance": 50, "pending": 0})
+        experience = fresh["action_experience"]
+        self.assertEqual(experience["version"], "task037-v1")
+        self.assertEqual(sha256(experience["text"].encode()).hexdigest(), experience["text_sha256"])
         for task in ("024", "025", "028", "029", "030-v1", "030-v2", "031", "033"):
             first = runs[task]["frames"][0]
             cannon = runs[task]["continuation"]["tracked_cannon"]
@@ -167,7 +177,7 @@ class ReviewTests(unittest.TestCase):
             self.assertIsNone(run["stage_memory"]["previews"][-1]["first_call"])
 
     def test_formation_feedback(self):
-        for task in ("033", "034", "035", "035-2", "036"):
+        for task in ("033", "034", "035", "035-2", "036", "038"):
             with self.subTest(task=task):
                 self.check_feedback(next(r for r in self.data["runs"] if r["task"] == task))
 
