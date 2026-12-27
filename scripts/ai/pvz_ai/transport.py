@@ -38,14 +38,19 @@ def same_json(actual, expected):
 
 
 class Game:
-    def __init__(self, executable, resources, saves, exit_timeout):
+    def __init__(self, executable, resources, saves, exit_timeout, observer=None):
+        child = os.environ.copy()
+        for key in ("PVZ_OBSERVER_FILE", "PVZ_OBSERVER_RUN"):
+            child.pop(key, None)
+        if observer:
+            child.update(PVZ_OBSERVER_FILE=str(observer[0]), PVZ_OBSERVER_RUN=observer[1])
         self.exit_timeout = exit_timeout
         self.process = subprocess.Popen(
             [str(executable), "-ai-env", f"-resdir={resources}", f"-savedir={saves}"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            bufsize=0,
+            bufsize=0, env=child,
         )
         os.set_blocking(self.process.stdin.fileno(), False)
         self.pending = bytearray()

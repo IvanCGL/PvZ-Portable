@@ -125,6 +125,7 @@ class Runner:
         self.trajectory = trajectory
         self.on_step = on_step
         self.run_id = None
+        self.observer_path = None
 
     def _record(self, kind, episode, **fields):
         if self.trajectory is not None:
@@ -157,6 +158,8 @@ class Runner:
         """Run one episode, leaving a healthy worker open for the caller."""
         if self.run_id is None:
             self.run_id = uuid4().hex
+        if self.observer_path:
+            self.env.observer = (self.observer_path, self.run_id)
         result = EpisodeResult(self.run_id, index)
         started = time.monotonic()
         deadline = None

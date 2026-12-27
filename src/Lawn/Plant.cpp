@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "MechanicsObserver.h"
 #include "Coin.h"
 #include "Plant.h"
 #include "Board.h"
@@ -1652,6 +1653,7 @@ void Plant::UpdateUmbrella()
 		{
 			mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow + 1, 0);
 			mState = PlantState::STATE_UMBRELLA_REFLECTING;
+			PVZ_OBSERVE("interaction.umbrella", "reflecting", {"umbrella", Research::Entity(this)});
 		}
 	}
 	else if (mState == PlantState::STATE_UMBRELLA_REFLECTING)
@@ -1661,6 +1663,7 @@ void Plant::UpdateUmbrella()
 		{
 			PlayIdleAnim(0.0f);
 			mState = PlantState::STATE_NOTREADY;
+			PVZ_OBSERVE("interaction.umbrella", "idle", {"umbrella", Research::Entity(this)});
 			mRenderOrder = CalcRenderOrder();
 		}
 	}
@@ -1686,6 +1689,7 @@ void Plant::UpdateCobCannon()
 		if (aBodyReanim->mLoopCount > 0)
 		{
 			mState = PlantState::STATE_COBCANNON_READY;
+			PVZ_OBSERVE("timing.cob", "ready", {"source", Research::Entity(this)});
 			PlayIdleAnim(12.0f);
 		}
 	}
@@ -2328,11 +2332,13 @@ void Plant::Squish()
 		if (mSeedType == SeedType::SEED_CHERRYBOMB || mSeedType == SeedType::SEED_JALAPENO ||
 			mSeedType == SeedType::SEED_DOOMSHROOM || mSeedType == SeedType::SEED_ICESHROOM)
 		{
+			PVZ_OBSERVE("squish", "special", {"target", Research::Entity(this)});
 			DoSpecial();
 			return;
 		}
 		else if (mSeedType == SeedType::SEED_POTATOMINE && mState != PlantState::STATE_NOTREADY)
 		{
+			PVZ_OBSERVE("squish", "special", {"target", Research::Entity(this)});
 			DoSpecial();
 			return;
 		}
@@ -3404,6 +3410,7 @@ void Plant::UpdateShooting()
 		{
 			mState = PlantState::STATE_COBCANNON_ARMING;
 			mStateCountdown = 3000;
+			PVZ_OBSERVE("timing.cob", "reload", {"source", Research::Entity(this)}, {"counter", mStateCountdown});
 			PlayBodyReanim("anim_unarmed_idle", ReanimLoopType::REANIM_LOOP, 20, aBodyReanim->mDefinition->mFPS);
 			return;
 		}
@@ -4207,7 +4214,9 @@ void Plant::IceZombies()
 	{
 		if (aZombie->mDead)
 			continue;
+		PVZ_OBSERVE("interaction.chill", "ice_attempt", {"source", Research::Entity(this)}, {"target", Research::Entity(aZombie)});
 		aZombie->HitIceTrap();
+		PVZ_OBSERVE("interaction.chill", "ice_result", {"source", Research::Entity(this)}, {"target", Research::Entity(aZombie)});
 	}
 
 	mBoard->mIceTrapCounter = 300;
@@ -4353,6 +4362,7 @@ void Plant::DoSpecial()
 		if (mState != PlantState::STATE_UMBRELLA_TRIGGERED && mState != PlantState::STATE_UMBRELLA_REFLECTING)
 		{
 			mState = PlantState::STATE_UMBRELLA_TRIGGERED;
+			PVZ_OBSERVE("interaction.umbrella", "trigger", {"umbrella", Research::Entity(this)});
 			mStateCountdown = 5;
 
 			PlayBodyReanim("anim_block", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 22.0f);
@@ -4678,6 +4688,9 @@ void Plant::Fire(Zombie* theTargetZombie, int theRow, PlantWeapon thePlantWeapon
 
 	Projectile* aProjectile = mBoard->AddProjectile(aOriginX, aOriginY, mRenderOrder - 1, theRow, aProjectileType);
 	aProjectile->mDamageRangeFlags = GetDamageRangeFlags(thePlantWeapon);
+	if (aProjectileType == ProjectileType::PROJECTILE_COBBIG || aProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+		PVZ_OBSERVE(aProjectileType == ProjectileType::PROJECTILE_COBBIG ? "timing.cob" : "attack.winter",
+			"created", {"source", Research::Entity(this)}, {"shot", Research::Shot(aProjectile)}, {"target", Research::Entity(theTargetZombie)});
 
 	if (mSeedType == SeedType::SEED_CABBAGEPULT || mSeedType == SeedType::SEED_KERNELPULT ||
 		mSeedType == SeedType::SEED_MELONPULT || mSeedType == SeedType::SEED_WINTERMELON)

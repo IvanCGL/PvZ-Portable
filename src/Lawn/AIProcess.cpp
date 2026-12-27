@@ -1,9 +1,14 @@
 #ifdef PVZP_AI_PROCESS
 
+#include "MechanicsObserver.h"
 #include "AIProcess.h"
 #include "AIAdventure.h"
 #include "LawnApp.h"
 #include "ProjectVersion.h"
+#ifdef PVZP_OBSERVER_TEST
+#include "misc/MTRand.h"
+#include "Common.h"
+#endif
 
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
@@ -254,6 +259,10 @@ public:
 			return Error(id, "WRONG_STATE", "Send hello first.");
 		if (command == "close")
 		{
+#ifdef PVZP_OBSERVER_TEST
+			std::fprintf(stderr, "fixture-rng %zu\n", std::hash<std::string>{}(Sexy::SaveAIRandomState()));
+#endif
+			Research::End();
 			closing = true;
 			return Success(id, {{"closing", true}});
 		}
@@ -283,6 +292,11 @@ public:
 					return Step(id, args);
 				if (command == "reset")
 				{
+					Research::Pause();
+#ifdef PVZP_OBSERVER_TEST
+					mApp->mAppRandSeed = 400;
+					Sexy::SRand(400);
+#endif
 					mAdventure = {};
 					mAdventure.full = args["fixture"] == "pool_survival_full_10";
 					mAdventure.autonomous = mAdventure.full || args["fixture"] == "pool_survival_agent_10";
@@ -293,6 +307,8 @@ public:
 							GAMEMODE_SURVIVAL_HARD_STAGE_3 : GAMEMODE_SURVIVAL_NORMAL_STAGE_3, 0, mAdventure.autonomous);
 					mAdventure.episode = "ep" + std::to_string(++mEpisode);
 				}
+				if (command == "reset" || command == "load_checkpoint")
+					Research::Begin(mAdventure.episode, mAdventure.ticks, command == "load_checkpoint");
 				Json result = {{"observation", mAdventure.Observe(*mApp)}};
 				if (command == "reset")
 					result["seed"] = nullptr;
@@ -448,6 +464,7 @@ private:
 		}
 		const auto start = mAdventure.ticks;
 		const char* stop = mAdventure.Advance(*mApp, count);
+		Research::Flush();
 		if (!directEvent.is_null())
 			mAdventure.events.push_back(std::move(directEvent));
 		return Success(id, {{"requested_ticks", count}, {"executed_ticks", mAdventure.ticks - start},

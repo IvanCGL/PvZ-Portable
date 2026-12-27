@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "MechanicsObserver.h"
 #include <climits>
 #include <format>
 
@@ -1148,6 +1149,7 @@ void Zombie::PickBungeeZombieTarget(int theColumn)
 	SetRow(aGrid->mY);
 	mPosX = mBoard->GridToPixelX(mTargetCol, mRow);
 	mPosY = GetPosYBasedOnRow(mRow);
+	PVZ_OBSERVE("movement.bungee", "crosshair", {"source", Research::Entity(this)}, {"col", mTargetCol});
 }
 
 void Zombie::BungeeDropZombie(Zombie* theDroppedZombie, int theGridX, int theGridY)
@@ -1244,6 +1246,7 @@ void Zombie::BungeeStealTarget()
 		{
 			mTargetPlantID = (PlantID)mBoard->mPlants.DataArrayGetID(aPlant);
 			aPlant->mOnBungeeState = PlantOnBungeeState::GETTING_GRABBED_BY_BUNGEE;
+			PVZ_OBSERVE("movement.bungee", "grab", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 			mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_PROJECTILE, mRow, 0);
 		}
 	}
@@ -1270,6 +1273,7 @@ void Zombie::BungeeLiftTarget()
 #endif
 
 	aPlant->mOnBungeeState = PlantOnBungeeState::RISING_WITH_BUNGEE;
+	PVZ_OBSERVE("movement.bungee", "lift", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 	mApp->PlayFoley(FoleyType::FOLEY_FLOOP);
 
 	Reanimation* aPlantReanim = mApp->ReanimationTryToGet(aPlant->mBodyReanimID);
@@ -1300,6 +1304,7 @@ void Zombie::BungeeLanding()
 	if (mAltitude > 40.0f)
 		return;
 
+	PVZ_OBSERVE("movement.bungee", "landing_check", {"source", Research::Entity(this)}, {"col", mTargetCol});
 	Plant* aPlant = mBoard->FindUmbrellaPlant(mTargetCol, mRow);
 	if (aPlant)
 	{
@@ -1311,6 +1316,7 @@ void Zombie::BungeeLanding()
 		mZombiePhase = ZombiePhase::PHASE_BUNGEE_RISING;
 		mRenderOrder = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_TOP, 0, 1);
 		mHitUmbrella = true;
+		PVZ_OBSERVE("movement.bungee", "repelled", {"source", Research::Entity(this)}, {"col", mTargetCol}, {"umbrella", Research::Entity(aPlant)});
 
 		return;
 	}
@@ -1554,6 +1560,7 @@ void Zombie::ZombieCatapultFire(Plant* thePlant)
 	aProjectile->mVelY = 0.0f;
 	aProjectile->mVelZ = aRangeY / 120.0f - 7.0f;
 	aProjectile->mAccZ = 0.115f;
+	PVZ_OBSERVE("attack.ball", "launch", {"source", Research::Entity(this)}, {"target", Research::Entity(thePlant)}, {"shot", Research::Shot(aProjectile)});
 }
 
 Plant* Zombie::FindCatapultTarget()
@@ -1580,8 +1587,10 @@ void Zombie::UpdateZombieCatapult()
 {
 	if (mZombiePhase == ZombiePhase::PHASE_ZOMBIE_NORMAL)
 	{
-		if (mPosX <= 650 && FindCatapultTarget() && mSummonCounter > 0)
+		Plant* aPlant = mPosX <= 650 ? FindCatapultTarget() : nullptr;
+		if (aPlant && mSummonCounter > 0)
 		{
+			PVZ_OBSERVE("attack.ball", "aim", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 			mZombiePhase = ZombiePhase::PHASE_CATAPULT_LAUNCHING;
 			mPhaseCounter = 300;
 			PlayZombieReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 0, 24.0f);
@@ -1632,6 +1641,7 @@ void Zombie::UpdateZombieCatapult()
 		Plant* aPlant = FindCatapultTarget();
 		if (aPlant)
 		{
+			PVZ_OBSERVE("attack.ball", "aim", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 			mZombiePhase = ZombiePhase::PHASE_CATAPULT_LAUNCHING;
 			mPhaseCounter = 300;
 			PlayZombieReanim("anim_shoot", ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD, 20, 24.0f);
@@ -4628,6 +4638,7 @@ void Zombie::UpdatePlaying()
 		mChilledCounter--;
 		if (mChilledCounter == 0)
 		{
+			PVZ_OBSERVE("interaction.chill", "expired", {"target", Research::Entity(this)});
 			UpdateAnimSpeed();
 		}
 	}
@@ -6496,7 +6507,11 @@ void Zombie::SquishAllInSquare(int theX, int theY, ZombieAttackType theAttackTyp
 			if (aPlant->mSeedType != SeedType::SEED_SPIKEROCK)
 			{
 				mBoard->mPlantsEaten++;
+				if (theAttackType == ZombieAttackType::ATTACKTYPE_DRIVE_OVER)
+					PVZ_OBSERVE("attack.drive", "drive", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 				aPlant->Squish();
+				if (theAttackType == ZombieAttackType::ATTACKTYPE_DRIVE_OVER)
+					PVZ_OBSERVE("attack.drive", "driven", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 			}
 		}
 	}
@@ -7397,6 +7412,7 @@ void Zombie::BungeeDropPlant()
 				aPlant->Die();
 			}
 
+			PVZ_OBSERVE("movement.bungee", "interrupted", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)});
 			mTargetPlantID = PlantID::PLANTID_NULL;
 		}
 	}
@@ -7415,6 +7431,7 @@ void Zombie::BungeeDie()
 		mBoard->mPlantsEaten++;
 		aPlant->Die();
 	}
+	PVZ_OBSERVE("movement.bungee", "exit", {"source", Research::Entity(this)}, {"target", Research::Entity(aPlant)}, {"col", mTargetCol});
 
 	Zombie* aZombie = mBoard->ZombieTryToGet(mRelatedZombieID);
 	if (aZombie && !aZombie->mDead)
@@ -7538,7 +7555,9 @@ void Zombie::ApplyChill(bool theIsIceTrap)
 	{
 		aChillTime = 2000;
 	}
+	PVZ_OBSERVE("interaction.chill", "apply", {"target", Research::Entity(this)}, {"duration", aChillTime});
 	mChilledCounter = std::max(aChillTime, mChilledCounter);
+	PVZ_OBSERVE("interaction.chill", "applied", {"target", Research::Entity(this)});
 
 	UpdateAnimSpeed();
 }
@@ -8380,6 +8399,7 @@ Reanimation* Zombie::AddAttachedReanim(int thePosX, int thePosY, ReanimationType
 void Zombie::RemoveIceTrap()
 {
 	mIceTrapCounter = 0;
+	PVZ_OBSERVE("interaction.chill", "thaw", {"target", Research::Entity(this)});
 	if (mZombieType == ZombieType::ZOMBIE_BALLOON)
 	{
 		BalloonPropellerHatSpin(true);
@@ -8662,6 +8682,7 @@ void Zombie::RemoveColdEffects()
 	{
 		mChilledCounter = 0;
 		UpdateAnimSpeed();
+		PVZ_OBSERVE("interaction.chill", "cleared", {"target", Research::Entity(this)});
 	}
 }
 

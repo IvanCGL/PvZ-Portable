@@ -19,6 +19,7 @@
  * along with PvZ-Portable. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "MechanicsObserver.h"
 #include "Board.h"
 #include "Plant.h"
 #include "Zombie.h"
@@ -461,6 +462,9 @@ bool Projectile::IsZombieHitBySplash(Zombie* theZombie)
 
 void Projectile::DoSplashDamage(Zombie* theZombie)
 {
+	if (mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+		PVZ_OBSERVE("attack.winter", "impact", {"shot", Research::Shot(this)}, {"target", Research::Entity(theZombie)},
+			{"row", mRow}, {"x", mPosX}, {"y", mPosY});
 	const ProjectileDefinition& aProjectileDef = GetProjectileDef();
 
 	int aZombiesGetSplashed = 0;
@@ -496,6 +500,10 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 		if (IsZombieHitBySplash(aZombie))
 		{
 			unsigned int aDamageFlags = GetDamageFlags(aZombie);
+			if (mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+				PVZ_OBSERVE("attack.winter", "damage", {"shot", Research::Shot(this)}, {"target", Research::Entity(aZombie)},
+					{"primary", aZombie == theZombie}, {"others", aZombiesGetSplashed}, {"flags", aDamageFlags},
+					{"amount", aZombie == theZombie ? aOriginalDamage : aSplashDamage});
 			if (aZombie == theZombie)
 			{
 				aZombie->TakeDamage(aOriginalDamage, aDamageFlags);
@@ -504,6 +512,8 @@ void Projectile::DoSplashDamage(Zombie* theZombie)
 			{
 				aZombie->TakeDamage(aSplashDamage, aDamageFlags);
 			}
+			if (mProjectileType == ProjectileType::PROJECTILE_WINTERMELON)
+				PVZ_OBSERVE("attack.winter", "settled", {"shot", Research::Shot(this)}, {"target", Research::Entity(aZombie)});
 		}
 	}
 }
@@ -599,10 +609,15 @@ void Projectile::UpdateLobMotion()
 	if (aPlant)
 	{
 		Plant* aUmbrellaPlant = mBoard->FindUmbrellaPlant(aPlant->mPlantCol, aPlant->mRow);
+		if (mProjectileType == ProjectileType::PROJECTILE_BASKETBALL)
+			PVZ_OBSERVE("attack.ball", "collision", {"shot", Research::Shot(this)}, {"target", Research::Entity(aPlant)},
+				{"umbrella", Research::Entity(aUmbrellaPlant)});
 		if (aUmbrellaPlant)
 		{
 			if (aUmbrellaPlant->mState == PlantState::STATE_UMBRELLA_REFLECTING)
 			{
+				if (mProjectileType == ProjectileType::PROJECTILE_BASKETBALL)
+					PVZ_OBSERVE("attack.ball", "deflected", {"shot", Research::Shot(this)}, {"umbrella", Research::Entity(aUmbrellaPlant)});
 				mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
 				int aRenderPosition = Board::MakeRenderOrder(RenderLayer::RENDER_LAYER_TOP, 0, 1);
 				mApp->AddPvzpParticle(mPosX + 20.0f, mPosY + 20.0f, aRenderPosition, ParticleEffect::PARTICLE_UMBRELLA_REFLECT);
@@ -617,6 +632,8 @@ void Projectile::UpdateLobMotion()
 		else
 		{
 			aPlant->mPlantHealth -= GetProjectileDef().mDamage;
+			if (mProjectileType == ProjectileType::PROJECTILE_BASKETBALL)
+				PVZ_OBSERVE("attack.ball", "hurt", {"shot", Research::Shot(this)}, {"target", Research::Entity(aPlant)});
 			aPlant->mEatenFlashCountdown = std::max(aPlant->mEatenFlashCountdown, 25);
 			mApp->PlayFoley(FoleyType::FOLEY_SPLAT);
 			Die();
@@ -625,6 +642,9 @@ void Projectile::UpdateLobMotion()
 	else if (mProjectileType == ProjectileType::PROJECTILE_COBBIG)
 	{
 		int aBeforeGargantuarCount = mBoard->GetLiveGargantuarCount();
+		PVZ_OBSERVE("timing.cob", "blast", {"shot", Research::Shot(this)}, {"row", mRow},
+			{"x", int(mPosX + 80)}, {"y", int(mPosY + 40)}, {"water", mBoard->mPlantRow[mRow] == PLANTROW_POOL},
+			{"collision", Research::Entity(aZombie)});
 		mBoard->KillAllZombiesInRadius(mRow, mPosX + 80, mPosY + 40, 115, 1, true, mDamageRangeFlags);
 		int aAfterGargantuarCount = mBoard->GetLiveGargantuarCount();
 		mBoard->mGargantuarsKillsByCornCob += aBeforeGargantuarCount - aAfterGargantuarCount;

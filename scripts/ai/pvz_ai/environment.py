@@ -25,6 +25,7 @@ class CommandError(Exception):
 
 class Environment:
     engineering_fixture = None
+    observer = None
 
     def __init__(self, executable, resources, *, level=None, mode="adventure", loadout="fixed", catalog="legacy16"):
         if catalog not in ("legacy16", "full49") or catalog == "full49" and loadout != "agent":
@@ -86,7 +87,7 @@ class Environment:
             return self.hello()
         self._session = TemporaryDirectory(prefix="pvz-ai-")
         try:
-            self._game = Game(self.executable, self.resources, Path(self._session.name), 10)
+            self._game = Game(self.executable, self.resources, Path(self._session.name), 10, self.observer)
             return self._request("hello", timeout=90)
         except BaseException:
             self.abort()

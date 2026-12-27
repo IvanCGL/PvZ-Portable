@@ -42,6 +42,7 @@ def main():
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
     parser.add_argument("--stage-plan", action="store_true",
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
+    parser.add_argument("--observer", type=Path, help="Separate new native evidence JSONL under logs/")
     parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES",
                         help="Enable frozen mechanics for staged Codex requests (default 1600 UTF-8 bytes)")
     parser.add_argument("--formation-review", action="store_true",
@@ -70,6 +71,18 @@ def main():
     if args.max_ticks is None:
         args.max_ticks = Budgets.max_ticks
     llm = args.agent == "llm"
+    if args.observer:
+        path = args.observer.resolve()
+        if (Path(__file__).resolve().parents[2] / "logs" not in path.parents or path.exists()
+                or args.resources.resolve() in path.parents or any(output and
+                (path == output.resolve() or output.resolve() in path.parents)
+                for output in (args.trajectory, args.checkpoint_dir, args.resume_checkpoint))):
+            parser.error("--observer requires a new independent file under logs/")
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            print(f"Observer disabled: {error}", file=sys.stderr)
+            args.observer = None
     if args.mechanics is not None and not (args.stage_plan and args.trajectory and 1 <= args.mechanics <= 8192):
         parser.error("--mechanics requires --stage-plan, --trajectory and 1..8192 bytes")
     if args.formation_review and not args.stage_plan:
@@ -152,7 +165,10 @@ def main():
         with stream as output:
             runner = Runner(env, agent, limits, trajectory=output, checkpoint_dir=args.checkpoint_dir,
                             resume_checkpoint=args.resume_checkpoint)
+            runner.observer_path = args.observer.resolve() if args.observer else None
             _, summary = evaluate(runner, args.episodes, on_result=report)
+            if runner.observer_path and not runner.observer_path.is_file():
+                print("Observer missing. Check worker build and output permissions.", file=sys.stderr)
         print(json.dumps({"kind": "summary", **summary}, allow_nan=False))
         if summary["error"]:
             return 3

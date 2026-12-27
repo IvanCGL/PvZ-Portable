@@ -1,5 +1,6 @@
 #ifdef PVZP_AI_PROCESS
 
+#include "MechanicsObserver.h"
 #include "AIAdventure.h"
 #include "Board.h"
 #include "Coin.h"
@@ -969,6 +970,7 @@ const char* AIAdventure::TryFire(LawnApp& app, const Json& action, int count)
 		board.mPlants.DataArrayTryToGet(board.mCursorObject->mCobCannonPlantID) != p)
 		throw std::runtime_error("Native cannon selection failed.");
 	aiming = action;
+	PVZ_OBSERVE("timing.cob", "aim", {"source", Research::Entity(p)}, {"action", action}, {"revision", revision});
 	return nullptr;
 }
 
@@ -985,6 +987,7 @@ void AIAdventure::UpdateAim(LawnApp& app, bool cancel)
 	{
 		board.ClearCursor();
 		aiming["type"] = "cob_cancelled";
+		PVZ_OBSERVE("timing.cob", "cancel", {"action", aiming});
 	}
 	else
 	{
@@ -999,6 +1002,8 @@ void AIAdventure::UpdateAim(LawnApp& app, bool cancel)
 		if (p->mState != STATE_COBCANNON_FIRING || cursor.mCursorType != CURSOR_TYPE_NORMAL)
 			throw std::runtime_error("Native cannon did not fire.");
 		aiming["type"] = "cob_fired";
+		PVZ_OBSERVE("timing.cob", "accepted", {"source", Research::Entity(p)}, {"action", aiming},
+			{"x", x}, {"y", y}, {"water", board.mPlantRow[row] == PLANTROW_POOL});
 	}
 	aiming["tick"] = ticks;
 	events.push_back(aiming);
@@ -1231,6 +1236,30 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 					packet.mActive = true;
 				}
 			}
+#ifdef PVZP_OBSERVER_TEST
+			if (fixtureAge == 500)
+			{
+				board.NewPlant(0, 2, SEED_LILYPAD);
+				board.NewPlant(0, 2, SEED_UMBRELLA);
+				for (int i = 0; i < 2; ++i)
+				{
+					auto* catapult = board.AddZombieInRow(ZOMBIE_CATAPULT, 1, 0);
+					catapult->mPosX = catapult->mX = 630;
+				}
+				board.NewPlant(7, 0, SEED_TALLNUT);
+				board.NewPlant(7, 0, SEED_PUMPKINSHELL);
+				auto* car = board.AddZombieInRow(ZOMBIE_ZAMBONI, 0, 0);
+				car->mPosX = car->mX = 600;
+			}
+			if (fixtureAge == 1800)
+			{
+				auto* door = board.AddZombieInRow(ZOMBIE_DOOR, 4, 0);
+				door->mPosX = door->mX = 550;
+				door->mShieldHealth = 10;
+				auto* paper = board.AddZombieInRow(ZOMBIE_NEWSPAPER, 5, 0);
+				paper->mPosX = paper->mX = 550;
+			}
+#endif
 			if (fixtureAge == 300)
 			{
 				auto* z = board.AddZombieInRow(ZOMBIE_NORMAL, 5, 0);
@@ -1259,6 +1288,7 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 #endif
 		UpdateAim(app, false);
 		// One complete application update, including the native stage increment.
+		Research::Tick(ticks + 1);
 		app.UpdateAITick(i % 32 == 0);
 		++ticks;
 		if (!aiming.is_null() && (State(app) != "playing" || i + 1 == count))
@@ -1283,7 +1313,9 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 				{
 					board.mSunMoney = 9000;
 					board.mZombieCountDown = 12000;
+#ifndef PVZP_OBSERVER_TEST
 					board.NewPlant(1, 0, SEED_KERNELPULT);
+#endif
 					board.NewPlant(0, 1, SEED_REPEATER);
 					board.NewPlant(1, 1, SEED_SUNFLOWER);
 					board.NewPlant(2, 1, SEED_FUMESHROOM);
@@ -1291,6 +1323,16 @@ const char* AIAdventure::Advance(LawnApp& app, int count)
 					board.NewPlant(4, 1, SEED_MAGNETSHROOM);
 					board.NewPlant(5, 1, SEED_MELONPULT);
 					board.NewPlant(1, 2, SEED_LILYPAD);
+#ifdef PVZP_OBSERVER_TEST
+					board.NewPlant(0, 0, SEED_COBCANNON);
+					board.NewPlant(0, 4, SEED_WINTERMELON);
+					board.NewPlant(0, 5, SEED_WINTERMELON);
+					for (int row : {4, 5})
+					{
+						auto* door = board.AddZombieInRow(ZOMBIE_DOOR, row, 0);
+						door->mPosX = door->mX = 620;
+					}
+#endif
 				}
 #endif
 #ifdef PVZP_AI_SHOVEL_TEST
