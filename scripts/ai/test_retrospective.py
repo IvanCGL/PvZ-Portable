@@ -59,6 +59,34 @@ class RetrospectiveTests(TestCase):
         self.assertFalse(self.folder.exists())
         review.cli.check_runtime.assert_not_called()
 
+    def test_chain_requires_final_receipt_and_keeps_local_steps(self):
+        receipt = {"id": "end"}
+        parent = dict(result={"steps": 2}, engineering=None, checkpoints=[receipt],
+                      last_snapshot=dict(phase="seed_selection", tick=20))
+        child = dict(result={"steps": 1}, engineering=None, resumed_from=receipt, initial_tick=20)
+        paths = [Path("a/game.jsonl"), Path("b/game.jsonl")]
+        facts = self.project / "facts.txt"
+        facts.write_text("单独核对", encoding="utf8")
+
+        def sample(path, windows, *, chain_report):
+            return dict(scope={"run_id": path.parent.name}, stages=[{"steps": 1}, {"steps": 0}],
+                        loadouts=[{"chosen": ["seed"]}, {"chosen": None}], timeline=[[1]])
+
+        with patch.object(review, "overview", side_effect=sample), patch.object(
+                review, "summarize", side_effect=[parent, child] * 3):
+            data = review.chain(paths, facts)
+            meta, payload, _ = review.prepare(data, self.folder, 120)
+            self.assertEqual([s["run_id"] for s in meta["scope"]["sources"]], ["a", "b"])
+            body = json.loads(payload.splitlines()[-1])
+            self.assertEqual(body["fact_checks"], "单独核对")
+            self.assertEqual([r["timeline"] for r in body["runs"]], [[[1]], [[1]]])
+            self.assertTrue(all(len(r["loadouts"]) == len(r["stages"]) == 1 for r in body["runs"]))
+            for origin, tick in (({"id": "older"}, 20), (receipt, 10)):
+                child.update(resumed_from=origin, initial_tick=tick)
+                with self.assertRaisesRegex(ValueError, "direct continuation"):
+                    review.chain(paths)
+        review.cli.run.assert_not_called()
+
     def test_distillation_keeps_provenance_separate(self):
         prior = self.project / "logs/prior"
         prior.mkdir(parents=True)

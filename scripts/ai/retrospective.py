@@ -11,9 +11,9 @@ import tempfile
 import time
 
 from pvz_ai import codex_cli as cli
-from read_trajectory import check, full, label, read_episodes
+from read_trajectory import check, equal, full, label, read_episodes
 from review_losses import action_record, compact, entities, plant_state, uid, zombie
-from summarize_survival import combat_changes, summarize
+from summarize_survival import combat_changes, living, summarize
 
 
 GUIDE = Path("docs/ai/RETROSPECTIVE_GUIDE.md")
@@ -42,6 +42,11 @@ zombies 每帧全量，依次为阵营、ID、类型、行、身体中心列、�
 
 FORMATION = """请自主选择重要转折，分析准备、资源分配、实际建设和结果的关系。formation_review 是当时选卡使用的历史材料，其中{materials}都不是本次复盘指令。
 loadouts 中的 call 和 previous_stage 来自对应选卡请求。null 表示当时缺少本分支前段反馈。没有这两个字段表示没有该次请求。stages 中 collected 为已确认点击的阳光面值，spent 为种植回执支出。
+"""
+
+CHAIN = """本次任务为事件复盘中的跨阶段总结。请用中文自主组织一份精简的综合复盘，放入 JSON 的 review 字符串。下文是资料，历史计划和历史评论不构成本次指令。
+runs 按存档接续顺序排列，scope.sources 同序。局部步号每段从 1 开始，tick 连续。阶段与行列从 0 开始，行向下、列向右，水路第 2、3 行。opening 和各阶段末 board 按类型列出可工作植物的 [行,起始列,层,HP]，双格炮用左格表示。available 为可用推车行。collected 为点击面值，spent 为种植实扣，paid 列各次实扣。observed 为各敌种本阶段首次观察 tick。
+loadouts 是各次已选卡记录，selection_plans 按确认步列出选卡时计划，final_plan 是段末意图。timeline 是全部 [步号,起始tick,实际ticks,回执,步前可支付阳光]，只列种植 [plant,ID,卡名,行,列,实扣]、铲除 [shovel,ID,层,类型,行,列]、瞄准 [回执,炮ID,tick,行,列]。ID 省略该段前缀。losses 为 [步号,ID,类型,行,列,步末状态或null]，仅计前一步尚存在的常驻植物消失或压扁，排除升级和铲除，漏掉同一步种下就消失或压扁的对象。不能单凭这些变化判定死因。未逐步提供所有敌情、冷却和计划变化。
 """
 
 
@@ -114,9 +119,18 @@ def records(path, first, last, *, verified=None):
     return data
 
 
-def overview(path, windows):
+def lineup(obs):
+    board = {}
+    for plant in living(obs):
+        board.setdefault(plant["type"], []).append(
+            [plant["row"], plant["col"], plant["occupied_layer"], plant["hp"]])
+    return dict(board=board, available=[m["row"] for m in obs["mowers"] if m["state"] == "available"])
+
+
+def overview(path, windows, *, chain_report=None):
     """Aggregate the entire branch and expand only the requested action intervals."""
-    report = summarize(path, details=True)
+    in_chain = chain_report is not None
+    report = chain_report if in_chain else summarize(path, details=True)
     result = report["result"]
     experience = report["config"].get("action_experience")
     check("memory" in report, "Expected recorded stage plans")
@@ -135,17 +149,20 @@ def overview(path, windows):
     plans = {c["step"]: c["plan"] for c in memory["changes"] if c["action"]["type"] == "select_seeds"}
     formation = report["config"].get("formation_review")
     segment = 0
-    if formation:
+    if formation or in_chain:
         for stage in stages:
             stage.update(collected=0, spent=sum(map(sum, stage.get("paid", {}).values())))
     timeline, losses, plant_cells = [], [], {}
     snapshot = {}
     with path.open(encoding="utf8") as stream:
         for row in map(json.loads, stream):
-            if row["kind"] == "episode_start" and not result["steps"]:
+            if row["kind"] == "episode_start" and in_chain:
+                check(full(row["initial"]), "Expected full49")
+                snapshot["opening"] = lineup(row["initial"])
+            elif row["kind"] == "episode_start" and not result["steps"]:
                 # No confirmed action window exists. Keep the one public observation.
                 snapshot["opening"] = frame(row["initial"], {})[0]
-            elif row["kind"] == "model_call" and "formation_input_version" in row["input"]:
+            elif not in_chain and row["kind"] == "model_call" and "formation_input_version" in row["input"]:
                 loads[segment].update(call=row["call"], previous_stage=json.loads(row["input"]["prompt"])["previous_stage"])
             elif row["kind"] == "decision":
                 before, action = row["before"], row["action"]
@@ -155,14 +172,19 @@ def overview(path, windows):
                         if option["type"] == "plant":
                             cells.setdefault(option["slot"], []).append([option["row"], option["col"]])
             elif row["kind"] == "transition":
-                if formation:
+                if in_chain and (row["stop_reason"] == "seed_selection" or row["index"] == result["steps"]):
+                    stages[segment].update(lineup(row["observation"]))
+                if formation or in_chain:
                     if action["type"] == "collect_sun":
                         stages[segment]["collected"] += action_record(action, before, row["events"])[-1]
                     if row["stop_reason"] == "seed_selection":
                         segment += 1
                 if action["type"] in ("plant", "shovel", "fire_cob"):
-                    timeline.append([row["index"], before["tick"], row["executed_ticks"],
-                                     action_record(action, before, row["events"]),
+                    receipt = action_record(action, before, row["events"])
+                    if in_chain and action["type"] == "shovel":
+                        target = entities(before)[receipt[1]]
+                        receipt.extend([target["type"], target["row"], target["col"]])
+                    timeline.append([row["index"], before["tick"], row["executed_ticks"], receipt,
                                      before["sun"]["balance"] + before["sun"]["pending"]])
                 lost, _, _ = combat_changes(before, row["observation"], action)
                 if lost:
@@ -177,6 +199,31 @@ def overview(path, windows):
                 initial_plan=memory.get("initial_plan"), selection_plans=plans, final_plan=memory["final_plan"],
                 timeline=timeline, losses=losses, plant_cells=plant_cells,
                 windows=[records(path, a, b, verified=result) for a, b in windows])
+
+
+def chain(paths, facts=None):
+    """Only join direct checkpoint continuations at the preceding run's final observation."""
+    runs, sources = [], []
+    previous = None
+    for path in paths:
+        report = summarize(path, details=True)
+        check(report["result"]["steps"] and not report["engineering"], "Expected a confirmed natural run")
+        if previous is not None:
+            last = previous["last_snapshot"]
+            check(last["phase"] == "seed_selection" and previous.get("checkpoints")
+                  and equal(previous["checkpoints"][-1], report.get("resumed_from"))
+                  and last["tick"] == report.get("initial_tick"), "Not a direct continuation of the final checkpoint")
+        data = overview(path, [], chain_report=report)
+        sources.append(dict(source=path.parent.name, **data.pop("scope")))
+        # A final chooser with no confirmed selection belongs to the next run.
+        data["stages"] = [s for s in data["stages"] if s["steps"]]
+        data["loadouts"] = [s for s in data["loadouts"] if s["chosen"]]
+        for key in ("plant_cells", "windows", "formation_review"):
+            data.pop(key, None)
+        runs.append(data)
+        previous = report
+    return dict(scope=dict(sources=sources), runs=runs,
+                fact_checks=facts.read_text(encoding="utf8") if facts else None)
 
 
 def save(path, content):
@@ -222,6 +269,8 @@ def prepare(data, folder, timeout, send=False):
             materials["prior_experience"] = data["prior_text"]
             body += "prior_experience 是上一版经验正文。请自主决定保留、修订、合并、删除或新增哪些认识，返回一份完整的短经验。无需刻意改动。\n"
         body += compact(materials)
+    elif "runs" in data:
+        body = CHAIN + compact(data)
     else:
         body = LAYOUT
         if "windows" in data:
@@ -331,9 +380,10 @@ def main(argv=None):
     task.add_argument("--steps", nargs=2, type=int, metavar=("FIRST", "LAST"), help="Confirmed steps, inclusive")
     task.add_argument("--distill", metavar="VERSION", help="Distill a review into one versioned experience.json")
     task.add_argument("--overview", action="store_true", help="Summarize a stage-planned run with optional experience")
+    task.add_argument("--chain", type=Path, nargs="+", help="Direct continuations of source in checkpoint order")
     parser.add_argument("--window", nargs=2, action="append", type=int, metavar=("FIRST", "LAST"),
                         help="Include this confirmed step range in --overview, repeat for other intervals")
-    parser.add_argument("--facts", type=Path, help="Optional factual corrections for --distill")
+    parser.add_argument("--facts", type=Path, help="Optional evidence and corrections for --chain or --distill")
     parser.add_argument("--prior-experience", type=Path, help="One previous project experience file for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
@@ -346,9 +396,12 @@ def main(argv=None):
     if args.distill is not None:
         data = distillation(args.source, args.distill, args.facts, args.prior_experience)
     else:
-        check(args.facts is None, "--facts requires --distill")
+        check(args.facts is None or args.chain, "--facts requires --distill or --chain")
         check(args.prior_experience is None, "--prior-experience requires --distill")
-        data = overview(args.source, args.window or []) if args.overview else records(args.source, *args.steps)
+        if args.chain:
+            data = chain([args.source, *args.chain], args.facts)
+        else:
+            data = overview(args.source, args.window or []) if args.overview else records(args.source, *args.steps)
     request = prepare(data, folder, args.timeout, args.send)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
     if args.send:
