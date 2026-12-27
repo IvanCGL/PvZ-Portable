@@ -67,3 +67,9 @@ print(kb.covers((4, 5), (3, 4)), (3, 5) in kb.pool_cells())
    ```
 
 4. 对照 [Task039 报告](../reports/TASK_039_GAME_MECHANICS_KNOWLEDGE.md) 复核派生结果。任何新增机制必须可独立定位。若原生表格式变化，先调整提取器与测试，再更新快照。不要回写旧轨迹或修改历史提示以匹配新规则。
+
+## Task040 · v1.1 的部分核实规则与可选接入
+
+v1.1 仍按相同历史树生成。新增人工维护的 [facets.json](../../scripts/ai/knowledge/facets.json)，随清单冻结。父项保留 status、when、limit 与 kind。六条 partial 的 facet.confirmed 只描述核实子集，来源合并父项定位，question 独立留作研究。pending 只有问题。查询完整结构用 `python3 -B -m knowledge --id attack.winter --json`。修订短句和选择顺序时同步更新组装器版本，检查 [integration.py](../../scripts/ai/knowledge/integration.py) 的预算和依赖。
+
+默认关闭。在原 full49 泳池无尽 Codex 命令已有 --stage-plan 与 --trajectory 时追加 `--mechanics 1600`。单段复盘 --steps 或 --overview 也接受该参数。预算 1..8192，单位为每次请求新增 UTF-8 字节，含 JSON 包装。不要将它当作模型 token 上限。读取旧轨迹无需本地重建知识库。新轨迹冻结选用的全部候选短句、清单、版本、预算与摘要，实际发送片段和诊断随 input.mechanics 存储，只有 prompt 内的 mechanics 进入模型。历史重建保留当时的组装器代码。离线检查见 [Task040](../reports/TASK_040_MECHANICS_KNOWLEDGE_INTEGRATION.md)。

@@ -47,13 +47,23 @@ def validate(entries, sources):
 class Knowledge:
     def __init__(self):
         self.manifest = read("manifest.json")
-        if set(self.manifest["sha256"]) != {"catalog.json", "rules.json", "sources.json"}:
+        if set(self.manifest["sha256"]) != {"catalog.json", "rules.json", "sources.json", "facets.json"}:
             raise ValueError("incomplete manifest")
         for name, digest in self.manifest["sha256"].items():
             if sha256((ROOT / name).read_bytes()).hexdigest() != digest:
                 raise ValueError(f"{name} differs from manifest")
         self.sources = read("sources.json")
         entries = read("catalog.json") + read("rules.json")
+        self.facets = read("facets.json")
+        for e in entries:
+            if e["id"] in self.facets:
+                facet = self.facets[e["id"]]
+                e["objects"].extend(facet.get("objects", []))
+                if not (facet["question"] and set(facet.get("sources", [])) <= self.sources.keys()
+                        and ("confirmed" in facet) == (e["status"] == "partial")):
+                    raise ValueError(e["id"])
+                e["facet"] = dict(facet, status="verified" if "confirmed" in facet else "pending",
+                                  sources=sorted(set(e["sources"] + facet.get("sources", []))))
         validate(entries, self.sources)
         self.entries = {e["id"]: e for e in entries}
 

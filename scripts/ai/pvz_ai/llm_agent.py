@@ -82,6 +82,7 @@ class LLMAgent:
         self.reset(1)
 
     def reset(self, episode_index):
+        self._last_events = ()
         self.calls = 0
         self._records = []
         self.stage_memory = StageMemory() if "stage_planning" in self.config else None
@@ -102,6 +103,8 @@ class LLMAgent:
         if self.stage_memory:
             pending, self._review_pending = self._review_pending, None
             resolution = self.stage_memory.confirm(step)
+            if "mechanics" in self.config:
+                self._last_events = step["events"]
             if resolution and pending:
                 self.formation.confirm(*pending, step)
             return resolution
@@ -131,6 +134,9 @@ class LLMAgent:
                                  memory=memory.context() if memory else None,
                                  formation=self.formation,
                                  experience=self.config.get("action_experience", {}).get("text"))
+            if "mechanics" in self.config:
+                from knowledge.integration import inject
+                inputs = inject(inputs, self.config["mechanics"], observation, self._last_events, memory.preview)
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
                       "plan_before": prior, "plan_proposed": None, "budget": None,

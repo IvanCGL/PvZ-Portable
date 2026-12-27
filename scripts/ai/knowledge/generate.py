@@ -123,12 +123,16 @@ def main():
     rules = read("rules.json")
     catalog = extract(src, rules)
     refs = sorted({ref for e in catalog + rules for ref in e["sources"]})
+    facets = read("facets.json")
+    if set(facets) != {r["id"] for r in rules if r["status"] != "verified"}:
+        raise ValueError("missing verification boundaries")
+    refs = sorted(set(refs).union(*(f.get("sources", []) for f in facets.values())))
     sources = {ref: locate(src, ref) for ref in refs}
     validate(catalog + rules, sources)
     check_values(src, catalog + rules)
     outputs = {"catalog.json": dump(catalog), "sources.json": dump(sources)}
-    files = {**outputs, "rules.json": (ROOT / "rules.json").read_bytes()}
-    outputs["manifest.json"] = dump(dict(version="pool-mechanics-v1", mode=MODE, revision=REV,
+    files = {**outputs, **{k: (ROOT / k).read_bytes() for k in ("rules.json", "facets.json")}}
+    outputs["manifest.json"] = dump(dict(version="pool-mechanics-v1.1", mode=MODE, revision=REV,
                                          build="0.3.1-29-g863ceab85059",
                                          sha256={k: sha256(v).hexdigest() for k, v in files.items()}))
     for name, content in outputs.items():

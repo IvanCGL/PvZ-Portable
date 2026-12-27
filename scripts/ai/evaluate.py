@@ -42,6 +42,8 @@ def main():
     parser.add_argument("--plan", action="store_true", help="Enable the LLM's bounded, single-turn plan update")
     parser.add_argument("--stage-plan", action="store_true",
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
+    parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES",
+                        help="Enable frozen mechanics for staged Codex requests (default 1600 UTF-8 bytes)")
     parser.add_argument("--formation-review", action="store_true",
                         help="Add formation guide, space rules and confirmed stage changes at selection")
     parser.add_argument("--experience", type=Path, action="append", metavar="FILE",
@@ -68,6 +70,8 @@ def main():
     if args.max_ticks is None:
         args.max_ticks = Budgets.max_ticks
     llm = args.agent == "llm"
+    if args.mechanics is not None and not (args.stage_plan and args.trajectory and 1 <= args.mechanics <= 8192):
+        parser.error("--mechanics requires --stage-plan, --trajectory and 1..8192 bytes")
     if args.formation_review and not args.stage_plan:
         parser.error("--formation-review requires --stage-plan")
     if args.experience and not (llm and args.backend == "codex" and len(args.experience) == 1):
@@ -111,7 +115,7 @@ def main():
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds, args.evaluation_flag_cap)
         if args.backend == "codex":
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
-                               stage_planning=args.stage_plan,
+                               stage_planning=args.stage_plan, mechanics=args.mechanics,
                                formation=FormationReview(make_profile()) if args.formation_review else None,
                                experience_path=args.experience[0] if args.experience else None)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],

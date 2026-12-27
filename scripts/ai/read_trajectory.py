@@ -741,6 +741,10 @@ def read_episodes(lines):
             steps = ticks = decisions = decision_ns = 0
             llm = row["agent"] == "llm"
             config = row["config"]
+            last_events = ()
+            if "mechanics" in config:
+                from knowledge.integration import verify
+                check("stage_planning" in config and verify(config["mechanics"]), "Invalid frozen mechanics")
             if "action_experience" in config:
                 experience = config["action_experience"]
                 metadata = ("version", "source_review", "method_version", "model", "reasoning_effort",
@@ -819,6 +823,10 @@ def read_episodes(lines):
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
             if staged:
                 preview = preview_at(state, preview)
+            if "mechanics" in config or "mechanics" in row["input"]:
+                from knowledge.integration import replay
+                check(replay(row["input"], config.get("mechanics"), state, last_events, preview),
+                      "Mechanics differ from public state or frozen profile")
             accepted = check_call(row, state, config, plan, preview, plan_stage, formation)
             proposal = row.get("plan_proposed")
             for key in ("input_tokens", "output_tokens", "total_tokens"):
@@ -907,6 +915,7 @@ def read_episodes(lines):
                 formation.confirm(state, pending["action"], row)
             steps += 1
             ticks += executed
+            last_events = row.get("events", ())
             state, pending = after, None
             awaiting_save = autosave and state["phase"] == "seed_selection"
         elif kind == "episode_end":

@@ -255,7 +255,7 @@ def distillation(source, version, facts=None, prior_experience=None):
     return data
 
 
-def prepare(data, folder, timeout, send=False):
+def prepare(data, folder, timeout, send=False, mechanics=None):
     # One read binds the version, hash, archive and model payload to the very same bytes.
     guide = (cli.PROJECT / GUIDE).read_bytes()
     versions = re.findall(r"^方法版本 `(review-method-v[1-9][0-9]*)`\r?$", guide.decode(), re.MULTILINE)
@@ -291,6 +291,12 @@ def prepare(data, folder, timeout, send=False):
                 method_bytes=len(guide), input_sha256=sha256(payload).hexdigest(), schema_sha256=sha256(schema).hexdigest(),
                 scope=data["scope"], model=cli.MODEL, reasoning_effort=cli.EFFORT,
                 timeout_seconds=timeout, max_requests=int(send), application_retries=0)
+    if mechanics is not None:
+        from knowledge.integration import assemble
+        profile, contexts = mechanics
+        receipt = assemble(profile, contexts, len(payload), review=True)
+        payload += receipt["fragment"].encode()
+        meta.update(mechanics=receipt, frozen_mechanics=profile, input_sha256=sha256(payload).hexdigest())
     if "prior_source" in data:
         meta["prior_experience"] = data["prior_source"]
     check(timeout > 0, "Expected a positive timeout")
@@ -387,6 +393,7 @@ def main(argv=None):
     parser.add_argument("--prior-experience", type=Path, help="One previous project experience file for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
+    parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES")
     parser.add_argument("--send", action="store_true", help="Send one new request, no application retries")
     args = parser.parse_args(argv)
     folder = (args.out or cli.PROJECT / "logs/retrospectives" / str(time.time_ns())).resolve()
@@ -402,7 +409,13 @@ def main(argv=None):
             data = chain([args.source, *args.chain], args.facts)
         else:
             data = overview(args.source, args.window or []) if args.overview else records(args.source, *args.steps)
-    request = prepare(data, folder, args.timeout, args.send)
+    mechanics = None
+    if args.mechanics is not None:
+        from knowledge.integration import freeze, review_contexts
+        check(args.steps or args.overview, "--mechanics requires --steps or --overview")
+        windows = [args.steps] if args.steps else args.window
+        mechanics = freeze(args.mechanics), review_contexts(args.source, windows)
+    request = prepare(data, folder, args.timeout, args.send, mechanics)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
     if args.send:
         submit(folder, *request)

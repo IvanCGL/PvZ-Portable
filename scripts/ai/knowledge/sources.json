@@ -674,6 +674,16 @@
     "symbol": "ZombieType",
     "line": 1341
   },
+  "E252": {
+    "file": "src/ConstEnums.h",
+    "symbol": "DamageFlags",
+    "line": 252
+  },
+  "E253": {
+    "file": "src/ConstEnums.h",
+    "symbol": "DamageFlags",
+    "line": 253
+  },
   "G2174": {
     "file": "src/LawnApp.cpp",
     "symbol": "LawnApp::IsContinuousChallenge",
@@ -714,6 +724,16 @@
     "symbol": "Projectile::FindCollisionTarget",
     "line": 251
   },
+  "J399": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::IsSplashDamage",
+    "line": 399
+  },
+  "J409": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::GetDamageFlags",
+    "line": 409
+  },
   "J420": {
     "file": "src/Lawn/Projectile.cpp",
     "symbol": "Projectile::GetDamageFlags",
@@ -728,6 +748,11 @@
     "file": "src/Lawn/Projectile.cpp",
     "symbol": "Projectile::IsZombieHitBySplash",
     "line": 459
+  },
+  "J471": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoSplashDamage",
+    "line": 471
   },
   "J478": {
     "file": "src/Lawn/Projectile.cpp",
@@ -748,6 +773,11 @@
     "file": "src/Lawn/Projectile.cpp",
     "symbol": "Projectile::DoSplashDamage",
     "line": 501
+  },
+  "J505": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoSplashDamage",
+    "line": 505
   },
   "J513": {
     "file": "src/Lawn/Projectile.cpp",
@@ -813,6 +843,11 @@
     "file": "src/Lawn/Projectile.cpp",
     "symbol": "Projectile::ProjectileInitialize",
     "line": 71
+  },
+  "J836": {
+    "file": "src/Lawn/Projectile.cpp",
+    "symbol": "Projectile::DoImpact",
+    "line": 836
   },
   "K28": {
     "file": "src/GameConstants.h",
@@ -1814,6 +1849,16 @@
     "symbol": "Zombie::UpdateZombieDigger",
     "line": 2749
   },
+  "Z278": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 278
+  },
+  "Z279": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ZombieInitialize",
+    "line": 279
+  },
   "Z2800": {
     "file": "src/Lawn/Zombie.cpp",
     "symbol": "Zombie::UpdateZombieDigger",
@@ -2034,6 +2079,11 @@
     "symbol": "CHILLED_SPEED_FACTOR",
     "line": 73
   },
+  "Z7528": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::ApplyChill",
+    "line": 7528
+  },
   "Z7536": {
     "file": "src/Lawn/Zombie.cpp",
     "symbol": "Zombie::ApplyChill",
@@ -2043,6 +2093,16 @@
     "file": "src/Lawn/Zombie.cpp",
     "symbol": "Zombie::ApplyChill",
     "line": 7541
+  },
+  "Z7625": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeShieldDamage",
+    "line": 7625
+  },
+  "Z7627": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeShieldDamage",
+    "line": 7627
   },
   "Z7737": {
     "file": "src/Lawn/Zombie.cpp",
@@ -2054,6 +2114,11 @@
     "symbol": "Zombie::TakeBodyDamage",
     "line": 7837
   },
+  "Z7842": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeBodyDamage",
+    "line": 7842
+  },
   "Z7855": {
     "file": "src/Lawn/Zombie.cpp",
     "symbol": "Zombie::TakeBodyDamage",
@@ -2064,10 +2129,40 @@
     "symbol": "Zombie::TakeBodyDamage",
     "line": 7880
   },
+  "Z7979": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeDamage",
+    "line": 7979
+  },
+  "Z7990": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeDamage",
+    "line": 7990
+  },
+  "Z7993": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeDamage",
+    "line": 7993
+  },
+  "Z7998": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeDamage",
+    "line": 7998
+  },
+  "Z8002": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::TakeDamage",
+    "line": 8002
+  },
   "Z8039": {
     "file": "src/Lawn/Zombie.cpp",
     "symbol": "Zombie::CanBeChilled",
     "line": 8039
+  },
+  "Z8041": {
+    "file": "src/Lawn/Zombie.cpp",
+    "symbol": "Zombie::CanBeChilled",
+    "line": 8041
   },
   "Z8048": {
     "file": "src/Lawn/Zombie.cpp",
