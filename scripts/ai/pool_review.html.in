@@ -168,6 +168,10 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 .cell.range{box-shadow:inset 0 0 0 2px #18604d}
 .cell .lossTag{position:absolute;top:1px;right:1px;padding:1px 4px;background:#933d28;color:white;font-size:10px;border-radius:5px;z-index:6}
 @media(max-width:760px){#spatial .bill{grid-template-columns:repeat(3,minmax(0,1fr))}.bill div:nth-child(n+4){grid-column:1/-1}}
+#journalPanel{overflow-wrap:anywhere;line-height:1.6}
+#journalPanel select{max-width:100%;margin:4px 4px 4px 0}
+#journalPanel p{margin:7px 0}
+#journalPanel button{margin:3px;font-size:13px}
 </style>
 </head>
 <body>
@@ -224,6 +228,13 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
     <p class="hint">点击棋盘确定原点，再固定位置进行对比。双格炮以左格定位。移除投入不退还，也不计入新增费用。先验仅按列划分。</p>
     <div id="bills"></div>
     <p class="hint">损失按不同实体计，含原因未知的离场。双格的同一损失在两格各可见，合并只算一次。占用为近似 ticks，空置零损失不能说明安全。</p>
+  </section>
+  <section class="box" id="journalPanel" hidden>
+    <h2>决策日志</h2>
+    <select id="journalFilter" aria-label="筛选决策"></select>
+    <select id="journalJump" aria-label="跳转到决策"></select>
+    <span id="journalCount"></span>
+    <div id="journalBody"></div>
   </section>
   <details class="box" id="actions" hidden>
     <summary id="stepRange"></summary>
@@ -363,8 +374,97 @@ function caption(f){
   return "阶段 "+f.stage+"　"+f.labels.map(t=>tags[t]||t).join(" · ")+(a?" · "+nameOf(a.seed)+" ("+a.row+","+a.col+")":"");
 }
 let run, index=0, activeCell=null;
+const journalFilters={
+  "全部行动":()=>true, "计划提交":e=>e.committed,
+  "阵型文本变化":e=>e.changed?.includes("target_lineup"),
+  "临时偏离":e=>e.declared?.relation==="DEVIATE",
+  "主动调整":e=>["ADAPT","REPLAN"].includes(e.declared?.relation),
+  "客观空间冲突":e=>e.conflicts?.length,
+  "尚未解决":e=>run.journal.deviations.some(d=>d.start===e.step&&!d.end),
+  "重新评估":e=>e.trigger!=null||e.review!=null||e.changed?.includes("rethink_if"),
+  "未执行或异常":e=>e.status!=="CONFIRMED"
+};
+let frameByStep, entryByStep;
+function setupJournal(){
+  const log=run.journal, filter=$("journalFilter"), jump=$("journalJump");
+  $("journalPanel").hidden=!log;
+  if(!log)return;
+  frameByStep=new Map();
+  run.frames.forEach((f,i)=>f.confirmed?.forEach(a=>frameByStep.set(a.step,i)));
+  entryByStep=new Map(log.entries.filter(e=>e.step).map(e=>[e.step,e]));
+  filter.replaceChildren();
+  for(const key of Object.keys(journalFilters))node(filter,"option",key);
+  filter.onchange=()=>{
+    jump.replaceChildren();
+    node(jump,"option","选择记录").value="";
+    for(const e of log.entries.filter(journalFilters[filter.value])){
+      node(jump,"option",(e.step?"#"+e.step:"调用 "+e.call)+" · "+(e.declared?.relation||"未记录")+" · "+
+        (e.actual?.type||e.status)).value=e.call;
+    }
+    txt("journalCount",(jump.length-1)+" 条");
+  };
+  filter.onchange();
+  jump.onchange=()=>{
+    const e=log.entries.find(e=>e.call===+jump.value);
+    if(!e)return;
+    if(e.step)show(frameByStep.get(e.step));
+    else {show(run.frames.length-1);drawJournal(e);}
+  };
+}
+function drawJournal(e){
+  const log=run.journal, body=$("journalBody");
+  if(!log)return;
+  body.replaceChildren();
+  $("journalJump").value=e?.call||"";
+  if(!e){node(body,"p","此帧无行动。可从列表查看调用，包括未确认的提案。");return;}
+  const j=e.declared||{}, v=log.versions, fmt=x=>x==null?"无":JSON.stringify(x);
+  const link=(parent,n,label)=>{
+    if(frameByStep.has(n))node(parent,"button",label+" #"+n).onclick=()=>show(frameByStep.get(n));
+  };
+  function plan(label,id){
+    const a=v[id], d=node(body,"details");
+    node(d,"summary",label+" v"+id+" · "+(a.plan?.target_lineup||"无计划"));
+    if(!a.plan)return;
+    link(d,a.step,"提交");
+    for(const [k,t] of Object.entries({stage_goal:"阶段",build_order:"顺序",rethink_if:"复查条件"}))
+      node(d,"p",t+"　"+a.plan[k]);
+    node(d,"p","可识别目标　"+fmt(a.sites));
+  }
+  node(body,"h3",(e.step?"#"+e.step:"未确认提案")+" · 调用 "+e.call+" · 阶段 "+e.stage+" · "+e.flags+
+    " 旗 · tick "+e.tick+" · revision "+e.revision+" · 轨迹行 "+e.line);
+  plan("之前",e.before);
+  node(body,"p","模型声明　"+(j.relation||"未记录")+"　目的或原因　"+(j.reason||"未记录")+
+    "　代价　"+(j.tradeoff||"未记录")+"　恢复条件　"+(j.resume_when||"未记录"));
+  node(body,"p","提议　"+fmt(e.proposed)+"　实际　"+fmt(e.actual)+" · "+e.status);
+  if(e.funds)node(body,"p","可支付阳光 "+e.funds.join(" → ")+" · 支付 "+e.paid+"　位置 "+fmt(e.site)+
+    "　重叠 "+fmt(e.overlaps)+"　冲突 "+fmt(e.conflicts)+(e.mismatch?" · 与 FOLLOW 不一致":"")+
+    (e.space_check==="not_evaluable"?" · 无可核对的重叠目标":""));
+  if(e.departures)node(body,"p","非主动铲除的离场或压扁（未归因）　"+fmt(e.departures));
+  const d=node(body,"details");
+  node(d,"summary","公开事件、知识 ID 与未提交计划");
+  node(d,"p",[e.events,e.knowledge,e.pending_plan].map(fmt).join(" · "));
+  node(body,"p",e.committed?"已提交 · "+(e.changed.join(" / ")||"文字未变"):"未提交新计划");
+  if(e.after!==e.before)plan("之后",e.after);
+  for(const a of log.deviations){
+    if(a.start!==e.step&&a.end!==e.step&&!a.related.includes(e.step))continue;
+    const p=node(body,"p","临时用途 "+fmt(a.temporary)+" · 原目标 "+fmt(a.goal)+" · 截至记录末 "+a.status+" ");
+    link(p,a.start,"开始");
+    for(const n of a.related)link(p,n,"相关");
+    link(p,a.end,"处理");
+  }
+  for(const c of log.conditions){
+    if(![v[e.before].condition,v[e.after].condition,e.trigger,e.review].includes(c.start))continue;
+    const p=node(body,"p","复查条件 v"+c.version+"　"+c.text+" · "+(c.rule||"无结构化条件")+
+      " · 回看 "+c.state+" "+fmt(c.evidence)+" ");
+    link(p,c.start,"提出");link(p,c.observed,"证据");
+    if(!c.reviews.length)node(p,"span"," 无明确复查声明");
+    for(const r of c.reviews)link(p,r.step,r.decision);
+    link(p,c.until,"结束跟踪");
+  }
+}
 function chooseRun(i){
   run=runs[i];
+  setupJournal();
   spatialAt=run.task==="041"?Spatial.timeline(run,spatialInputs):null;
   $("cellValue").hidden=$("spatial").hidden=!spatialAt;
   pins.clear();
@@ -548,6 +648,7 @@ function show(j,target){
   if(focus)activeCell=focus.row*9+focus.col;
   drawBoard(f);
   drawActions(f);
+  if(run.journal)drawJournal(entryByStep.get(f.confirmed?.[0]?.step));
   const k=f.confirmed?.[0]?.knowledge;
   $("knowledge").hidden=!k;
   $("factList").replaceChildren();

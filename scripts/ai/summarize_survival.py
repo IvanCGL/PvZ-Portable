@@ -205,6 +205,9 @@ def summarize(path, details=False):
                 expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
                                        memory=context, formation=formation,
                                        experience=config.get("action_experience", {}).get("text"))
+                if "journal" in config:
+                    from journal_contract import attach
+                    expected = attach(expected)
                 if "mechanics" in config:
                     from knowledge.integration import inject
                     expected = inject(expected, config["mechanics"], obs, last_events, preview,

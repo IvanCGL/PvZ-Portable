@@ -261,6 +261,13 @@ def assemble(profile, contexts, before, formation=False, review=False):
                     rank -= 1
                 if key not in candidates or rank < candidates[key]["rank"]:
                     candidates[key] = dict(context=tag, rank=rank, trigger=trigger)
+    strategic = {}
+    if not review and "spatial" in profile and (
+            "selection" in scenes or any(c.get("major") for c in contexts)):
+        strategic = {**profile["spatial"]["short"], **profile["spatial"]["facts"]}
+        scenes.add("spatial")
+        for rank, key in enumerate(("spawn.rows", "spawn.pool", "timing.cob")):
+            candidates[key] = dict(context="Strategic", rank=-50+rank, trigger=profile["spatial"]["version"])
     for key, rule in meta.items():
         if rule["policy"] != "auto":
             omitted[key] = rule["policy"]
@@ -274,6 +281,9 @@ def assemble(profile, contexts, before, formation=False, review=False):
     for key in sorted(candidates, key=lambda k: (candidates[k]["rank"], k)):
         if key in omitted or key in facts:
             continue
+        if strategic and key == "spawn.giant" and "spawn.rows" in facts:
+            omitted[key] = "duplicate"
+            continue
         dep = meta[key]["requires"]
         if dep and (dep in omitted or dep not in candidates):
             omitted[key] = "dependency"
@@ -282,7 +292,7 @@ def assemble(profile, contexts, before, formation=False, review=False):
         trial = dict(facts)
         for name in batch:
             tag = candidates[name]["context"]
-            trial[name] = profile["variants"].get(name, {}).get(tag, profile["cards"][name])
+            trial[name] = strategic.get(name) or profile["variants"].get(name, {}).get(tag, profile["cards"][name])
         text = prefix + compact(dict(note=header, facts=trial))
         if size(text) > profile["budget"]:
             omitted[key] = "budget" if not facts or len(batch) > 1 or size(

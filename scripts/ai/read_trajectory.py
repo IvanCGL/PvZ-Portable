@@ -508,6 +508,12 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, 
     staged = "stage_planning" in config
     check(inputs["planning"] is planning and ("plan" in prompt) == planning
           and equal(row["plan_before"], plan), "Incorrect prior plan")
+    if "journal" in config:
+        from journal_contract import CONFIG, instructions
+        check(staged and config["journal"] == inputs.get("journal") == CONFIG
+              and inputs["instructions"].startswith(instructions()), "Journal contract mismatch")
+    else:
+        check("journal" not in inputs, "Unexpected journal")
     if staged:
         prior = None if plan is None else dict(stage=plan_stage, intent=plan)
         check(inputs["stage_prompt_version"] == "pool-stage-memory-v1"
@@ -535,6 +541,9 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, 
         check(row["plan_proposed"] is None, "Proposal accepted on failed call")
         return None
     output = json.loads(row["output"])
+    if "journal" in config:
+        from journal_contract import valid
+        check("journal" in output and valid(output.pop("journal")), "Invalid journal")
     if staged:
         check("stage_plan" in output and equal(output["stage_plan"], row["plan_proposed"]),
               "Missing or changed stage proposal")

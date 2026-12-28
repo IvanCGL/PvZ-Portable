@@ -10,13 +10,17 @@ from .transport import ProtocolError
 from .protocol import select_action, valid_deck
 
 
-def parse_output(text, actions, planning=False, *, seed_ids=None, stage_planning=False):
+def parse_output(text, actions, planning=False, *, seed_ids=None, stage_planning=False, journal=False):
     try:
         answer = strict_json(text)
     except (ValueError, ProtocolError, RecursionError) as exc:
         raise AgentError("invalid_json") from exc
     if not isinstance(answer, dict):
         raise AgentError("invalid_shape")
+    if journal:
+        from journal_contract import valid
+        if not stage_planning or "journal" not in answer or not valid(answer.pop("journal")):
+            raise AgentError("invalid_journal")
     if stage_planning:
         if planning or "stage_plan" not in answer:
             raise AgentError("invalid_shape")
@@ -54,7 +58,7 @@ class LLMAgent:
     name = "llm"
 
     def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline",
-                 stage_planning=False, formation=None):
+                 stage_planning=False, formation=None, decision_journal=False):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
@@ -74,6 +78,11 @@ class LLMAgent:
                        "min_ticks": MIN_TICKS, "max_ticks": MAX_TICKS}
         if stage_planning:
             self.config["stage_planning"] = dict(CONFIG)
+        if decision_journal:
+            from journal_contract import CONFIG as journal_config
+            if not stage_planning:
+                raise ValueError("journal requires stage planning")
+            self.config["journal"] = dict(journal_config)
         self.formation = formation
         if formation is not None:
             if not stage_planning:
@@ -139,6 +148,9 @@ class LLMAgent:
                                  memory=memory.context() if memory else None,
                                  formation=self.formation,
                                  experience=self.config.get("action_experience", {}).get("text"))
+            if "journal" in self.config:
+                from journal_contract import attach
+                inputs = attach(inputs)
             if "mechanics" in self.config:
                 from knowledge.integration import inject
                 inputs = inject(inputs, self.config["mechanics"], observation, self._last_events,
@@ -160,7 +172,8 @@ class LLMAgent:
                     record["usage"] = {k: usage[k] for k in ("input_tokens", "output_tokens", "total_tokens")
                                        if type(usage.get(k)) is int and usage[k] >= 0} or None
                 decision, proposal = parse_output(response["output"], legal_actions, planning,
-                                                  seed_ids=inputs.get("seed_ids"), stage_planning=memory is not None)
+                                                  seed_ids=inputs.get("seed_ids"), stage_planning=memory is not None,
+                                                  journal="journal" in self.config)
                 record["plan_proposed"] = proposal
                 if memory:
                     memory.propose(observation, self.calls, proposal)

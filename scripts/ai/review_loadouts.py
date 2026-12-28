@@ -149,7 +149,7 @@ def extract(path, task):
             frames[-1]["labels"].append(label)
         else:
             frames.append(frame(obs, line, label, deck_index))
-            if continuation:
+            if continuation or task == "Journal":
                 frames[-1].update(confirmed=confirmed.copy(),
                                   uncollected=sum(s["value_sun"] for s in obs["collectible_sun"]))
                 confirmed.clear()
@@ -225,7 +225,8 @@ def extract(path, task):
                 if issues:
                     saved[-1]["warnings"] = issues
             elif row["kind"] == "model_call":
-                if task == "041":
+                knowledge = None
+                if task == "041" or task == "Journal" and "used" in row["input"].get("mechanics", {}):
                     receipt = row["input"]["mechanics"]
                     check(receipt["assembler"] == "pool-assembly-v2", "Expected decision knowledge")
                     knowledge = dict(call=row["call"], line=number, scenes=receipt["scenes"],
@@ -437,7 +438,7 @@ def extract(path, task):
                     flags = new["wave"]["flags_completed"]
                     if new["phase"] == "playing" and flags > max(1, obs["wave"]["flags_completed"]):
                         annotations.append(f"守住第 {flags} 旗")
-                if continuation:
+                if continuation or task == "Journal":
                     item = dict(step=row["index"], type=action["type"], ticks=row["executed_ticks"])
                     if action["type"] == "plant":
                         item.update(seed=seed, row=action["row"], col=action["col"], cost=placement["cost_sun"])
@@ -455,7 +456,7 @@ def extract(path, task):
                         item.update(seed=event["seed"], row=event["row"], col=event["col"])
                     elif action["type"] == "fire_cob":
                         item.update(row=action["row"], col=action["col"], result=row["events"][0]["type"])
-                    if task == "041":
+                    if knowledge:
                         item["knowledge"] = knowledge
                         if action["type"] == "fire_cob":
                             item["target_id"] = action["target_id"]
@@ -486,7 +487,7 @@ def extract(path, task):
                     save("settling")
                 elif action["type"] == "select_seeds":
                     save("starting")
-                if task == "041":
+                if task in ("041", "Journal"):
                     save(f"第 {row['index']} 步 · {action['type']}")
                 if staged and row["plan_resolution"]["committed"]:
                     resolution = row["plan_resolution"]
@@ -681,6 +682,8 @@ def task041(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--journal", type=Path, help="Single staged run, all steps and decision index")
+    parser.add_argument("--journal-index", type=Path, help="Attach derived index to one matching snapshot")
     parser.add_argument("--task041", action="store_true", help="All confirmed frames and separate research references")
     parser.add_argument("--logs", type=Path, default=Path("logs"))
     parser.add_argument("--from-json", type=Path, action="append",
@@ -688,14 +691,26 @@ def main():
     parser.add_argument("--export", type=Path, help="Write a compact review JSON alongside the HTML")
     parser.add_argument("--html", type=Path, default=Path("logs/review/pvz_review.html"))
     args = parser.parse_args()
-    if args.task041 and args.from_json:
+    if sum(map(bool, (args.task041, args.from_json, args.journal))) > 1:
         parser.error("Choose one source")
-    if args.task041:
+    if args.journal:
+        from decision_journal import generate
+        data = collect(args.logs, (("Journal", args.journal.resolve()),))
+        run, = data["runs"]
+        run["journal"] = generate(args.journal)
+        check(run["sha256"] == run["journal"]["sha256"], "Trajectory changed")
+    elif args.task041:
         data = task041(args.logs)
     elif args.from_json:
         data = read_snapshots(args.from_json)
     else:
         data = collect(args.logs)
+    if args.journal_index:
+        run, = data["runs"]
+        journal = json.loads(gzip.decompress(args.journal_index.read_bytes()))
+        check("journal" not in run and run["sha256"] == journal["sha256"] and run["run_id"] == journal["run"]
+              and run["episode_id"] == journal["episode"], "Wrong journal source")
+        run["journal"] = journal
     page = render(data)
     if args.html.suffix != ".html" or args.export and not args.export.name.endswith((".json", ".json.gz")):
         parser.error("Expected .html and .json output files")

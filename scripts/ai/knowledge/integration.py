@@ -16,7 +16,7 @@ def size(text):
     return len(text.encode())
 
 
-def freeze(budget=DEFAULT_BYTES, version="legacy"):
+def freeze(budget=DEFAULT_BYTES, version="legacy", *, spatial=False):
     if type(budget) is not int or not 0 < budget <= 8192:
         raise ValueError("mechanics budget must be 1..8192 bytes")
     kb = Knowledge()
@@ -41,6 +41,11 @@ def freeze(budget=DEFAULT_BYTES, version="legacy"):
         extend(profile, kb)
     elif version != "legacy":
         raise ValueError(version)
+    if spatial:
+        from .spatial import configure
+        if version != "decision":
+            raise ValueError("spatial requires decision mechanics")
+        configure(profile, kb)
     return dict(profile, digest=sha256(compact(profile).encode()).hexdigest())
 
 

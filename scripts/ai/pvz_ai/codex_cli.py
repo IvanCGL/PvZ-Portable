@@ -82,6 +82,9 @@ def schema(inputs):
         if inputs["stage_schema_version"] != SCHEMA_VERSION or inputs.get("single_fact"):
             raise BackendError("unsupported_planning")
         fields["stage_plan"] = update_schema("seed_ids" in inputs)
+        if "journal" in inputs:
+            from journal_contract import schema as journal_schema
+            fields["journal"] = journal_schema()
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
@@ -360,6 +363,11 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         raise BackendError("invalid_shape")
     for name, value in answer.items():
         bounds = spec["properties"][name]
+        if name == "journal":
+            from journal_contract import valid
+            if not valid(value, bounds):
+                raise BackendError("invalid_journal")
+            continue
         if name == "stage_plan":
             try:
                 validate_update(value, "seeds" in answer)
@@ -514,16 +522,21 @@ class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
     def __init__(self, max_calls, *, stage_planning=False, experience_path=None, formation=None, mechanics=None,
-                 mechanics_version="legacy"):
+                 mechanics_version="legacy", decision_journal=False, spatial_knowledge=False):
+        if spatial_knowledge and (not mechanics or mechanics_version != "decision"):
+            raise ValueError("spatial knowledge requires decision mechanics")
+        if decision_journal and not stage_planning:
+            raise ValueError("journal requires stage planning")
         if mechanics is not None:
             from knowledge.integration import freeze
             if not stage_planning:
                 raise ValueError("mechanics require stage planning")
-            profile = freeze(mechanics, mechanics_version)
+            profile = freeze(mechanics, mechanics_version, spatial=spatial_knowledge)
         experience = load_experience(experience_path) if experience_path is not None else None
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
-        super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning, formation=formation)
+        super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning, formation=formation,
+                         decision_journal=decision_journal)
         if mechanics is not None:
             self.config["mechanics"] = profile
         if experience is not None:
