@@ -183,6 +183,7 @@ def summarize(path, details=False):
         stage = stage_start(obs)
         stages.append(stage)
         before = None
+        last_events, previous = (), None
         for row in map(json.loads, stream):
             if row["kind"] == "checkpoint_saved":
                 report["checkpoints"].append(row["checkpoint"])
@@ -204,6 +205,10 @@ def summarize(path, details=False):
                 expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
                                        memory=context, formation=formation,
                                        experience=config.get("action_experience", {}).get("text"))
+                if "mechanics" in config:
+                    from knowledge.integration import inject
+                    expected = inject(expected, config["mechanics"], obs, last_events, preview,
+                                      row["legal_actions"], previous)
                 check(equal(expected, row["input"]), "Prompt or choice order changed")
                 calls.append(row["elapsed_ns"] / 1e9)
                 stage["calls"] += 1
@@ -241,6 +246,9 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
+                if "mechanics" in config:
+                    last_events = row["events"]
+                    previous = obs, row["plan_resolution"]["committed"]
                 if formation:
                     formation.confirm(obs, action, row)
                 if staged:

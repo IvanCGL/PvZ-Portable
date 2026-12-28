@@ -2,6 +2,7 @@
 """Build a self-contained Pool Survival review from local traces or the small published JSON."""
 
 import argparse
+import gzip
 from collections import Counter
 from hashlib import sha256
 import json
@@ -52,7 +53,7 @@ SOURCES = (
 CONTINUATIONS = {"023": (2, 10), "024": (10, 20), "025": (20, 30),
                  "028": (20, 26), "029": (20, 26), "030": (20, 22), "031": (10, 22),
                  "033": (10, 16), "034": (0, 10), "035": (10, 16), "036": (16, 20),
-                 "038": (0, 10)}
+                 "038": (0, 10), "041": (0, 10)}
 FORMAT = "pool-review-v1"
 COLUMNS = ["row", "col", "layer", "type", "hp", "id"]
 TEMPLATE = Path(__file__).with_name("pool_review.html.in")
@@ -189,10 +190,10 @@ def extract(path, task):
                 if task in ("034", "035", "035-2", "036"):
                     check("formation_review" in start["config"] and "action_experience" not in start["config"],
                           "Expected a formation run without experience")
-                if task in ("034", "038"):
+                if task in ("034", "038", "041"):
                     check(not obs["plants"] and obs["sun"] == {"balance": 50, "pending": 0},
                           "Expected a fresh formation run")
-                if task == "038":
+                if task in ("038", "041"):
                     check("formation_review" in start["config"] and
                           start["config"].get("action_experience", {}).get("version") == "task037-v1",
                           "Expected the fresh run with task037-v1")
@@ -223,6 +224,11 @@ def extract(path, task):
                 if issues:
                     saved[-1]["warnings"] = issues
             elif row["kind"] == "model_call":
+                if task == "041":
+                    receipt = row["input"]["mechanics"]
+                    check(receipt["assembler"] == "pool-assembly-v2", "Expected decision knowledge")
+                    knowledge = dict(call=row["call"], line=number, scenes=receipt["scenes"],
+                                     used=receipt["used"], bytes=receipt["bytes"], fragment=receipt["fragment"])
                 if "formation_input_version" in row["input"]:
                     feedback[row["call"]] = json.loads(row["input"]["prompt"])["previous_stage"]
                 if has_cli_notice(row):
@@ -326,6 +332,9 @@ def extract(path, task):
                             if z["id"] == water_bucket and z["state"] == "dying":
                                 highlights.append("water_dying")
                     lost, hurt, mowers = combat_changes(obs, new, action)
+                    if task == "041":
+                        for plant in lost:
+                            annotations.append(f"{plant['type']} ({plant['row']},{plant['col']}) 离场或压扁")
                     if tracked_cannon:
                         if any(p["type"] in ("sunflower", "twin_sunflower") for p in lost):
                             save("向日葵损失前")
@@ -445,6 +454,10 @@ def extract(path, task):
                         item.update(seed=event["seed"], row=event["row"], col=event["col"])
                     elif action["type"] == "fire_cob":
                         item.update(row=action["row"], col=action["col"], result=row["events"][0]["type"])
+                    if task == "041":
+                        item["knowledge"] = knowledge
+                        if action["type"] == "fire_cob":
+                            item["target_id"] = action["target_id"]
                     confirmed.append(item)
                     if new["wave"]["flags_completed"] > obs["wave"]["flags_completed"]:
                         annotations.append(f"累计 {new['wave']['flags_completed']} 旗")
@@ -472,6 +485,8 @@ def extract(path, task):
                     save("settling")
                 elif action["type"] == "select_seeds":
                     save("starting")
+                if task == "041":
+                    save(f"第 {row['index']} 步 · {action['type']}")
                 if staged and row["plan_resolution"]["committed"]:
                     resolution = row["plan_resolution"]
                     cleared = resolution["operation"] == "clear"
@@ -610,7 +625,8 @@ def read_snapshots(paths):
     runs = []
     tasks = set()
     for path in paths:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        with (gzip.open(path, "rt", encoding="utf8") if path.suffix == ".gz" else path.open(encoding="utf8")) as source:
+            data = json.load(source)
         check(data["format"] == FORMAT and data["plant_columns"] == COLUMNS and data["runs"],
               f"Unexpected review format in {path}")
         for run in data["runs"]:
@@ -628,24 +644,62 @@ def render(data):
     return TEMPLATE.read_text(encoding="utf-8").replace("__POOL_DATA__", payload.replace("<", "\\u003c"))
 
 
+def task041(root):
+    """Attach native row references offline. Never feed a review page to a model."""
+    data = collect(root, (("041", "task041/game.jsonl"),))
+    run, = data["runs"]
+    frames = run["frames"]
+    check(len(frames) == run["result"]["steps"] + 1, "Expected every confirmed frame")
+    from observe_mechanics import integrity, records
+    native = root / "task041/native.jsonl"
+    errors = []
+    headers = integrity(native, errors)
+    check(not errors and len(headers) == 1 and headers[0]["run"] == run["run_id"]
+          and headers[0]["episode"] == run["episode_id"], "Unmatched Observer file")
+    step = 1
+    for line, event in records(native):
+        if event["event"] in ("begin", "end"):
+            continue
+        # Aiming outside the update can occur at the previous step's final tick.
+        while step < len(frames) and frames[step]["tick"] < event["tick"]:
+            step += 1
+        index = step
+        if (event["event"] in ("aim", "accepted") and event["rule"] == "timing.cob"
+                and frames[step]["tick"] == event["tick"] and step + 1 < len(frames)
+                and frames[step+1]["confirmed"][0]["type"] == "fire_cob"
+                and event["action"]["target_id"] == frames[step+1]["confirmed"][0]["target_id"]):
+            index += 1
+        refs = frames[index].setdefault("research", {})
+        refs.setdefault(event["rule"] + "/" + event["event"], []).append(line)
+    return data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--task041", action="store_true", help="All confirmed frames and separate research references")
     parser.add_argument("--logs", type=Path, default=Path("logs"))
     parser.add_argument("--from-json", type=Path, action="append",
                         help="Use published snapshots without local logs. Repeat in display order.")
     parser.add_argument("--export", type=Path, help="Write a compact review JSON alongside the HTML")
     parser.add_argument("--html", type=Path, default=Path("logs/review/pvz_review.html"))
     args = parser.parse_args()
-    if args.from_json:
+    if args.task041 and args.from_json:
+        parser.error("Choose one source")
+    if args.task041:
+        data = task041(args.logs)
+    elif args.from_json:
         data = read_snapshots(args.from_json)
     else:
         data = collect(args.logs)
     page = render(data)
-    if args.html.suffix != ".html" or args.export and args.export.suffix != ".json":
+    if args.html.suffix != ".html" or args.export and not args.export.name.endswith((".json", ".json.gz")):
         parser.error("Expected .html and .json output files")
     if args.export:
         args.export.parent.mkdir(parents=True, exist_ok=True)
-        args.export.write_text(dump(data), encoding="utf-8")
+        if args.export.suffix == ".gz":
+            args.export.write_bytes(gzip.compress(dump(data).encode(), mtime=0))
+        else:
+            args.export.write_text(dump(data), encoding="utf-8")
     args.html.parent.mkdir(parents=True, exist_ok=True)
     args.html.write_text(page, encoding="utf-8")
     print(args.html, [(r["task"], len(r["frames"])) for r in data["runs"]])
