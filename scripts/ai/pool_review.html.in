@@ -158,6 +158,16 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 .enemyRow small{overflow-wrap:anywhere}
 .selector{min-width:0;max-width:55%;overflow:hidden;padding:5px;margin:-5px}select{min-width:0;max-width:calc(100% - 86px);text-overflow:ellipsis}
 @media(max-width:760px){.selector{max-width:100%}#street b{min-width:92px}.head .muted{font-size:11px}.enemyRow{gap:3px 10px}.run{min-width:184px}}
+#spatial{min-width:0}
+#spatial select{max-width:100%;flex:none}
+#spatial button{border-radius:6px;border:1px solid var(--line);padding:6px 10px;color:var(--green)}
+#spatial .bill{display:grid;grid-template-columns:1.4fr 1fr 1fr 2fr 2fr;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px;align-items:start}
+.bill small{display:block;margin-bottom:5px;color:var(--soft)}
+.bill p{grid-column:1/-1;margin:0;line-height:1.6;overflow-wrap:anywhere}
+#cellValue{font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.cell.range{box-shadow:inset 0 0 0 2px #18604d}
+.cell .lossTag{position:absolute;top:1px;right:1px;padding:1px 4px;background:#933d28;color:white;font-size:10px;border-radius:5px;z-index:6}
+@media(max-width:760px){#spatial .bill{grid-template-columns:repeat(3,minmax(0,1fr))}.bill div:nth-child(n+4){grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -200,10 +210,21 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
       <div class="divider"></div>
       <div style="display:grid;gap:10px"><div class="metaLine"><h2>格子详情</h2><small id="coords"></small></div>
         <div class="layers" id="layers" aria-live="polite"></div>
-        <p class="hint">点击格子或悬停查看各层及 HP。行列从 0 起算，左侧为房屋方向。</p>
+        <div id="cellValue" hidden></div><p class="hint">点击格子或悬停查看各层及 HP。行列从 0 起算，左侧为房屋方向。</p>
       </div>
     </section>
   </div>
+  <section id="spatial" class="box" hidden>
+    <div class="metaLine"><h2>空间与建设代价</h2><small>公开快照 · 离线估算</small></div>
+    <div class="metaLine">
+      <label>目标植物　<select id="buildTarget"></select></label>
+      <label><input id="showLoss" type="checkbox"> 棋盘显示历史损失次数</label>
+      <button id="pinCell">固定此位置</button><button id="clearPins">清空对比</button>
+    </div>
+    <p class="hint">点击棋盘确定原点，再固定位置进行对比。双格炮以左格定位。移除投入不退还，也不计入新增费用。先验仅按列划分。</p>
+    <div id="bills"></div>
+    <p class="hint">损失按不同实体计，含原因未知的离场。双格的同一损失在两格各可见，合并只算一次。占用为近似 ticks，空置零损失不能说明安全。</p>
+  </section>
   <details class="box" id="actions" hidden>
     <summary id="stepRange"></summary>
     <div id="steps"></div>
@@ -246,6 +267,8 @@ details{padding:6px 0}summary{cursor:pointer}footer code{display:block;margin:5p
 <script type="application/json" id="review-data">__POOL_DATA__</script>
 <script>
 "use strict";
+__SPATIAL_JS__
+const spatialInputs=__SPATIAL_DATA__;
 const $ = id => document.getElementById(id);
 const runs = JSON.parse($("review-data").textContent).runs;
 const roles = {model:"模型自主选卡",rule:"工程规则控制器",fixed:"环境固定卡组",test:"铲除工程验证"};
@@ -342,6 +365,9 @@ function caption(f){
 let run, index=0, activeCell=null;
 function chooseRun(i){
   run=runs[i];
+  spatialAt=run.task==="041"?Spatial.timeline(run,spatialInputs):null;
+  $("cellValue").hidden=$("spatial").hidden=!spatialAt;
+  pins.clear();
   [...$("runs").children].forEach((b,k)=>b.setAttribute("aria-current",String(i===k)));
   const result=run.result;
   txt("heading", run.result.reason==="cli_version"?"自主选卡尝试":roles[run.controller]);
@@ -620,7 +646,72 @@ function drawMemory(f){
     node(item,"b",title);node(item,"p",current.intent[k]);
   }
 }
+let spatialAt=null, space=null;
+const pins=new Set();
+const coord=i=>"("+Math.floor(i/9)+","+i%9+")";
+const amount=n=>n==null?"未知":pretty(n);
+const lastLoss=h=>h.last?" · 最近阶段 "+h.last.stage+" #"+h.last.step:"";
+function drawValue(i){
+  const p=Spatial.profile(space,Math.floor(i/9),i%9),h=p.threat,detail=$("cellValue");
+  detail.replaceChildren();
+  node(detail,"b","先验 "+h.prior[0]+" · 占用约 "+pretty(h.ticks[0])+" ticks");
+  for(const e of p.plants){
+    const a=e.investment;
+    const line=node(detail,"div",nameOf(e.type)+" · "+a.source+" "+amount(a.sun)+" · "+e.role);
+    line.title=a.parts.map(x=>nameOf(x.type)+" "+amount(x.sun)).join(" + ");
+  }
+  node(detail,"div","降血 "+h.damage+" 次（"+h.hp+" HP）· 损失 "+h.losses+lastLoss(h));
+  if(h.losses){
+    const history=node(detail,"details");
+    node(history,"summary","损失记录");
+    for(const e of h.events.filter(e=>e.kind==="loss"))
+      node(history,"div","#"+e.step+" "+nameOf(e.type)+" · "+e.source);
+  }
+}
+function drawBills(){
+  if(!space)return;
+  const area=$("bills"),target=$("buildTarget").value;
+  area.replaceChildren();
+  $("pinCell").textContent=pins.has(activeCell)?"取消固定":"固定此位置";
+  $("clearPins").disabled=!pins.size;
+  const range=new Set();
+  for(const i of new Set([activeCell,...pins])){
+    const x=Spatial.evaluate(space,target,Math.floor(i/9),i%9),h=x.threat;
+    const row=node(area,"div","","bill");
+    if(i===activeCell)for(const j of x.sites)range.add(j);
+    function field(label,value){
+      const box=node(row,"div");
+      node(box,"small",label);node(box,"b",value);
+    }
+    field((i===activeCell?"当前":"对比")+(pins.has(i)?" · 固定":""),x.sites.map(coord).join("–")||coord(i));
+    field("新增阳光",amount(x.build));
+    field("移除投入",(x.estimated?"≈":"")+amount(x.remove));
+    field("移除的功能",x.loss?(x.loss.join("、")||"无"):"—");
+    field("先验 · 历史损失",h?h.prior.join("/")+" · "+h.losses+lastLoss(h):"—");
+    const notes=[x.status,x.why];
+    if(x.items?.length){
+      notes.push(x.items.map(a=>nameOf(a.type)+" "+a.cost).join(" + "));
+      if(x.missing.length)notes.push("缺卡 "+x.missing.map(nameOf).join("、"));
+      if(x.short)notes.push("阳光差 "+x.short);
+      if(space.f.phase!=="playing")notes.push(phases[space.f.phase]);
+    }
+    if(x.removed?.length)notes.push("清除 "+x.removed.map(p=>nameOf(p.type)+coord(p.i)).join("、")+
+      (x.reachable==null?"":"（当前可铲 "+x.reachable+"/"+x.removed.length+"）"));
+    if(h)notes.push("占用约 "+h.ticks.join("/")+" ticks · 降血 "+h.damage+" 次");
+    node(row,"p",notes.filter(Boolean).join(" · "),"muted");
+  }
+  document.querySelectorAll("#board .cell").forEach((cell,i)=>cell.classList.toggle("range",range.has(i)));
+}
+for(const t of Object.keys(spatialInputs.mechanics.plants)){
+  if(t!=="imitater")node($("buildTarget"),"option",nameOf(t)).value=t;
+}
+$("buildTarget").onchange=drawBills;
+$("pinCell").onclick=()=>{if(!pins.delete(activeCell))pins.add(activeCell);drawBills()};
+$("clearPins").onclick=()=>{pins.clear();drawBills()};
+$("showLoss").onchange=()=>drawBoard(run.frames[index]);
+
 function drawBoard(f){
+  space=spatialAt?.(index);
   const board=$("board");board.replaceChildren();
   node(board,"span");
   for(let c=0;c<9;c++)node(board,"span",c,"axis");
@@ -634,6 +725,7 @@ function drawBoard(f){
   const held=(r,c)=>(f.held||[]).filter(p=>p.row===r&&p.col===c);
   function inspect(i){
     const r=Math.floor(i/9),c=i%9;
+    if(space)drawValue(i);
     txt("coords",r+" 行 "+c+" 列 · "+(run.terrain[r]==="water"?"水路":"草地"));
     $("layers").replaceChildren();
     for(const item of effects(r,c))node($("layers"),"small",item.type==="ice"?"冰道 · 不能种植":item.type==="crater"?"弹坑 · 不能种植":"已架梯子");
@@ -680,13 +772,18 @@ function drawBoard(f){
         tag.dataset.held=p.id;desc.push(heldText(p));
       }
       cell.title=desc.join(" · ");cell.setAttribute("aria-label",cell.title);
-      cell.onclick=()=>{activeCell=i;inspect(i)};
+      if(space&&$("showLoss").checked){
+        const count=Spatial.profile(space,r,c).threat.losses;
+        if(count)node(cell,"span",count,"lossTag");
+      }
+      cell.onclick=()=>{activeCell=i;inspect(i);drawBills()};
       cell.onfocus=cell.onmouseenter=()=>inspect(i);
     }
   }
   const richest=byCell.reduce((best,p,k)=>Object.keys(p).length>Object.keys(byCell[best]).length?k:best,0);
   if(activeCell===null)activeCell=richest;
   inspect(activeCell);
+  drawBills();
   board.onmouseleave=()=>inspect(activeCell);
 }
 function drawIntel(f,d){

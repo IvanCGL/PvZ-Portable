@@ -10,6 +10,7 @@ from pathlib import Path
 
 from read_trajectory import (HARD, ENDLESS, TWO_FLAGS, SURVIVAL_MODES, check, read_episodes,
                              label as card_name, full, imported_memory)
+from spatial_inputs import viewer_inputs
 from summarize_survival import UPGRADES, combat_changes, has_cli_notice, prices
 
 
@@ -641,7 +642,11 @@ def render(data):
           "Unexpected review format")
     # No fetch needed on file://. Never interpolate trace strings as HTML.
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-    return TEMPLATE.read_text(encoding="utf-8").replace("__POOL_DATA__", payload.replace("<", "\\u003c"))
+    spatial = json.dumps(viewer_inputs(data["runs"]), ensure_ascii=False, separators=(",", ":"))
+    return (TEMPLATE.read_text(encoding="utf-8")
+            .replace("__SPATIAL_JS__", TEMPLATE.with_name("spatial.js").read_text(encoding="utf-8"))
+            .replace("__SPATIAL_DATA__", spatial.replace("<", "\\u003c"))
+            .replace("__POOL_DATA__", payload.replace("<", "\\u003c")))
 
 
 def task041(root):
