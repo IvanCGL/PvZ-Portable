@@ -742,6 +742,7 @@ def read_episodes(lines):
             llm = row["agent"] == "llm"
             config = row["config"]
             last_events = ()
+            previous_public = None
             if "mechanics" in config:
                 from knowledge.integration import verify
                 check("stage_planning" in config and verify(config["mechanics"]), "Invalid frozen mechanics")
@@ -825,7 +826,8 @@ def read_episodes(lines):
                 preview = preview_at(state, preview)
             if "mechanics" in config or "mechanics" in row["input"]:
                 from knowledge.integration import replay
-                check(replay(row["input"], config.get("mechanics"), state, last_events, preview),
+                check(replay(row["input"], config.get("mechanics"), state, last_events, preview,
+                             row["legal_actions"], previous_public),
                       "Mechanics differ from public state or frozen profile")
             accepted = check_call(row, state, config, plan, preview, plan_stage, formation)
             proposal = row.get("plan_proposed")
@@ -916,6 +918,7 @@ def read_episodes(lines):
             steps += 1
             ticks += executed
             last_events = row.get("events", ())
+            previous_public = state, (row.get("plan_resolution") or {}).get("committed", False)
             state, pending = after, None
             awaiting_save = autosave and state["phase"] == "seed_selection"
         elif kind == "episode_end":

@@ -393,6 +393,7 @@ def main(argv=None):
     parser.add_argument("--prior-experience", type=Path, help="One previous project experience file for --distill")
     parser.add_argument("--out", type=Path, help="New directory under logs/ (default: logs/retrospectives/TIMESTAMP)")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds including local preflight")
+    parser.add_argument("--mechanics-version", choices=("legacy", "decision"), default="legacy")
     parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES")
     parser.add_argument("--send", action="store_true", help="Send one new request, no application retries")
     args = parser.parse_args(argv)
@@ -414,7 +415,7 @@ def main(argv=None):
         from knowledge.integration import freeze, review_contexts
         check(args.steps or args.overview, "--mechanics requires --steps or --overview")
         windows = [args.steps] if args.steps else args.window
-        mechanics = freeze(args.mechanics), review_contexts(args.source, windows)
+        mechanics = freeze(args.mechanics, args.mechanics_version), review_contexts(args.source, windows, args.mechanics_version)
     request = prepare(data, folder, args.timeout, args.send, mechanics)
     print(folder, request[0]["method_version"], len(request[1]), "bytes", flush=True)
     if args.send:

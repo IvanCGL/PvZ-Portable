@@ -47,6 +47,11 @@ class IntegrationTests(TestCase):
         self.assertIn("timing.cob", assemble(freeze(), [c], 100, review=True)["selected"])
 
     def test_confirmed_history(self):
+        for version in ("legacy", "decision"):
+            with self.subTest(version=version):
+                self.check_confirmed_history(version)
+
+    def check_confirmed_history(self, version):
         env = Mock(config=Environment("-", "-", mode=ENDLESS, loadout="agent", catalog="full49").config)
         env.start.return_value = dict(state="ready", max_step_ticks=1000, step_actions=["fire_cob"])
         env.reset.return_value = chooser(preview=["gargantuar"])
@@ -59,7 +64,7 @@ class IntegrationTests(TestCase):
                                      requested_ticks=100, executed_ticks=100)
                                 for o in (state, dict(state, revision=2, tick=300))]
         agent = offline(reply(plan("original"), True), reply(None))
-        agent.config["mechanics"] = freeze()
+        agent.config["mechanics"] = freeze(version=version)
         stream = StringIO()
         Runner(env, agent, Budgets(max_decisions=2), stream).run()
         lines = stream.getvalue().splitlines()

@@ -16,7 +16,7 @@ def size(text):
     return len(text.encode())
 
 
-def freeze(budget=DEFAULT_BYTES):
+def freeze(budget=DEFAULT_BYTES, version="legacy"):
     if type(budget) is not int or not 0 < budget <= 8192:
         raise ValueError("mechanics budget must be 1..8192 bytes")
     kb = Knowledge()
@@ -36,13 +36,21 @@ def freeze(budget=DEFAULT_BYTES):
             text = "棋盘冰冻计数仍大于0则跳过。否则行2、3列5..8等权不放回，含已占格，最多三次。普通及允许的路障、铁桶池内升起，x=格左缘−25，升起计数50。"
         cards[key] = e["when"] + "：" + text
     profile = dict(manifest=kb.manifest, assembler=VERSION, budget=budget, cards=cards)
+    if version == "decision":
+        from .decision import extend
+        extend(profile, kb)
+    elif version != "legacy":
+        raise ValueError(version)
     return dict(profile, digest=sha256(compact(profile).encode()).hexdigest())
 
 
 def verify(profile):
     data = dict(profile)
     digest = data.pop("digest")
-    return data["assembler"] == VERSION and sha256(compact(data).encode()).hexdigest() == digest
+    from .decision import ASSEMBLER, CLASSIFICATION, SELECTOR
+    compatible = data["assembler"] == VERSION or (data["assembler"] == ASSEMBLER and
+        data["classification"] == CLASSIFICATION and data["selector"] == SELECTOR)
+    return compatible and sha256(compact(data).encode()).hexdigest() == digest
 
 
 def context(obs, events=(), preview=None, review=False):
@@ -123,6 +131,9 @@ def priorities(c, formation=False):
 
 
 def assemble(profile, contexts, before, formation=False, review=False):
+    if profile["assembler"] != VERSION:
+        from .decision import assemble as decision_assemble
+        return decision_assemble(profile, contexts, before, formation, review)
     ranks = {}
     for c in contexts:
         for key, rank in priorities(c, formation).items():
@@ -148,16 +159,21 @@ def assemble(profile, contexts, before, formation=False, review=False):
                 bytes=size(fragment), before_bytes=before, after_bytes=before + size(fragment))
 
 
-def inject(inputs, profile, obs, events=(), preview=None):
+def inject(inputs, profile, obs, events=(), preview=None, legal=(), previous=None):
     prompt = inputs["prompt"]
     if not prompt.endswith("\n}"):
         raise ValueError("unexpected prompt encoding")
-    receipt = assemble(profile, [context(obs, events, preview)],
+    if profile["assembler"] == VERSION:
+        public = context(obs, events, preview)
+    else:
+        from .decision import public as decision_context
+        public = decision_context(obs, events, preview, legal, previous)
+    receipt = assemble(profile, [public],
                        size(inputs["instructions"] + "\n\n" + prompt), "formation_input_version" in inputs)
     return dict(inputs, prompt=prompt[:-2] + receipt["fragment"] + "\n}", mechanics=receipt)
 
 
-def replay(inputs, profile, state, events, preview):
+def replay(inputs, profile, state, events, preview, legal=(), previous=None):
     log = inputs.get("mechanics")
     if profile is None:
         return log is None and "mechanics" not in json.loads(inputs["prompt"])
@@ -167,14 +183,21 @@ def replay(inputs, profile, state, events, preview):
     del base["mechanics"]
     base["prompt"] = inputs["prompt"][:-2-len(log["fragment"])] + "\n}"
     return ("mechanics" not in json.loads(base["prompt"]) and
-            compact(inject(base, profile, state, events, preview)) == compact(inputs))
+            compact(inject(base, profile, state, events, preview, legal, previous)) == compact(inputs))
 
 
-def review_contexts(path, windows):
+def review_contexts(path, windows, version="legacy"):
     contexts = []
+    previous = None
     with path.open() as stream:
         for row in map(json.loads, stream):
+            if version == "decision" and row["kind"] == "decision":
+                previous = row["before"], False
             if row["kind"] != "transition" or windows and not any(a <= row["index"] <= b for a, b in windows):
                 continue
-            contexts.append(context(row["observation"], row["events"], review=True))
+            if version == "decision":
+                from .decision import public
+                contexts.append(public(row["observation"], row["events"], previous=previous, review=True))
+            else:
+                contexts.append(context(row["observation"], row["events"], review=True))
     return contexts

@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--stage-plan", action="store_true",
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
     parser.add_argument("--observer", type=Path, help="Separate new native evidence JSONL under logs/")
+    parser.add_argument("--mechanics-version", choices=("legacy", "decision"), default="legacy")
     parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES",
                         help="Enable frozen mechanics for staged Codex requests (default 1600 UTF-8 bytes)")
     parser.add_argument("--formation-review", action="store_true",
@@ -129,6 +130,7 @@ def main():
         if args.backend == "codex":
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
                                stage_planning=args.stage_plan, mechanics=args.mechanics,
+                               mechanics_version=args.mechanics_version,
                                formation=FormationReview(make_profile()) if args.formation_review else None,
                                experience_path=args.experience[0] if args.experience else None)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],

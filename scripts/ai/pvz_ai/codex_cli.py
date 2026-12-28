@@ -513,12 +513,13 @@ def load_experience(path):
 class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
-    def __init__(self, max_calls, *, stage_planning=False, experience_path=None, formation=None, mechanics=None):
+    def __init__(self, max_calls, *, stage_planning=False, experience_path=None, formation=None, mechanics=None,
+                 mechanics_version="legacy"):
         if mechanics is not None:
             from knowledge.integration import freeze
             if not stage_planning:
                 raise ValueError("mechanics require stage planning")
-            profile = freeze(mechanics)
+            profile = freeze(mechanics, mechanics_version)
         experience = load_experience(experience_path) if experience_path is not None else None
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
