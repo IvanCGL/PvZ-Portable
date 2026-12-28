@@ -650,6 +650,7 @@ let spatialAt=null, space=null;
 const pins=new Set();
 const coord=i=>"("+Math.floor(i/9)+","+i%9+")";
 const amount=n=>n==null?"未知":pretty(n);
+const byType=h=>Object.entries(h.lost).map(([t,n])=>nameOf(t)+"×"+n).join("、");
 const lastLoss=h=>h.last?" · 最近阶段 "+h.last.stage+" #"+h.last.step:"";
 function drawValue(i){
   const p=Spatial.profile(space,Math.floor(i/9),i%9),h=p.threat,detail=$("cellValue");
@@ -660,7 +661,7 @@ function drawValue(i){
     const line=node(detail,"div",nameOf(e.type)+" · "+a.source+" "+amount(a.sun)+" · "+e.role);
     line.title=a.parts.map(x=>nameOf(x.type)+" "+amount(x.sun)).join(" + ");
   }
-  node(detail,"div","降血 "+h.damage+" 次（"+h.hp+" HP）· 损失 "+h.losses+lastLoss(h));
+  node(detail,"div","降血 "+h.damage+" 次（"+h.hp+" HP）· 损失 "+h.losses+" "+byType(h)+lastLoss(h));
   if(h.losses){
     const history=node(detail,"details");
     node(history,"summary","损失记录");
@@ -687,7 +688,7 @@ function drawBills(){
     field("新增阳光",amount(x.build));
     field("移除投入",(x.estimated?"≈":"")+amount(x.remove));
     field("移除的功能",x.loss?(x.loss.join("、")||"无"):"—");
-    field("先验 · 历史损失",h?h.prior.join("/")+" · "+h.losses+lastLoss(h):"—");
+    field("先验 · 历史损失",h?h.prior.join("/")+" · "+h.losses+" "+byType(h)+lastLoss(h):"—");
     const notes=[x.status,x.why];
     if(x.items?.length){
       notes.push(x.items.map(a=>nameOf(a.type)+" "+a.cost).join(" + "));

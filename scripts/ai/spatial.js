@@ -119,9 +119,10 @@ const Spatial = (() => {
   function threat(s,sites){
     const events=unique(sites.flatMap(i=>s.history[i].events)).sort((a,b)=>a.step-b.step);
     const losses=events.filter(e=>e.kind==="loss"), damage=events.filter(e=>e.kind==="damage");
-    const last=losses.at(-1);
+    const last=losses.at(-1),lost={};
+    for(const e of losses) lost[e.type]=(lost[e.type]||0)+1;
     return {prior:sites.map(i=>s.prior[i%9]),ticks:sites.map(i=>s.history[i].ticks),
-      losses:losses.length,last,damage:damage.length,hp:sum(damage.map(e=>e.hp)),events};
+      lost,losses:losses.length,last,damage:damage.length,hp:sum(damage.map(e=>e.hp)),events};
   }
 
   function profile(s,r,c){
@@ -233,9 +234,23 @@ const Spatial = (() => {
   function compact(x){
     const a=x.threat;
     return {target:x.target,at:x.sites.map(i=>[Math.floor(i/9),i%9]),build:x.build,
-      remove:x.estimated?"≈"+x.remove:x.remove,loss:x.loss,threat:a?[a.prior.join("/"),a.losses,a.ticks]:null,
+      remove:x.estimated?"≈"+x.remove:x.remove,loss:x.loss,threat:a?{prior:a.prior.join("/"),lost:a.lost,occupied:a.ticks}:null,
       state:[x.status,x.why,x.selecting?"待选卡":null,x.short?"差"+x.short:null,x.missing?.length?"缺"+x.missing.join("/"):null].filter(Boolean)};
   }
-  return {timeline,profile,evaluate,compact,bands:Object.freeze(bands)};
+  // Caller supplies explicit, sourced reservations only. Shared terrain need not mean exclusion.
+  function overlaps(s,x,reservations){
+    const result=[];
+    for(const {type,row,col,quote} of reservations){
+      if(!quote || !valid(row,col) || !Object.hasOwn(s.k.plants,type)) continue;
+      const planned=cellsOf(s.k,keyOf(row,col),type);
+      if(planned.some(i=>Math.floor(i/9)!==row)) continue;
+      if(type===x.target && planned[0]===x.sites[0]) continue;
+      const common=x.sites.filter(i=>planned.includes(i));
+      if(common.length) result.push({plan:[type,row,col],quote,
+        shared:common.map(i=>[Math.floor(i/9),i%9,s.cells[i].map(p=>p.type)])});
+    }
+    return result;
+  }
+  return {timeline,profile,evaluate,compact,overlaps,bands:Object.freeze(bands)};
 })();
 if(typeof module!=="undefined") module.exports=Spatial;

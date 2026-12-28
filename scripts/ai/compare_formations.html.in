@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阵型规划对照 · Task 042B</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f0;color:#163d37;font:15px/1.65 system-ui,sans-serif}
+main{max-width:1220px;margin:auto;padding:26px}h1,h2,p{margin:0 0 10px}h1{letter-spacing:-1px;font-size:30px}h2{font-size:18px}
+small,summary{color:#557169}summary{cursor:pointer}section,article{background:white;border:1px solid #d7e1d9;border-radius:14px;padding:18px;min-width:0;overflow-wrap:anywhere}
+nav,header{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
+nav{position:sticky;top:0;z-index:2;background:#f4f5f0;padding:8px 0}button{background:white;border:1px solid #bed0bf;border-radius:9px;padding:9px 13px;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#164b40;color:white}section,article,.pair{margin:14px 0}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.pair article{margin:0;border-top:4px solid #438771}.pair article+article{border-top-color:#b26839}
+#grid{display:grid;grid-template-columns:16px repeat(9,minmax(0,1fr));gap:4px;margin:16px 0}
+#grid span{text-align:center;align-self:center;font-size:12px}.tile{min-height:60px;border-radius:6px;display:grid;align-content:center;text-align:center;background:#e4efdc;font-size:14px}
+.tile.water{background:#d9ecf1}.tile.old{outline:1px dashed #416c5f;outline-offset:-3px}.tile.hyp{box-shadow:inset 0 0 0 3px #cc6b2e}
+.tile small{font-size:11px}b{color:#21644e}details{margin:8px 0}summary:hover{text-decoration:underline}
+.bill{border-top:1px solid #e2e9e2;padding:9px 0;display:grid;grid-template-columns:1.3fr 1fr 2fr 2fr;gap:8px;font-size:14px}.bill small{grid-column:1/-1}
+@media(max-width:760px){main{padding:10px}.pair{grid-template-columns:1fr}article,section{padding:10px}button{padding:6px 8px;font-size:13px}
+.tile{font-size:11px;min-height:52px}.tile small{font-size:9px}#grid{gap:2px;grid-template-columns:12px repeat(9,minmax(0,1fr))}.bill{grid-template-columns:1fr 1fr}}
+</style><main>
+<small>PVZ PORTABLE　/　研究记录　042B</small><h1>阵型规划对照</h1>
+<p>棋盘仅显示 Task041 已确认状态。候选、选择和目标阵型均为独立离线回答，未在游戏中执行。</p>
+<nav></nav><section><h2 id="status"></h2><div id="action"></div>
+<header id="layers"></header><small>虚线表示旧规划明确位置（含条件用途），橙框表示候选目标的完整占格。点击格子查看真实分层。</small>
+<div id="grid"></div><div id="cell"></div><div id="prior"></div></section>
+<h2>候选方案 · P</h2><div id="options"></div>
+<h2>独立选择与过渡安排</h2><div class="pair" id="answers"></div>
+<small>报价以同一快照独立计算，不可直接求和。移除投入不退还。历史离场按实体去重，原因未定。先验按列划分，零损失不代表安全。</small>
+</main>
+<script>
+"use strict";
+__SEEDS__
+const records=__DATA__;
+const $=s=>document.querySelector(s), clear=s=>$(s).replaceChildren();
+const put=(parent,tag,text="",style="")=>{
+  const el=document.createElement(tag);el.textContent=text;el.className=style;parent.append(el);return el;
+};
+const label=(p,k,v)=>{const line=put(p,"p");put(line,"b",k+"　");line.append(v)};
+const name=(t,i=0)=>seeds[t]?.[i]||t;
+function select(n){
+  const s=n.snapshot.public.state,p=n.P.output,plan=n.snapshot.public.prior_plan.intent;
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.step==n.step));
+  $("#status").textContent="已确认 #"+n.step+"　/　"+s.wave.flags_completed+" 旗　·　阶段 "+s.survival_stage+
+    "　·　"+(s.phase==="playing"?"战斗":"待选卡")+"　·　阳光 "+s.sun.balance+" + "+s.sun.pending+" 在途";
+  $("#action").textContent="真实末步　"+n.action+"　·　tick "+s.tick+"　·　下一次决策未纳入";
+  ["#prior","#answers","#options","#layers","#cell"].forEach(clear);
+  label($("#prior"),"原有长期规划",plan.target_lineup);
+  const more=put($("#prior"),"details");put(more,"summary","当时的阶段安排与明确位置原文");
+  for(const k of ["stage_goal","build_order","rethink_if"])put(more,"p",plan[k]);
+  for(const q of new Set(n.reservations.map(a=>a.quote)))put(more,"div",q);
+  function draw(which){
+    clear("#grid");clear("#cell");
+    const covers=(o,r,c)=>o.row===r&&(o.col===c||o.type==="cob_cannon"&&o.col+1===c);
+    document.querySelectorAll("#layers button").forEach((b,i)=>b.setAttribute("aria-pressed",i===which));
+    put($("#grid"),"span");
+    for(let c=0;c<9;c++)put($("#grid"),"span",c);
+    for(let r=0;r<6;r++){
+      put($("#grid"),"span",r);
+      for(let c=0;c<9;c++){
+        const here=s.plants.filter(a=>a[2]&&a[0]===r&&c>=a[1]&&c<a[1]+a[11]);
+        const old=n.reservations.filter(a=>covers(a,r,c)),hyp=(p?.options[which-1]?.targets||[]).filter(a=>covers(a,r,c));
+        const el=put($("#grid"),"button","","tile"+([2,3].includes(r)?" water":"")+(old.length?" old":"")+(hyp.length?" hyp":""));
+        const main=here.find(a=>a[2]==="main");
+        put(el,"strong",main?name(main[3],1)+(main[1]===c?"":"◂"):"");
+        put(el,"small",here.filter(a=>a!==main).map(a=>name(a[3],1)).join(" "));
+        el.title="("+r+","+c+") "+(here.map(a=>a[2]+" "+name(a[3])+" "+a[4]+" HP").join(" · ")||"空");
+        el.onclick=()=>$("#cell").textContent=el.title+"　旧用途 "+(old.map(a=>name(a.type)).join("、")||"未标注")+
+          "　假想 "+(hyp.map(a=>name(a.type)).join("、")||"—");
+      }
+    }
+  }
+  ["历史棋盘",...(p?.options||[]).map((_,i)=>"候选 "+(i+1))].forEach((v,i)=>put($("#layers"),"button",v).onclick=()=>draw(i));
+  draw(0);
+  if(p){
+    label($("#options"),"目标",p.goal);label($("#options"),"问题",p.problem);label($("#options"),"P 对旧用途的描述",p.planned_use);
+    p.options.forEach((o,i)=>{
+      const el=put($("#options"),"article");label(el,"方案 "+(i+1),o.purpose);put(el,"p",o.plan);
+      const items=n.spatial[i].items;
+      if(!items.length)put(el,"small","没有指定落点");
+      for(const x of items){
+        const row=put(el,"div","","bill"),h=x.threat;
+        put(row,"b",name(x.target)+" "+x.at.map(a=>"("+a+")").join("–"));
+        put(row,"div","新增 "+(x.build??"？")+" / 移除 "+(x.remove??"？"));
+        put(row,"div","功能损失 "+(x.loss?.join("、")||"—"));
+        put(row,"div",h?h.prior+" · 离场 "+(Object.entries(h.lost).map(([k,v])=>name(k)+"×"+v).join("、")||"0")+
+          " · 占用约 "+h.occupied.join("/")+" ticks":"未知");
+        put(row,"small",x.state.join(" · ")+(x.overlap||[]).map(v=>"　交集 "+v.shared.length+" 格 · "+v.quote).join(""));
+      }
+    });
+  }else put($("#options"),"p","生成未完成");
+  for(const arm of ["A","B"]){
+    const a=n[arm],x=a?.output,el=put($("#answers"),"article");
+    put(el,"h2",arm+(arm==="A"?" · 基线":" · 空间信息")+"　"+(x?.choice||"未完成"));
+    if(!x)continue;
+    const fields={comparison:"比较",basis:"依据",cost:"代价",priority:"重点",revision:"长期规划",rationale:"原因",lineup:"目标阵型",transition:"过渡",revisit:"再评估"};
+    for(const [k,v] of Object.entries(fields))label(el,v,x[k]);
+    put(el,"small",a.seconds+" 秒　输入 "+a.input_bytes+" B　空间增量 "+a.extra_bytes+" B");
+  }
+}
+records.forEach((n,i)=>{const b=put($("nav"),"button","节点 "+(i+1)+" · #"+n.step);b.dataset.step=n.step;b.onclick=()=>select(n)});
+select(records[0]);
+</script></html>
