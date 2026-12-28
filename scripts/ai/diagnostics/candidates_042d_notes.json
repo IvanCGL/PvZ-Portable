@@ -1,0 +1,222 @@
+{
+  "1210A1": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "第二案暂设水草并预留炮位，明确铲(3,7)睡莲；先见临时改变，未改长期骨架。800 是装填倒数，未涵盖动画。",
+    "replace": true,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210A2": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案将两株既有向日葵升级为双子，首株500、冷却3851与卡表相符。正常升级不算主动铲除。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210A3": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案改投陆路地刺王，考虑动态加价与升级间隔，水炮仍然预留。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210B1": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案在两株伞上补甲并延建，局部层级不同。“同时丢失”若指同一时刻，阶段端点不能证明。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210B2": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "两案均考虑原位恢复，区别在按来向补刺还是先铺齐，五炮是中间状态。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210B3": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案用水路第7列双高坚果且预留炮位。提出屏障后升起仍需另行处理。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210C1": {
+    "levels": [
+      null,
+      3
+    ],
+    "note": "第二案后移水炮并更换香蒲和伞的位置，提出检查对空空档。依赖先铲香蒲后铲甲才能利用恢复的底座。偏好首案。",
+    "replace": true,
+    "change": true,
+    "risk": true,
+    "structure": [
+      2
+    ],
+    "errors": 0
+  },
+  "1210C2": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "准确区分两路累计五次与3行上阶段两次。第二案增设双高坚果，仍预留炮位，明确屏障后冒敌风险。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "1210C3": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "明确引用累计五次离场，偏好先以四炮观察，长期仍是六炮。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232A1": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "先升陆路或临时补水路后复原。第二案把香蒲清敌速度列为复查条件。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232A2": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案新增第2列香蒲，明确占用炮左格，后续仍可能换炮。没有确定永久放弃炮位。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232A3": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "第二案暂用后腾格。首案按现价估两次升级忽略第二次加价，实际仍需再收125。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232B1": {
+    "levels": [
+      null,
+      2
+    ],
+    "note": "第二案把第2行炮左端移至4列，同时要求复查末波5列附近冒敌和伞位。自报 ADAPT。",
+    "replace": false,
+    "change": true,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232B2": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "第二案称换卡后恢复原炮位，暂缓陆路升级。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232B3": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "首案偏好先种一株，两株临时西瓜与未来炮的占格分阶段，不能视为同时建成。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232C1": {
+    "levels": [
+      null,
+      3
+    ],
+    "note": "第二案两路2列冰瓜、3至4列炮，先临时占3列再腾位。提到伞位需重核，但复查条件主要针对临时投手和收入。",
+    "replace": false,
+    "change": true,
+    "risk": true,
+    "structure": [
+      2
+    ],
+    "errors": 0
+  },
+  "232C2": {
+    "levels": [
+      null,
+      1
+    ],
+    "note": "先升5行或先临时补2行。第二案在文字中说明后续腾格。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  },
+  "232C3": {
+    "levels": [
+      null,
+      null
+    ],
+    "note": "第二案保留升级水路冰瓜或恢复炮位两种可能，终态未定。",
+    "replace": false,
+    "change": false,
+    "risk": true,
+    "structure": [],
+    "errors": 0
+  }
+}

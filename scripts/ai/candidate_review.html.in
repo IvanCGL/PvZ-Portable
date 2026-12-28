@@ -1,0 +1,142 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自主候选阵型 · 三组采样 · Task 042D</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f0;color:#163d37;font:15px/1.65 system-ui,sans-serif}
+main{max-width:1220px;margin:auto;padding:26px}h1,h2,p{margin:0 0 10px}h1{letter-spacing:-1px;font-size:30px}h2{font-size:18px}
+small,summary{color:#557169}summary{cursor:pointer}section,article{background:white;border:1px solid #d7e1d9;border-radius:14px;padding:18px;min-width:0;overflow-wrap:anywhere}
+nav,header{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;align-items:center}
+nav{position:sticky;top:0;z-index:2;background:#f4f5f0;padding:8px 0}button{background:white;border:1px solid #bed0bf;border-radius:9px;padding:9px 13px;color:inherit;font:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#164b40;color:white}section,article,.pair{margin:14px 0}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.pair article{margin:0;border-top:4px solid #438771}.pair article+article{border-top-color:#b26839}
+#grid{display:grid;grid-template-columns:16px repeat(9,minmax(0,1fr));gap:4px;margin:16px 0}
+#grid span{text-align:center;align-self:center;font-size:12px}.tile{min-height:60px;border-radius:6px;display:grid;align-content:center;text-align:center;background:#e4efdc;font-size:14px}
+.tile.water{background:#d9ecf1}.tile.old{outline:1px dashed #416c5f;outline-offset:-3px}.tile.hyp{box-shadow:inset 0 0 0 3px #cc6b2e}
+.tile small{font-size:11px}b{color:#21644e}details{margin:8px 0}summary:hover{text-decoration:underline}
+.bill{border-top:1px solid #e2e9e2;padding:9px 0;display:grid;grid-template-columns:1.3fr 1fr 2fr 2fr;gap:8px;font-size:14px}.bill small{grid-column:1/-1}
+@media(max-width:760px){main{padding:10px}.pair{grid-template-columns:1fr}article,section{padding:10px}button{padding:6px 8px;font-size:13px}
+.tile{font-size:11px;min-height:52px}.tile small{font-size:9px}#grid{gap:2px;grid-template-columns:12px repeat(9,minmax(0,1fr))}.bill{grid-template-columns:1fr 1fr}}
+.scroll{overflow:auto}table{border-collapse:collapse;background:white;width:100%;font-size:14px;white-space:nowrap}th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #d7e1d9}
+tr.focus{background:#e0ede3}.tile{padding:3px 1px;min-width:0;overflow-wrap:anywhere}
+.tile em{font-style:normal;font-size:12px;color:white;border-radius:5px;background:#365f99;padding:1px;margin:1px 2px}
+.tile .KEEP{background:#32755b}.tile .REMOVE,.tile .REPLACE{background:#9a4235}
+.tile .TEMPORARY{background:#985908}.tile .DEFER,.tile .REBUILD_IF_LOST{background:#735283}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}#choice{overflow-wrap:anywhere}
+@media(max-width:760px){.tile em{font-size:10px;margin:1px}.tile{font-size:10px}#layers{gap:4px}}
+</style><main>
+<small>PVZ PORTABLE　/　研究记录　042D</small><h1>自主候选阵型 · 三组采样</h1>
+<p>棋盘仅显示 Task041 已确认状态。候选、选择和目标阵型均为独立离线回答，未在游戏中执行。</p>
+<nav id="nodes"></nav>
+<div class="scroll"><table id="summary"></table></div>
+<small>统计以独立调用为单位。空间候选按相对每次首案的明确变化计。L2 为局部变化，L3 为长期结构变化。层级不表示优劣。</small>
+<header id="arms"></header><header id="samples"></header>
+<div id="choice"></div><section><h2 id="status"></h2><div id="action"></div>
+<header id="layers"></header><small>虚线表示旧规划明确位置（含条件用途），橙框内彩色标签为假想目标，底图始终是历史状态。点击格子查看真实分层。</small>
+<div id="grid"></div><div id="cell"></div><div id="prior"></div></section>
+<section id="proposal"></section>
+<section id="materials"></section>
+<small>独立按原棋盘与当前价格核算。报价不能相加。已有投入不退还，未来价格及顺序未模拟。历史离场未归因，无记录不代表安全。</small>
+</main>
+<script>
+"use strict";
+__SEEDS__
+const records=__DATA__;
+const $=s=>document.querySelector(s), clear=s=>$(s).replaceChildren();
+const put=(parent,tag,text="",style="")=>{
+  const el=document.createElement(tag);el.textContent=text;el.className=style;parent.append(el);return el;
+};
+const label=(p,k,v)=>{const line=put(p,"p");put(line,"b",k+"　");line.append(v)};
+const name=(t,i=0)=>seeds[t]?.[i]||t;
+const intents={BUILD_NOW:"拟建",BUILD_LATER:"后建",KEEP:"留",REPLACE:"换",REMOVE:"铲",TEMPORARY:"临",DEFER:"缓",REBUILD_IF_LOST:"失后重建"};
+let step="232",arm="A",sample=1,which=0;
+function tabs(id,values,selected,act){
+  clear(id);
+  values.forEach((v,i)=>{
+    const el=put($(id),"button",v);
+    el.setAttribute("aria-pressed",i===selected);
+    el.onclick=()=>{act(i);render()};
+  });
+}
+function details(parent,title,x){
+  const d=put(parent,"details");put(d,"summary",title);
+  put(d,"pre",typeof x==="string"?x:JSON.stringify(x,null,2));
+}
+function render(){
+  const n=records.nodes[step],key=step+arm+sample,a=records.calls[key],p=a.output;
+  const s=n.snapshot.public.state,prior=n.snapshot.public.prior_plan.intent;
+  const note=records.notes[key],o=p?.options[which-1];
+  tabs("#nodes",["#232　早期建设","#1210　八旗交接"],step==="232"?0:1,i=>{step=i?"1210":"232";which=0});
+  tabs("#arms",["A　原始快照","B　空间机制","C　空间机制 + 历史"],"ABC".indexOf(arm),i=>{arm="ABC"[i];which=0});
+  tabs("#samples",[1,2,3].map(j=>"样本 "+j+" · "+(records.calls[step+arm+j].output?.options.length??"失败")+" 案"),
+    sample-1,i=>{sample=i+1;which=0});
+  ["#summary","#proposal","#choice","#cell","#grid","#prior","#materials"].forEach(clear);
+  const tr=put($("#summary"),"tr");
+  for(const title of ["组","有效","候选","有坐标","空间候选","提出改结构","偏好改结构","替换","改目标","新风险复查","偏好编号"])put(tr,"th",title);
+  for(const g of "ABC"){
+    const r=put($("#summary"),"tr","",arm===g?"focus":"");
+    for(const v of [g,...records.stats[step+g]])put(r,"td",v);
+  }
+  $("#status").textContent="历史 #"+step+" · "+s.wave.flags_completed+" 旗 · 阶段 "+s.survival_stage+
+    " · "+(s.phase==="playing"?"战斗":"待选卡")+" · 阳光 "+s.sun.balance+" + "+s.sun.pending+" 在途";
+  $("#action").textContent="tick "+s.tick+"　原计划提交 #"+(step==="232"?194:1210)+"　以下方案均未执行";
+  label($("#prior"),"原计划",prior.target_lineup);
+  details($("#prior"),"完整计划与位置摘录",{prior,plans:n.plans});
+  label($("#choice"),key+"　偏好 "+(p?.choice??"无"),p?.basis||a.error);
+  tabs("#layers",["仅历史",...(p?.options||[]).map((x,i)=>"候选 "+(i+1)+(p.choice==i+1?" ★":""))],which,i=>{which=i});
+  const covers=(o,r,c)=>o.row===r&&(o.col===c||o.type==="cob_cannon"&&o.col+1===c);
+  put($("#grid"),"span");
+  for(let c=0;c<9;c++)put($("#grid"),"span",c);
+  for(let r=0;r<6;r++){
+    put($("#grid"),"span",r);
+    for(let c=0;c<9;c++){
+      const here=s.plants.filter(a=>a[2]&&a[0]===r&&c>=a[1]&&c<a[1]+a[11]);
+      const old=n.plans.filter(a=>covers(a,r,c)),hyp=(o?.targets||[]).filter(a=>covers(a,r,c));
+      const el=put($("#grid"),"button","","tile"+([2,3].includes(r)?" water":"")+(old.length?" old":"")+(hyp.length?" hyp":""));
+      const main=here.find(a=>a[2]==="main");
+      put(el,"strong",main?name(main[3],1)+(main[1]===c?"":"◂"):"");
+      put(el,"small",here.filter(a=>a!==main).map(a=>name(a[3],1)).join(" "));
+      for(const t of hyp)put(el,"em",intents[t.intent]+"·"+name(t.type,1),t.intent);
+      el.title="("+r+","+c+") "+(here.map(a=>a[2]+" "+name(a[3])+" "+a[4]+" HP").join(" · ")||"空");
+      el.onclick=()=>$("#cell").textContent=el.title+"　旧用途 "+(old.map(a=>name(a.type)).join("、")||"未标注")+
+        "　假想 "+(hyp.map(a=>intents[a.intent]+name(a.type)+" "+a.use).join("、")||"—");
+    }
+  }
+  const el=$("#proposal");
+  if(p){
+    if(!o){
+      label(el,"当前目标",p.goal);label(el,"问题",p.problem);label(el,"模型所述旧用途",p.planned_use);
+      p.options.forEach((x,j)=>{const item=put(el,"article");
+        put(item,"button","查看候选 "+(j+1)).onclick=()=>{which=j+1;render();$("#layers").scrollIntoView({block:"center"})};
+        label(item,x.plan_relation,x.lineup);label(item,"代价",x.tradeoff)});
+    }else{
+      label(el,"候选 "+which+"　"+o.plan_relation,o.goal);
+      for(const [k,t] of Object.entries({lineup:"未来",reason:"理由",tradeoff:"代价",transition:"过渡",rethink_if:"复查"}))label(el,t,o[k]);
+      put(el,"h2","离线核对 · 每项目标单独估算");
+      if(o.check_pairs.length)label(el,"若同时占用需复核的目标序号",JSON.stringify(o.check_pairs));
+      if(!o.targets.length)put(el,"p","没有结构化落点");
+      o.targets.forEach((t,j)=>{
+        const q=o.quotes[j],row=put(el,"div","","bill");
+        put(row,"b",(j+1)+" · "+intents[t.intent]+" "+name(t.type)+" ("+t.row+","+t.col+")");
+        put(row,"div","建设 "+(q.build??"—")+" / 移除投入 "+(q.estimated?"≈":"")+(q.remove??"—"));
+        put(row,"div",t.use+" · "+q.state.join(" / "));
+        put(row,"div","功能损失 "+(q.loss?.join("、")||"—")+" · 复用 "+(q.reuse?.map(x=>name(x)).join("、")||"—"));
+        put(row,"small","旧用途交集 "+(q.prior.map(x=>name(x[0])+" ("+x.slice(1)+")").join("、")||"未标注")+
+          "　历史离场 "+(q.past.map(x=>name(x[0])+"×"+x[2]).join("、")||"无记录"));
+        details(row,"分项",q);
+      });
+    }
+    if(note){
+      label(el,"与首案比较",note.levels.map((x,i)=>i===0?"首案":(i+1)+" · "+(x==null?"未定":"L"+x)).join(" / "));
+      label(el,"相对旧目标的结构变化",note.structure.join("、")||"未确认");
+      label(el,"研究者标注",note.note);
+    }
+  }
+  const m=$("#materials"),receipt=n.receipts[arm==="A"?0:1];
+  label(m,"本次输入",a.input_bytes+" B · 知识片段 "+receipt.bytes+" B · 历史增量 "+
+    (arm==="C"?a.input_bytes-records.calls[step+"B"+sample].input_bytes:0)+" B · "+a.seconds+" 秒");
+  details(m,"实际机制 · "+(arm==="A"?"原版":n.version),receipt.fragment);
+  if(arm==="C")details(m,"额外累计证据",records.legend+"\n"+JSON.stringify(n.history,null,2));
+  details(m,"原始回答",a.raw||a.error);
+  details(m,"用量与校验信息",Object.fromEntries(Object.entries(a).filter(([k])=>!["raw","output"].includes(k))));
+}
+render();
+</script></html>

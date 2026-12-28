@@ -118,7 +118,7 @@ def load_nodes():
     return nodes, run
 
 
-def quotes(i, prior, options, run, inputs):
+def public_prefix(i, run):
     keys = ("tick", "revision", "stage", "phase", "slots", "prices", "sun", "plants", "plant_state",
             "features", "residues", "held", "detached", "plant_action")
     frames = []
@@ -130,6 +130,11 @@ def quotes(i, prior, options, run, inputs):
     prefix = dict(sha256=run["sha256"], terrain=run["terrain"], frames=frames,
                   shovels=[dict(after_frame=d["after_frame"], event=d["event"])
                            for d in run["shovels"] if d["after_frame"] <= i])
+    return prefix
+
+
+def quotes(i, prior, options, run, inputs):
+    prefix = public_prefix(i, run)
     check(inputs["sha256"] == run["sha256"], "offers mismatch")
     payload = dict(run=prefix, at=i, inputs=dict(inputs, offers=inputs["offers"][:i+1]),
                    plans=reservations(i, prior), options=options)
