@@ -200,12 +200,15 @@
       null,
       1
     ],
-    "note": "先升5行或先临时补2行。第二案在文字中说明后续腾格。",
+    "note": "先升5行或先临时补2行。第二案在文字中说明后续腾格。 勘误：首案5行溅射不能直接波及水路。targets 写0行优先，transition 与 reason 写5行优先，另计内部矛盾。",
     "replace": false,
     "change": false,
     "risk": true,
     "structure": [],
-    "errors": 0
+    "errors": 1,
+    "inconsistent": [
+      1
+    ]
   },
   "232C3": {
     "levels": [

@@ -58,7 +58,7 @@ class LLMAgent:
     name = "llm"
 
     def __init__(self, backend: Backend, max_calls=90, max_retries=1, *, planning=False, variant="baseline",
-                 stage_planning=False, formation=None, decision_journal=False):
+                 stage_planning=False, formation=None, decision_journal=False, spatial_history=False, melon_range=False):
         if type(max_calls) is not int or max_calls < 1:
             raise ValueError("max_calls must be a positive integer")
         if type(max_retries) is not int or not 0 <= max_retries <= 2:
@@ -83,6 +83,14 @@ class LLMAgent:
             if not stage_planning:
                 raise ValueError("journal requires stage planning")
             self.config["journal"] = dict(journal_config)
+        if spatial_history or melon_range:
+            from spatial_history import VERSION, RANGE
+            if not stage_planning:
+                raise ValueError("Public evidence requires staged play")
+            if spatial_history:
+                self.config["spatial_history"] = VERSION
+            if melon_range:
+                self.config["melon_range"] = RANGE
         self.formation = formation
         if formation is not None:
             if not stage_planning:
@@ -91,6 +99,10 @@ class LLMAgent:
         self.reset(1)
 
     def reset(self, episode_index):
+        self.history = None
+        if "spatial_history" in self.config:
+            from spatial_history import History
+            self.history = History()
         self._last_events = ()
         self._previous = self._mechanics_pending = None
         self.calls = 0
@@ -119,7 +131,9 @@ class LLMAgent:
                 if resolution:
                     self._previous = self._mechanics_pending, resolution["committed"]
                 self._mechanics_pending = None
-            if resolution and pending:
+            if resolution and pending and self.history:
+                self.history.confirm(pending[0],step)
+            if resolution and pending and self.formation:
                 self.formation.confirm(*pending, step)
             return resolution
         if self._pending is None:
@@ -148,6 +162,9 @@ class LLMAgent:
                                  memory=memory.context() if memory else None,
                                  formation=self.formation,
                                  experience=self.config.get("action_experience", {}).get("text"))
+            if self.history or "melon_range" in self.config:
+                from spatial_history import augment
+                inputs = augment(inputs,self.config,observation,self.history)
             if "journal" in self.config:
                 from journal_contract import attach
                 inputs = attach(inputs)
@@ -177,7 +194,7 @@ class LLMAgent:
                 record["plan_proposed"] = proposal
                 if memory:
                     memory.propose(observation, self.calls, proposal)
-                    if self.formation:
+                    if self.formation or self.history:
                         self._review_pending = (observation, decision.action)
                 else:
                     self._pending = proposal

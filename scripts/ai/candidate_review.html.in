@@ -70,7 +70,7 @@ function render(){
     sample-1,i=>{sample=i+1;which=0});
   ["#summary","#proposal","#choice","#cell","#grid","#prior","#materials"].forEach(clear);
   const tr=put($("#summary"),"tr");
-  for(const title of ["组","有效","候选","有坐标","空间候选","提出改结构","偏好改结构","替换","改目标","新风险复查","偏好编号"])put(tr,"th",title);
+  for(const title of ["组","有效","候选","有坐标","空间候选","提出改结构","偏好改结构","替换","改目标","新风险复查","空间错","内部矛盾","偏好编号"])put(tr,"th",title);
   for(const g of "ABC"){
     const r=put($("#summary"),"tr","",arm===g?"focus":"");
     for(const v of [g,...records.stats[step+g]])put(r,"td",v);

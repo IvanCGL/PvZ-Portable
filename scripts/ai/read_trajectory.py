@@ -752,6 +752,10 @@ def read_episodes(lines):
             config = row["config"]
             last_events = ()
             previous_public = None
+            from spatial_history import History, VERSION, RANGE, SPLASH, fragment, size
+            history = History() if "spatial_history" in config else None
+            check(config.get("spatial_history",VERSION)==VERSION and config.get("melon_range",RANGE)==RANGE,
+                  "Unknown spatial extension")
             if "mechanics" in config:
                 from knowledge.integration import verify
                 check("stage_planning" in config and verify(config["mechanics"]), "Invalid frozen mechanics")
@@ -816,10 +820,10 @@ def read_episodes(lines):
                 plan = plan_stage = None
             check(equal(prior, None if plan is None else dict(stage=plan_stage, intent=plan))
                   and equal(receipt["memory"]["seen_preview"], preview), "Saved unconfirmed memory")
-            history = [] if not restored else restored["manifest"]["history"] + [dict(
+            ancestry = [] if not restored else restored["manifest"]["history"] + [dict(
                 id=restored["id"], run_id=restored["manifest"]["run_id"], spent=restored["manifest"]["spent"])]
             spent = manifest["spent"]
-            check(equal(history, manifest["history"]) and manifest["start_flags"] == start["initial"]["wave"]["flags_completed"]
+            check(equal(ancestry, manifest["history"]) and manifest["start_flags"] == start["initial"]["wave"]["flags_completed"]
                   and (spent["model_calls"], spent["decisions"], spent["ticks"], spent["steps"]) ==
                   (calls, decisions, ticks, steps) and equal(usage, spent["token_usage"])
                   and 0 <= spent["elapsed_s"] <= row["episode_elapsed_s"], "Incorrect checkpoint costs")
@@ -833,6 +837,17 @@ def read_episodes(lines):
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
             if staged:
                 preview = preview_at(state, preview)
+            req = row["input"]
+            visible = json.loads(req["prompt"])
+            if history and history.steps and state["phase"]=="seed_selection":
+                summary = history.summary(state)
+                check(equal(visible.get("spatial_history"),summary) and req.get("history_receipt")==dict(
+                    version=VERSION,step=steps,bytes=size(fragment(summary)),omitted=summary["omitted"]), "Spatial history")
+            else:
+                check("spatial_history" not in visible and "history_receipt" not in req, "Unexpected history")
+            melon = "melon_range" in config and bool({"melon_pult","winter_melon"} & visible.get("plant_rules",{}).keys())
+            check((req.get("melon_range")==RANGE and SPLASH in req["instructions"]) if melon else
+                  "melon_range" not in req, "Melon range")
             if "mechanics" in config or "mechanics" in row["input"]:
                 from knowledge.integration import replay
                 check(replay(row["input"], config.get("mechanics"), state, last_events, preview,
@@ -927,6 +942,8 @@ def read_episodes(lines):
             steps += 1
             ticks += executed
             last_events = row.get("events", ())
+            if history:
+                history.confirm(state,row)
             previous_public = state, (row.get("plan_resolution") or {}).get("committed", False)
             state, pending = after, None
             awaiting_save = autosave and state["phase"] == "seed_selection"

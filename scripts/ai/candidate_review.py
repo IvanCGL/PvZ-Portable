@@ -129,7 +129,7 @@ def summarize(data,notes):
                  spatial=sum(x in (2,3) for x in levels),structure=int(bool(n["structure"])),
                  chosen_structure=int(choice is not None and choice+1 in n["structure"]),chosen_spatial=int(selected in (2,3)),
                  replace=int(n["replace"]),change=int(n["change"]),risk=int(n["risk"]),
-                 errors=n["errors"], unknown=sum(any(q["build"] is None for q in o["quotes"])
+                 errors=n["errors"], inconsistent=len(n.get("inconsistent",[])), unknown=sum(any(q["build"] is None for q in o["quotes"])
                                                 for o in p["options"]),
                  replan=int(any(o["plan_relation"]=="REPLAN" for o in p["options"])),
                  **{"pref_"+p["choice"]:1})
@@ -139,7 +139,7 @@ def summarize(data,notes):
 def render(data,notes,groups):
     template = (HERE/"pool_review.html.in").read_text()
     seeds = template[template.index("const seeds = "):template.index("const enemyNames=")]
-    fields = "valid options coordinates spatial structure chosen_structure replace change risk".split()
+    fields = "valid options coordinates spatial structure chosen_structure replace change risk errors inconsistent".split()
     stats = {g:[*(c[k] for k in fields), " / ".join(
         data["calls"][g+str(i)].get("output",{}).get("choice","—") for i in range(1,4))]
         for g,c in groups.items()}

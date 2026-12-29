@@ -44,6 +44,8 @@ def main():
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
     parser.add_argument("--observer", type=Path, help="Separate new native evidence JSONL under logs/")
     parser.add_argument("--decision-journal", action="store_true", help="Request optional plan declarations in staged trajectories")
+    parser.add_argument("--spatial-history", action="store_true", help="Confirmed public losses at repicks")
+    parser.add_argument("--melon-range", action="store_true", help="Pool melon splash limits when relevant")
     parser.add_argument("--spatial-knowledge", action="store_true", help="Reserve strategic facts within decision mechanics budget")
     parser.add_argument("--mechanics-version", choices=("legacy", "decision"), default="legacy")
     parser.add_argument("--mechanics", nargs="?", const=1600, type=int, metavar="BYTES",
@@ -86,6 +88,8 @@ def main():
         except OSError as error:
             print(f"Observer disabled: {error}", file=sys.stderr)
             args.observer = None
+    if (args.spatial_history or args.melon_range) and not (args.stage_plan and args.trajectory):
+        parser.error("Spatial history and melon range require staged trajectories")
     if args.decision_journal and not (args.stage_plan and args.trajectory):
         parser.error("--decision-journal requires --stage-plan and --trajectory")
     if args.spatial_knowledge and not (args.mechanics and args.mechanics_version == "decision"):
@@ -137,7 +141,8 @@ def main():
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
                                stage_planning=args.stage_plan, mechanics=args.mechanics,
                                mechanics_version=args.mechanics_version, decision_journal=args.decision_journal,
-                               spatial_knowledge=args.spatial_knowledge,
+                               spatial_knowledge=args.spatial_knowledge, spatial_history=args.spatial_history,
+                               melon_range=args.melon_range,
                                formation=FormationReview(make_profile()) if args.formation_review else None,
                                experience_path=args.experience[0] if args.experience else None)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],

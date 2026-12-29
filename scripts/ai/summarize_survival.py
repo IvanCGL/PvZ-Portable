@@ -183,6 +183,8 @@ def summarize(path, details=False):
         stage = stage_start(obs)
         stages.append(stage)
         before = None
+        from spatial_history import History, augment
+        history = History() if "spatial_history" in config else None
         last_events, previous = (), None
         for row in map(json.loads, stream):
             if row["kind"] == "checkpoint_saved":
@@ -205,6 +207,7 @@ def summarize(path, details=False):
                 expected = build_input(obs, row["legal_actions"], config["max_calls"] - row["call"] + 1,
                                        memory=context, formation=formation,
                                        experience=config.get("action_experience", {}).get("text"))
+                expected = augment(expected,config,obs,history)
                 if "journal" in config:
                     from journal_contract import attach
                     expected = attach(expected)
@@ -249,6 +252,8 @@ def summarize(path, details=False):
                         off_deck.update({p["type"] for p in obs["plants"]
                                          if p["id"] in offered and p["type"] not in bank})
             elif row["kind"] == "transition":
+                if history:
+                    history.confirm(obs,row)
                 if "mechanics" in config:
                     last_events = row["events"]
                     previous = obs, row["plan_resolution"]["committed"]

@@ -56,3 +56,11 @@ sites 由模型在提交计划时选填至多八个要保留或预留的 {type,r
 knowledge.spatial.configure 使用已有规则值、Strategic 池内升起短版及已核实的效果或 facet，生成冻结短版并计入 digest。行集合和红眼门槛取自 spawn.rows、spawn.giant，结合 movement.throw、movement.imp、movement.digger 及 Board、Zombie 选行分支。枚举和摘要仍需在源码变化时人工复核。timing.cob 和 attack.ball 仅采用已确认部分。见报告的源位置和验证表。
 
 初次和阶段选卡优先装入 spawn.rows、spawn.pool、timing.cob，行摘要已覆盖巨人时抑制重复。其他规则仍按原触发条件参与预算竞争，部分使用短版。普通战斗和复盘分析不触发该分支。显式重大规划用 `knowledge.spatial.planning_input(inputs, profile)` 替换原 decision 回执片段，要求原始有回执的公开输入和启用空间的冻结 profile。此函数只组装数据，不调用后端。不会从模型将来会不会修改计划倒推触发。极小预算仍可能遗漏，检查 receipt.omitted 和 omitted_budget。不同摘要可能省略细节，不能用规则预测本局敌人或代替 Task042 的位置先验和真实战损证据。
+
+## 正式轨迹的两个可选输入扩展
+
+`--melon-range` 启用 pool-melon-v1。仅在 plant_rules 含普通或冰西瓜时提供一条基础能力说明。依据 Projectile.cpp 的 IsSplashDamage、IsZombieHitBySplash 和 DoSplashDamage，以及 attack.winter 的 confirmed 部分。适用普通白天泳池，落点行差绝对值最多 1，横向框重叠值须非负，另需伤害类别适用，寒冷受状态与免疫限制。Boss 特判不在此模式。原知识条目仍为 partial。基础能力说明单独计量，不改变 1600 B 动态知识预算。
+
+`--spatial-history` 启用 public-loss-v1。每局 reset 从空统计起步（恢复段也仅计算本段）。首次选卡与普通行动省略。其他选卡在收到模型回答前，从第 1 步至当前已确认步增量汇总，包含全部格从区间起点估计的占用 tick。按种类及完整占格汇总独立离场，保留总数、最近四次的阶段/确认步与压扁或其他离场，另记可见降血区间数和 HP。区分未占层、抓取和压扁，排除主动铲除、升级消耗及变形/一次性类别的离场。不会从未见损失推断安全。
+
+按离场数降序、最近离场降序、种名与位置字典序处理。整个附加 JSON 成员最多 3072 UTF-8 字节，超出即停，omitted 为剩余分组数。history_receipt 位于轨迹元数据，实际内容见 prompt.spatial_history。read_trajectory 在每步确认后重建，并在每次调用核对。summarize_survival 还会重建完整输入。两项均需阶段规划及轨迹，默认关闭。独立兼容性工具 probe_spatial.py 默认仅生成本地输入，不能将兼容性答复当成实战行动。

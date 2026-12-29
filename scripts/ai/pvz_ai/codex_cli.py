@@ -522,7 +522,8 @@ class CodexAgent(LLMAgent):
     """Use the existing no-retry policy and attach one sanitized CLI trace per decision."""
 
     def __init__(self, max_calls, *, stage_planning=False, experience_path=None, formation=None, mechanics=None,
-                 mechanics_version="legacy", decision_journal=False, spatial_knowledge=False):
+                 mechanics_version="legacy", decision_journal=False, spatial_knowledge=False,
+                 spatial_history=False, melon_range=False):
         if spatial_knowledge and (not mechanics or mechanics_version != "decision"):
             raise ValueError("spatial knowledge requires decision mechanics")
         if decision_journal and not stage_planning:
@@ -536,7 +537,7 @@ class CodexAgent(LLMAgent):
         # A failed preflight must precede Environment.start and all episode accounting.
         backend = CodexCLI(timeout_seconds=90, on_trace=self._capture).preflight()
         super().__init__(backend, max_calls, max_retries=0, stage_planning=stage_planning, formation=formation,
-                         decision_journal=decision_journal)
+                         decision_journal=decision_journal, spatial_history=spatial_history, melon_range=melon_range)
         if mechanics is not None:
             self.config["mechanics"] = profile
         if experience is not None:
