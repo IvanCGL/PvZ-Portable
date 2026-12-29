@@ -805,6 +805,8 @@ def read_episodes(lines, *, through=None):
             if row.get("agent_memory"):
                 from agent_memory import replay_state
                 history, last_events, previous_public = replay_state(row, formation)
+                if strategy:
+                    strategy = StrategyMemory.restore(row["agent_memory"]["data"],state)
             proposal = None
             usage = {}
             calls = retries = attempt = 0

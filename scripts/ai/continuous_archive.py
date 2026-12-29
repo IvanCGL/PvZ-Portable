@@ -10,11 +10,18 @@ from strategy_memory import StrategyMemory
 from spatial_history import History
 
 
-def archive(path):
+def archive(path, *, start=None, by_source=None):
     state = StrategyMemory()
     history = History()
     reviews, ledger, waits = [], [], []
-    income = Counter()
+    income = Counter(by_source)
+    if start:
+        data = start["agent_memory"]["data"]
+        state = StrategyMemory.restore(data,start["initial"])
+        history = History.restore(data["history"],start["initial"])
+    offset = history.steps
+    departed = len(history.departures)
+    removed = len(state.ledger.removed) if state.ledger else 0
     interval = None
     for m,d,t in steps(path):
         i = t["index"]
@@ -54,9 +61,13 @@ def archive(path):
         if a["type"]=="plant":
             packet = o["seed_packets"][a["slot"]]
             item.update(seed=packet["imitates"] or packet["seed"],row=a["row"],col=a["col"])
+        if start:
+            item["global_step"] = i + offset
+            if trigger:
+                reviews[-1]["global_step"] = i + offset
         ledger.append(item)
-    return dict(reviews=reviews, waits=waits, ledger=ledger, departures=history.departures,
-                removed=state.ledger.removed if state.ledger else [])
+    return dict(reviews=reviews, waits=waits, ledger=ledger, departures=history.departures[departed:],
+                removed=state.ledger.removed[removed:] if state.ledger else [])
 
 
 def verify(path):

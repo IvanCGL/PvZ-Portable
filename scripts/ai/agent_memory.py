@@ -103,6 +103,8 @@ def replay_state(start, formation):
 
 
 def install(agent, obs, receipt, path, mode):
+    if agent.config.get("continuous_strategy"):
+        require(mode != "game-only" and path.exists(), "Continuous strategy needs full memory")
     if mode == "game-only" or not path.exists() and mode == "auto":
         return dict(memory_status="GAME_ONLY")
     require(path.is_file() and not path.is_symlink(), "Missing agent memory. Migrate the parent prefix first")
@@ -110,10 +112,13 @@ def install(agent, obs, receipt, path, mode):
     require("data" in envelope and "sha256" in envelope, "Legacy sidecar: rebuild from parent trajectory")
     require(agent.config.get("spatial_history") == VERSION, "Agent memory requires spatial history")
     agent.history, agent._last_events, agent._previous = unpack(envelope, receipt, obs, agent.formation)
+    if agent.config.get("continuous_strategy"):
+        from strategy_memory import StrategyMemory
+        agent.strategy = StrategyMemory.restore(envelope["data"], obs)
     return dict(agent_memory=envelope, memory_status="REBUILT" if envelope["data"].get("rebuilt") else "FULL")
 
 
-def build(path, receipt, *, live=None):
+def build(path, receipt, *, live=None, include_runtime=False):
     """Consume only a single branch up to this receipt. No later output is parsed."""
     from decision_journal import index
     from read_trajectory import read_episodes
@@ -144,7 +149,8 @@ def build(path, receipt, *, live=None):
                 config, obs = row["config"], row["initial"]
                 if config.get("continuous_strategy"):
                     from strategy_memory import StrategyMemory
-                    strategy = StrategyMemory()
+                    strategy = (StrategyMemory.restore(row["agent_memory"]["data"], obs)
+                                if row.get("agent_memory") else StrategyMemory())
                 formation = FormationReview(config["formation_review"]) if "formation_review" in config else None
                 if row.get("agent_memory"):
                     history, _, _ = replay_state(row, formation)
@@ -190,6 +196,8 @@ def build(path, receipt, *, live=None):
                               history=config.get("spatial_history"), journal=config.get("journal")))
     if strategy:
         data["strategy"] = strategy.export()
+        if include_runtime or config.get("continuous_runtime"):
+            data["strategy_runtime"] = strategy.runtime()
     envelope = json.loads(canonical(seal(data)))
     check_memory(envelope, receipt, obs)
     return envelope

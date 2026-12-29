@@ -109,3 +109,58 @@ class StrategyMemory:
         return dict(format=VERSION, memory=self.memory, rule=self.rule, hit=self.hit, ids=self.ids,
                     fired=sorted(self.fired), elapsed=self.elapsed, last=self.last, reviews=self.reviews,
                     ledger=self.ledger.snapshot())
+
+    def runtime(self):
+        """Private companion to export(). These events never enter a prompt."""
+        ledger = self.ledger
+        return dict(rows=ledger.rows, stage_start=ledger.stage_start, assets=ledger.assets,
+                    removed=ledger.removed)
+
+    @classmethod
+    def restore(cls, data, obs):
+        from collections import Counter
+        from pvz_ai.checkpoints import remap, require
+
+        old = data["boundary"]["episode_id"]
+        new = obs["episode_id"]
+        x = data["strategy"]
+        runtime = data.get("strategy_runtime")
+        require(x["format"] == VERSION and runtime, "Rebuild continuous strategy from parent first")
+        s = cls()
+        s.memory = x["memory"]
+        s.version = s.memory["version"]
+        s.elapsed, s.last, s.reviews = x["elapsed"], x["last"], x["reviews"]
+        require(0 <= s.last <= s.elapsed <= obs["tick"] and 0 <= s.reviews <= 3
+                and 0 < s.version <= s.memory["step"] <= obs["revision"]
+                and s.memory.get("newer_plan_step",0) <= obs["revision"], "Invalid strategy boundary")
+
+        def rule(text):
+            if text and text.startswith("gone:"):
+                return "gone:"+remap(text[5:],old,new)
+            return text
+
+        s.rule = rule(x["rule"])
+        s.ids = remap(x["ids"],old,new)
+        s.fired = set(map(rule,x["fired"]))
+        if x["hit"]:
+            s.hit = dict(x["hit"],rule=rule(x["hit"]["rule"]),
+                         evidence=remap(x["hit"]["evidence"],old,new))
+            require(s.hit["tick"] <= obs["tick"] and s.hit["rule"] in s.fired, "Invalid watch")
+        ledger = s.ledger = ResourceLedger(obs)
+        snap = x["ledger"]
+        ledger.rows = [tuple(row) for row in runtime["rows"]]
+        ledger.stage_start = runtime["stage_start"]
+        cursor = obs["tick"] - snap["total"]["ticks"]
+        require(len(ledger.rows)==obs["revision"], "Missing ledger prefix")
+        for start, end, playing, got, paid in ledger.rows:
+            require(cursor == start and end >= start and type(playing) is bool
+                    and got >= 0 and paid >= 0, "Invalid ledger event")
+            cursor = end
+        require(cursor == obs["tick"], "Ledger ends outside checkpoint")
+        ledger.assets = {remap(k,old,new):v for k,v in runtime["assets"].items()}
+        ledger.removed = list(runtime["removed"])
+        ledger.buckets, ledger.stage_buckets = Counter(snap["categories"]), Counter(snap["stage_categories"])
+        ledger.peak, ledger.peak_equivalent = snap["peak"], snap["peak_equivalent"]
+        ledger.adjustment = snap["cash_adjustment"]
+        require(compact(ledger.snapshot())==compact(snap), "Ledger windows differ from checkpoint")
+        return s

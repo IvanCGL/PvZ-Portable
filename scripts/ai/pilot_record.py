@@ -45,11 +45,11 @@ def payment(o, action, transition):
     return picked, cost
 
 
-def project(path):
+def project(path, *, history=None):
     data = dict(legend="""泳池无尽。行列从0起，100 tick/秒，金额为余额加在途。各段从选卡到下次选卡前或记录终点。
 waves按行动前已生成波数分组，每项为[波,首步,末步,起始tick,结束tick,拾取额,支出,末额,六行最靠左敌人身体中心列,等待次数,收取次数,逐槽在等待或收取前有合法种植位置的次数]。只计公开决策端点有本体血的敌人，null为未见。不能推断逐帧命中或等待期间始终可种。
 actions列出全部建设、铲除和炮操作。每项为[步,tick,行动前金额,动作,植物,行,列,成本,行动后金额,行动前六行最靠左敌人]，开炮附事件。changes为已确认计划版本及结构化声明，省略单独的FOLLOW字符串。departures为公开确认的非一次性实体消失或压扁，排除升级消耗、变身和主动铲除，不推断攻击者。board每项为[行,列,植物,hp,宽,工作中]。""", stages=[])
-    history = History()
+    history = history or History()
     stage = None
     for m, decision, tr in steps(path):
         i = tr["index"]
@@ -116,10 +116,10 @@ def public_record(path):
     return data
 
 
-def stage_stats(path, limit=2):
+def stage_stats(path, limit=2, *, history=None):
     """Account for confirmed payments once. No inferred roles, kill credit or refunds."""
     stage = None
-    history = History()
+    history = history or History()
     groups = []
     for _, d, tr in steps(path):
         a, o, n = d["action"], d["before"], tr["observation"]

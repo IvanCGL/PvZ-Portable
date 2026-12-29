@@ -11,8 +11,8 @@ from pvz_ai.protocol import ENDLESS
 from strategy_memory import VERSION
 
 
-def make_agent():
-    agent = CodexAgent(1200, stage_planning=True, mechanics=1600, mechanics_version="decision",
+def make_agent(max_calls=1200):
+    agent = CodexAgent(max_calls, stage_planning=True, mechanics=1600, mechanics_version="decision",
                        formation=FormationReview(profile()), decision_journal=True,
                        spatial_knowledge=True, spatial_history=True, melon_range=True)
     agent.config["continuous_strategy"] = VERSION
