@@ -382,6 +382,10 @@ const journalFilters={
   "客观空间冲突":e=>e.conflicts?.length,
   "尚未解决":e=>run.journal.deviations.some(d=>d.start===e.step&&!d.end),
   "重新评估":e=>e.trigger!=null||e.review!=null||e.changed?.includes("rethink_if"),
+  "阶段选卡":e=>e.actual?.type==="select_seeds",
+  "主动铲除":e=>e.actual?.type==="shovel",
+  "植物离场":e=>e.departures?.length,
+  "玉米炮建设或离场":e=>e.site?.[0]==="cob_cannon"||e.departures?.some(p=>p[0]==="cob_cannon"),
   "未执行或异常":e=>e.status!=="CONFIRMED"
 };
 let frameByStep, entryByStep;
@@ -443,6 +447,20 @@ function drawJournal(e){
   const d=node(body,"details");
   node(d,"summary","公开事件、知识 ID 与未提交计划");
   node(d,"p",[e.events,e.knowledge,e.pending_plan].map(fmt).join(" · "));
+  if(e.history){
+    const detail=node(body,"details");
+    node(detail,"summary","本次选卡收到的累计空间历史 · "+e.receipt.bytes+" B · 截止 #"+e.receipt.step);
+    node(detail,"p",e.history.note);
+    node(detail,"p","遗漏分组 "+e.history.omitted+" · "+fmt(e.history.changes));
+    node(detail,"p","占用 ticks "+fmt(e.history.occupied));
+  }
+  if(e.range)node(body,"p",e.range+" · "+run.splash);
+  const packets=run.frames[index].packet_state;
+  if(packets?.length){
+    const detail=node(body,"details");
+    node(detail,"summary","本步后卡槽 · 现价和剩余冷却");
+    packets.forEach(([t,cost,ticks,active],i)=>node(detail,"div",i+" · "+nameOf(t)+" · "+cost+" 阳光 · "+ticks+" ticks · "+(active?"激活":"未激活")));
+  }
   node(body,"p",e.committed?"已提交 · "+(e.changed.join(" / ")||"文字未变"):"未提交新计划");
   if(e.after!==e.before)plan("之后",e.after);
   for(const a of log.deviations){
@@ -465,7 +483,8 @@ function drawJournal(e){
 function chooseRun(i){
   run=runs[i];
   setupJournal();
-  spatialAt=run.task==="041"?Spatial.timeline(run,spatialInputs):null;
+  spatialAt=run.spatial_offers?Spatial.timeline(run,{...run.spatial_offers,mechanics:spatialInputs.mechanics}):
+    run.task==="041"?Spatial.timeline(run,spatialInputs):null;
   $("cellValue").hidden=$("spatial").hidden=!spatialAt;
   pins.clear();
   [...$("runs").children].forEach((b,k)=>b.setAttribute("aria-current",String(i===k)));

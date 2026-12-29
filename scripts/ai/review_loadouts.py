@@ -653,11 +653,14 @@ def render(data):
 def task041(root):
     """Attach native row references offline. Never feed a review page to a model."""
     data = collect(root, (("041", "task041/game.jsonl"),))
+    return attach_research(data,root / "task041/native.jsonl")
+
+
+def attach_research(data,native):
     run, = data["runs"]
     frames = run["frames"]
     check(len(frames) == run["result"]["steps"] + 1, "Expected every confirmed frame")
     from observe_mechanics import integrity, records
-    native = root / "task041/native.jsonl"
     errors = []
     headers = integrity(native, errors)
     check(not errors and len(headers) == 1 and headers[0]["run"] == run["run_id"]
@@ -680,10 +683,39 @@ def task041(root):
     return data
 
 
+def task043(root):
+    from decision_journal import generate
+    from spatial_inputs import extract as offers
+    from spatial_history import SPLASH
+    path = root / "task043/game.jsonl"
+    data = collect(root,(("Journal","task043/game.jsonl"),))
+    run, = data["runs"]
+    run.update(task="043",journal=generate(path),spatial_offers=offers(path),splash=SPLASH)
+    check(run["sha256"]==run["journal"]["sha256"]==run["spatial_offers"]["sha256"],"Different sources")
+    with path.open() as stream:
+        for row in map(json.loads,stream):
+            if row["kind"]=="model_call":
+                inp = row["input"]
+                entry = run["journal"]["entries"][row["call"]-1]
+                if "history_receipt" in inp:
+                    entry.update(history=json.loads(inp["prompt"])["spatial_history"],receipt=inp["history_receipt"])
+                if "melon_range" in inp:
+                    check(SPLASH in inp["instructions"],"Splash missing")
+                    entry["range"] = inp["melon_range"]
+            if row["kind"] in ("episode_start","transition"):
+                obs = row["initial"] if row["kind"]=="episode_start" else row["observation"]
+                run["frames"][row.get("index",0)]["packet_state"] = [
+                    [p["seed"],p["cost_sun"],p["cooldown_ticks"],p["active"]] for p in obs["seed_packets"]]
+    for key in ("decks", "frames"):
+        run[key] = run.pop(key)  # Match the portable archive order.
+    return attach_research(data,root/"task043/native.jsonl")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--journal", type=Path, help="Single staged run, all steps and decision index")
     parser.add_argument("--journal-index", type=Path, help="Attach derived index to one matching snapshot")
+    parser.add_argument("--task043", action="store_true", help="All frames with public journal and separate observer references")
     parser.add_argument("--task041", action="store_true", help="All confirmed frames and separate research references")
     parser.add_argument("--logs", type=Path, default=Path("logs"))
     parser.add_argument("--from-json", type=Path, action="append",
@@ -691,7 +723,7 @@ def main():
     parser.add_argument("--export", type=Path, help="Write a compact review JSON alongside the HTML")
     parser.add_argument("--html", type=Path, default=Path("logs/review/pvz_review.html"))
     args = parser.parse_args()
-    if sum(map(bool, (args.task041, args.from_json, args.journal))) > 1:
+    if sum(map(bool, (args.task041, args.task043, args.from_json, args.journal))) > 1:
         parser.error("Choose one source")
     if args.journal:
         from decision_journal import generate
@@ -699,6 +731,8 @@ def main():
         run, = data["runs"]
         run["journal"] = generate(args.journal)
         check(run["sha256"] == run["journal"]["sha256"], "Trajectory changed")
+    elif args.task043:
+        data = task043(args.logs)
     elif args.task041:
         data = task041(args.logs)
     elif args.from_json:
