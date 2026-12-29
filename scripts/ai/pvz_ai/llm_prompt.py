@@ -418,6 +418,8 @@ Also return stage_plan with your single action. Use null to keep it unchanged, t
         if observation["phase"] == "seed_selection":
             extra["formation_input_version"] = formation.profile["version"]
             fields["previous_stage"] = formation.feedback(observation)
+            if "initial_strategy_memo" in formation.profile:
+                fields["initial_strategy_memo"] = formation.profile["initial_strategy_memo"]
             instructions += formation.instructions()
     return {**extra, "instructions": instructions, "prompt": serialize_prompt(fields), "choice_count": len(actions),
             "planning": plan is not None, "min_ticks": SHOVEL_MIN_TICKS if shovel else MIN_TICKS,

@@ -43,6 +43,7 @@ def main():
     parser.add_argument("--stage-plan", action="store_true",
                         help="Remember public previews and confirmed model plans in full49 Codex Endless")
     parser.add_argument("--observer", type=Path, help="Separate new native evidence JSONL under logs/")
+    parser.add_argument("--strategy-memo", type=Path, help="Frozen independent strategy at staged selection only")
     parser.add_argument("--decision-journal", action="store_true", help="Request optional plan declarations in staged trajectories")
     parser.add_argument("--spatial-history", action="store_true", help="Confirmed public losses at repicks")
     parser.add_argument("--melon-range", action="store_true", help="Pool melon splash limits when relevant")
@@ -86,6 +87,9 @@ def main():
     if args.max_ticks is None:
         args.max_ticks = Budgets.max_ticks
     llm = args.agent == "llm"
+    if args.strategy_memo and (not args.formation_review or not args.decision_journal
+                               or args.experience):
+        parser.error("--strategy-memo needs formation review and journal without experience")
     if args.observer:
         path = args.observer.resolve()
         if (Path(__file__).resolve().parents[2] / "logs" not in path.parents or path.exists()
@@ -148,12 +152,16 @@ def main():
             args.max_seconds = 300 if llm else Budgets.max_seconds
         limits = Budgets(args.max_decisions, args.max_ticks, args.max_seconds, args.evaluation_flag_cap)
         if args.backend == "codex":
+            profile = make_profile() if args.formation_review else None
+            if args.strategy_memo:
+                from strategy_memo import with_strategy
+                profile = with_strategy(profile, args.strategy_memo)
             agent = CodexAgent(max_calls=90 if args.max_calls is None else args.max_calls,
                                stage_planning=args.stage_plan, mechanics=args.mechanics,
                                mechanics_version=args.mechanics_version, decision_journal=args.decision_journal,
                                spatial_knowledge=args.spatial_knowledge, spatial_history=args.spatial_history,
                                melon_range=args.melon_range,
-                               formation=FormationReview(make_profile()) if args.formation_review else None,
+                               formation=FormationReview(profile) if profile else None,
                                experience_path=args.experience[0] if args.experience else None)
             print(json.dumps(dict(kind="preflight_ok", cli_min_version=agent.config["cli_min_version"],
                                   cli_version=agent.config["cli_version"])), file=sys.stderr, flush=True)
