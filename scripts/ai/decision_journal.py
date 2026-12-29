@@ -157,9 +157,10 @@ def watch(log, entry, after, current):
     return current
 
 
-def index(rows):
-    """One staged episode, after read_episodes validation. Version IDs are local to this episode."""
+def index(rows, *, keep_ids=False):
+    """One staged episode, after read_episodes validation. Version and audit step IDs follow the confirmed chain."""
     log = dict(versions=[], entries=[], deviations=[], conditions=[])
+    offset = 0
     versions = log["versions"]
     current = pending = None
     for line, row in enumerate(rows, 1):
@@ -167,6 +168,16 @@ def index(rows):
         if kind == "episode_start":
             check(not versions and "run" not in log, "Expected a single episode")
             obs = row["initial"]
+            if row.get("agent_memory"):
+                from agent_memory import audit_seed
+                seed, offset = audit_seed(row["agent_memory"], obs)
+                log.update(seed, offset=offset, parent=row["agent_memory"]["data"].get("checkpoint"))
+                if row.get("resumed_from"):
+                    manifest = row["resumed_from"]["manifest"]
+                    log["ancestors"] = manifest["history"] + [dict(id=log["parent"],
+                        run_id=manifest["run_id"], spent=manifest["spent"])]
+                versions = log["versions"]
+                current = next((c for c in log["conditions"] if "until" not in c), None)
             log.update(run=row["run_id"], episode=row["episode_id"], contract=row["config"].get("journal"))
         elif kind == "model_call":
             check("plan_stage" in row, "Expected staged calls")
@@ -192,7 +203,9 @@ def index(rows):
         elif kind == "decision":
             pending = row["action"]
         elif kind == "transition":
-            after, resolution, step = row["observation"], row["plan_resolution"], row["index"]
+            after, resolution, step = row["observation"], row["plan_resolution"], offset + row["index"]
+            if offset:
+                entry["local_step"] = row["index"]
             check(pending == entry["proposed"] and resolution["call"] == entry["call"], "action linkage")
             old = versions[-1]
             entry.update(step=step, end_tick=after["tick"], end_revision=after["revision"], events=row["events"],
@@ -237,8 +250,9 @@ def index(rows):
             obs = after
         elif kind == "episode_end":
             log["end"] = row["result"]["reason"]
-    for c in log["conditions"]:
-        c.pop("ids")
+    if not keep_ids:
+        for c in log["conditions"]:
+            c.pop("ids", None)
     return log
 
 

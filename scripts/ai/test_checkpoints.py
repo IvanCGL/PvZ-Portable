@@ -284,7 +284,7 @@ class CheckpointTests(TestCase):
             p.update(seed=seed, imitates=None, cooldown_ticks=0, active=True)
         return obs
 
-    def test_save_degradation_visible_to_readers(self):
+    def setup_handoff(self):
         self.configure_worker()
         self.env.reset.return_value = chooser()
         playing = self.active("playing", "ep1", 1, 200, 0)
@@ -299,6 +299,56 @@ class CheckpointTests(TestCase):
         self.env.step.side_effect = [step(o, 100, 100, reason) for o, reason in (
             (playing, "stage_started"), (one, "budget"), (end, "stage_transition"), (repick, "seed_selection"))]
         agent = traced_agent(reply(plan("ok"), True), reply(None), reply(None), reply(None))
+
+        return agent, repick
+
+    def test_memory_autosave_and_branch_replay(self):
+        from agent_memory import build, companion
+        from decision_journal import generate
+        from spatial_history import VERSION
+        agent, boundary = self.setup_handoff()
+        agent.config["spatial_history"] = VERSION
+        path = self.root.parent / "parent.jsonl"
+        with path.open("x") as stream:
+            result, = Runner(self.env, agent, Budgets(evaluation_flag_cap=2), stream,
+                             checkpoint_dir=self.root).run()
+        self.assertEqual(result.reason, "flag_limit", result.detail)
+        receipt, = summarize(path)["checkpoints"]
+        folder = self.root / receipt["id"]
+        self.assertTrue(companion(folder).is_file())
+        # The loader must not parse a byte of the unfinished next decision.
+        with path.open("a") as stream:
+            stream.write("invalid future record")
+        self.assertEqual(build(path, receipt)["data"]["history"],
+                         json.loads(companion(folder).read_bytes())["data"]["history"])
+
+        def load(files, branch, deadline):
+            obs = cp.remap(boundary, "ep1", "cp" + branch)
+            self.env.observe.return_value = obs
+            self.env.step.side_effect = [step(self.active("starting", obs["episode_id"], 5, 600, 1),
+                                              100, 100, "budget")]
+            return obs
+
+        self.env.load_checkpoint.side_effect = load
+        self.env.get_legal_actions.side_effect = [[], []]
+        self.env.start.return_value["state"] = "ready"
+        child = traced_agent(reply(plan("child"), True))
+        child.config["spatial_history"] = VERSION
+        trace = self.root.parent / "child.jsonl"
+        with trace.open("x") as stream:
+            result, = Runner(self.env, child, Budgets(max_decisions=1), stream,
+                             resume_checkpoint=folder, resume_memory_mode="required").run()
+        self.assertEqual(result.reason, "decision_limit", result.detail)
+        self.assertEqual((result.model_calls, result.steps, child.history.steps), (1,1,5))
+        self.assertEqual(summarize(trace)["memory"]["initial_plan"]["intent"], plan("ok"))
+        log = generate(trace)
+        self.assertEqual((log["entries"][0]["step"],log["entries"][0]["after"]), (5,2))
+        first, call = map(json.loads, trace.read_text().splitlines()[:2])
+        self.assertEqual(first["memory_status"], "FULL")
+        self.assertEqual(json.loads(call["input"]["prompt"])["spatial_history"]["step"],4)
+
+    def test_save_degradation_visible_to_readers(self):
+        agent, repick = self.setup_handoff()
 
         def corrupt_cache(before, action, transition):
             if transition["observation"] is repick:

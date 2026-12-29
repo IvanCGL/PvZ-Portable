@@ -87,6 +87,7 @@ class FormationReview:
         self.reset()
 
     def reset(self):
+        self.restored = None
         self.start = self.last = None
         self.collected = self.spent = 0
 
@@ -112,7 +113,13 @@ class FormationReview:
             self.spent += receipt["cost_sun"]
         self.last = key(after)
 
+    def restore(self, obs, feedback):
+        self.reset()
+        self.restored = key(obs), feedback
+
     def feedback(self, obs):
+        if self.restored and self.restored[0] == key(obs):
+            return self.restored[1]
         if obs["phase"] != "seed_selection" or self.last != key(obs) or not self.start:
             return None
         stage, tick, sun, old, mowers = self.start

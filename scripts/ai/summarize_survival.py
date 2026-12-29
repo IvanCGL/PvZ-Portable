@@ -184,8 +184,11 @@ def summarize(path, details=False):
         stages.append(stage)
         before = None
         from spatial_history import History, augment
-        history = History() if "spatial_history" in config else None
+        history = History(config["spatial_history"]) if "spatial_history" in config else None
         last_events, previous = (), None
+        if start.get("agent_memory"):
+            from agent_memory import replay_state
+            history, last_events, previous = replay_state(start, formation)
         for row in map(json.loads, stream):
             if row["kind"] == "checkpoint_saved":
                 report["checkpoints"].append(row["checkpoint"])

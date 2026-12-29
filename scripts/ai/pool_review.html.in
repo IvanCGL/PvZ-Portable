@@ -394,8 +394,8 @@ function setupJournal(){
   $("journalPanel").hidden=!log;
   if(!log)return;
   frameByStep=new Map();
-  run.frames.forEach((f,i)=>f.confirmed?.forEach(a=>frameByStep.set(a.step,i)));
-  entryByStep=new Map(log.entries.filter(e=>e.step).map(e=>[e.step,e]));
+  run.frames.forEach((f,i)=>f.confirmed?.forEach(a=>frameByStep.set(a.step+(log.offset||0),i)));
+  entryByStep=new Map(log.entries.filter(e=>e.step).map(e=>[e.local_step??e.step,e]));
   filter.replaceChildren();
   for(const key of Object.keys(journalFilters))node(filter,"option",key);
   filter.onchange=()=>{
@@ -423,6 +423,7 @@ function drawJournal(e){
   if(!e){node(body,"p","此帧无行动。可从列表查看调用，包括未确认的提案。");return;}
   const j=e.declared||{}, v=log.versions, fmt=x=>x==null?"无":JSON.stringify(x);
   const link=(parent,n,label)=>{
+    if(n && n<=log.offset)node(parent,"span",label+" · 父轨迹 #"+n+" ");
     if(frameByStep.has(n))node(parent,"button",label+" #"+n).onclick=()=>show(frameByStep.get(n));
   };
   function plan(label,id){

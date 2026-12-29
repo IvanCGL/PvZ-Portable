@@ -64,3 +64,16 @@ knowledge.spatial.configure 使用已有规则值、Strategic 池内升起短版
 `--spatial-history` 启用 public-loss-v1。每局 reset 从空统计起步（恢复段也仅计算本段）。首次选卡与普通行动省略。其他选卡在收到模型回答前，从第 1 步至当前已确认步增量汇总，包含全部格从区间起点估计的占用 tick。按种类及完整占格汇总独立离场，保留总数、最近四次的阶段/确认步与压扁或其他离场，另记可见降血区间数和 HP。区分未占层、抓取和压扁，排除主动铲除、升级消耗及变形/一次性类别的离场。不会从未见损失推断安全。
 
 按离场数降序、最近离场降序、种名与位置字典序处理。整个附加 JSON 成员最多 3072 UTF-8 字节，超出即停，omitted 为剩余分组数。history_receipt 位于轨迹元数据，实际内容见 prompt.spatial_history。read_trajectory 在每步确认后重建，并在每次调用核对。summarize_survival 还会重建完整输入。两项均需阶段规划及轨迹，默认关闭。独立兼容性工具 probe_spatial.py 默认仅生成本地输入，不能将兼容性答复当成实战行动。
+
+## Task043B · 跨 checkpoint 连续性
+
+新建的 `--spatial-history` 使用 public-loss-v2。原始 public-loss-v1 轨迹按配置回放，旧探针和历史比较仍固定旧语义。v2 为每个尚未离场的脱层实体暂存 ID、占层、完整位置、HP、最后工作、最后占格、首次脱层和最近状态。重新占层必须匹配原 ID，完全消失才确认离场。明确压扁且未被提离可提前确认。占用时长、存续降血和离场分别记录，pending 不算损失。
+
+在带文件轨迹、阶段规划和空间历史的完整运行链上，Runner 写出原生存档及确认回执后，自动在 `<checkpoint-dir>/agent-memory/<ID>.json` 原子发布 agent-memory-v1。它不改变原 manifest。摘要校验用于检测损坏，仅读取可信本地来源。父轨迹须保留，便于重新生成和审计。恢复使用以下选项。
+
+- 默认 auto 在启用空间历史时发现配套文件。没有文件时保留旧式 GAME_ONLY 能力。发现损坏会拒绝导入。
+- `--resume-memory-mode required` 配合 `--resume-checkpoint` 和 `--spatial-history` 要求全量恢复。显式指定 `--resume-agent-memory <文件>` 隐含 required。FULL 表示自动保存的状态，REBUILT 表示已用确认前缀重建的状态。需要不同配置时，机制版本和已有声明契约作为来源信息保留。
+- `--resume-memory-mode game-only` 跳过辅助文件，仍按原逻辑读计划、重建预告。缺失父记忆的分支只统计本段，不产生声称完整的后代辅助文件。
+- 旧档可由 `agent_memory.build(trajectory_path, receipt)` 和 `publish(new_path, envelope)` 在新目录重建。Task043 专用命令见[验证报告](../reports/TASK_043B_MEMORY_CONTINUITY.md)。
+
+子轨迹 episode_start 的 agent_memory 嵌入来源快照供离线验证，模型不接收此字段。索引 step 是全链确认步，local_step 和 call 对应子轨迹。ancestors 依次列出父存档、运行和本段成本。原条件保持观测状态和 reviews，未结偏离继续按目标跟踪。文本保持原样，只有当前结构化引用参与映射。复查声明和风险命中各自独立，复查不代表威胁已解除。

@@ -63,6 +63,8 @@ def journal(path):
                   "过长时各项按时间等距取样。未声明或未采样不能推定动机。证据达标不代表模型已复查。"
                   "请结合实际行动与后果，自主核对原计划、声明和后续处理。",
                   totals=[len(entries),len(log["conditions"]),len(log["deviations"])])
+    if log.get("offset"):
+        result["note"] += f"日志为全链步号，本段局部步号需加 {log['offset']} 才能对照。"
     for key,records,cap in zip(("entries","conditions","deviations"),(entries,log["conditions"],log["deviations"]),(24000,9000,6000)):
         limit = len(records)
         while limit>2 and len(compact(sample(records,limit)).encode())>cap:

@@ -6,7 +6,7 @@ import unittest
 from candidate_batch import history as offline
 from counterfactual import TRACE, REPLAY, encode
 from knowledge.integration import Knowledge
-from spatial_history import History, LIMIT, SPLASH, augment, fragment, size
+from spatial_history import History, LEGACY, LIMIT, SPLASH, augment, fragment, size
 
 
 class SpatialHistoryTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class SpatialHistoryTests(unittest.TestCase):
     @unittest.skipUnless(TRACE.exists(),"local historical run")
     def test_crosscheck(self):
         run, = json.loads(gzip.decompress(REPLAY.read_bytes()))["runs"]
-        h = History()
+        h = History(LEGACY)  # Frozen Task042D viewer semantics.
         with TRACE.open() as stream:
             for row in map(json.loads,stream):
                 if row["kind"]=="episode_start":

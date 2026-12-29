@@ -688,7 +688,7 @@ def checkpoint_proof(receipt, state, start, *, restoring):
     return prior
 
 
-def read_episodes(lines):
+def read_episodes(lines, *, through=None):
     active = pending = run_id = None
     seen = set()
     count = 0
@@ -753,8 +753,8 @@ def read_episodes(lines):
             last_events = ()
             previous_public = None
             from spatial_history import History, VERSION, RANGE, SPLASH, fragment, size
-            history = History() if "spatial_history" in config else None
-            check(config.get("spatial_history",VERSION)==VERSION and config.get("melon_range",RANGE)==RANGE,
+            history = History(config["spatial_history"]) if "spatial_history" in config else None
+            check(config.get("melon_range",RANGE)==RANGE,
                   "Unknown spatial extension")
             if "mechanics" in config:
                 from knowledge.integration import verify
@@ -793,6 +793,9 @@ def read_episodes(lines):
                 preview = preview_at(state, None)
                 if prior:
                     plan, plan_stage = prior["intent"], prior["stage"]
+            if row.get("agent_memory"):
+                from agent_memory import replay_state
+                history, last_events, previous_public = replay_state(row, formation)
             proposal = None
             usage = {}
             calls = retries = attempt = 0
@@ -827,6 +830,9 @@ def read_episodes(lines):
                   and (spent["model_calls"], spent["decisions"], spent["ticks"], spent["steps"]) ==
                   (calls, decisions, ticks, steps) and equal(usage, spent["token_usage"])
                   and 0 <= spent["elapsed_s"] <= row["episode_elapsed_s"], "Incorrect checkpoint costs")
+            if through and receipt["id"] == through:
+                yield receipt
+                return
             awaiting_save = False
             continue
         if kind == "model_call":
@@ -842,7 +848,7 @@ def read_episodes(lines):
             if history and history.steps and state["phase"]=="seed_selection":
                 summary = history.summary(state)
                 check(equal(visible.get("spatial_history"),summary) and req.get("history_receipt")==dict(
-                    version=VERSION,step=steps,bytes=size(fragment(summary)),omitted=summary["omitted"]), "Spatial history")
+                    version=history.version,step=history.steps,bytes=size(fragment(summary)),omitted=summary["omitted"]), "Spatial history")
             else:
                 check("spatial_history" not in visible and "history_receipt" not in req, "Unexpected history")
             melon = "melon_range" in config and bool({"melon_pult","winter_melon"} & visible.get("plant_rules",{}).keys())

@@ -145,6 +145,26 @@ class LLMAgent:
         records, self._records = self._records, []
         return records
 
+    def prepare_input(self, observation, legal_actions, remaining, prior):
+        """Build the current request without dispatching it or charging a call."""
+        memory = self.stage_memory
+        inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant,
+                             memory=memory.context() if memory else None,
+                             formation=self.formation,
+                             experience=self.config.get("action_experience", {}).get("text"))
+        if self.history or "melon_range" in self.config:
+            from spatial_history import augment
+            inputs = augment(inputs,self.config,observation,self.history)
+        if "journal" in self.config:
+            from journal_contract import attach
+            inputs = attach(inputs)
+        if "mechanics" in self.config:
+            from knowledge.integration import inject
+            inputs = inject(inputs, self.config["mechanics"], observation, self._last_events,
+                            memory.preview, legal_actions, self._previous)
+            self._mechanics_pending = observation
+        return inputs
+
     def decide(self, observation, legal_actions):
         self._pending = None
         self._review_pending = None
@@ -158,21 +178,7 @@ class LLMAgent:
             remaining = self.config["max_calls"] - self.calls
             if remaining <= 0:
                 raise AgentLimit("call_limit")
-            inputs = build_input(observation, legal_actions, remaining, prior, variant=self.variant,
-                                 memory=memory.context() if memory else None,
-                                 formation=self.formation,
-                                 experience=self.config.get("action_experience", {}).get("text"))
-            if self.history or "melon_range" in self.config:
-                from spatial_history import augment
-                inputs = augment(inputs,self.config,observation,self.history)
-            if "journal" in self.config:
-                from journal_contract import attach
-                inputs = attach(inputs)
-            if "mechanics" in self.config:
-                from knowledge.integration import inject
-                inputs = inject(inputs, self.config["mechanics"], observation, self._last_events,
-                                memory.preview, legal_actions, self._previous)
-                self._mechanics_pending = observation
+            inputs = self.prepare_input(observation, legal_actions, remaining, prior)
             self.calls += 1
             record = {"call": self.calls, "attempt": attempt, "input": inputs, "legal_actions": legal_actions,
                       "plan_before": prior, "plan_proposed": None, "budget": None,

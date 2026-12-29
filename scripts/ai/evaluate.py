@@ -61,7 +61,17 @@ def main():
     parser.add_argument("--trajectory", type=Path, help="Create a new JSONL file (default off)")
     parser.add_argument("--checkpoint-dir", type=Path, help="Publish each completed full49 repick below logs/")
     parser.add_argument("--resume-checkpoint", type=Path, help="Start a new branch from a trusted local bundle")
+    parser.add_argument("--resume-agent-memory", type=Path, help="Explicit trusted migrated sidecar")
+    parser.add_argument("--resume-memory-mode", choices=("auto", "required", "game-only"), default="auto")
     args = parser.parse_args()
+    if args.resume_agent_memory:
+        if args.resume_memory_mode == "game-only":
+            parser.error("Explicit memory conflicts with game-only")
+        args.resume_memory_mode = "required"
+    if args.resume_memory_mode != "auto" and not args.resume_checkpoint:
+        parser.error("Memory restore requires --resume-checkpoint")
+    if args.resume_memory_mode == "required" and not args.spatial_history:
+        parser.error("Required memory needs --spatial-history")
     if args.checkpoint_dir or args.resume_checkpoint:
         if not args.stage_plan or args.episodes != 1 or not args.trajectory:
             parser.error("Checkpointing needs --stage-plan, --trajectory and one episode")
@@ -178,7 +188,8 @@ def main():
             stream = args.trajectory.open("x", encoding="utf-8")
         with stream as output:
             runner = Runner(env, agent, limits, trajectory=output, checkpoint_dir=args.checkpoint_dir,
-                            resume_checkpoint=args.resume_checkpoint)
+                            resume_checkpoint=args.resume_checkpoint, resume_agent_memory=args.resume_agent_memory,
+                            resume_memory_mode=args.resume_memory_mode)
             runner.observer_path = args.observer.resolve() if args.observer else None
             _, summary = evaluate(runner, args.episodes, on_result=report)
             if runner.observer_path and not runner.observer_path.is_file():

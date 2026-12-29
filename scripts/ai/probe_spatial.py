@@ -9,12 +9,12 @@ from journal_contract import attach
 from knowledge.integration import freeze, assemble, size
 from pvz_ai.codex_cli import CodexCLI, schema
 from pvz_ai.llm_agent import parse_output
-from spatial_history import History, RANGE, SPLASH, augment
+from spatial_history import History, LEGACY, RANGE, SPLASH, augment
 
 
 def probes():
     profile = freeze(1600,"decision",spatial=True)
-    history = History()
+    history = History(LEGACY)
     with TRACE.open() as stream:
         for row in map(json.loads,stream):
             if row["kind"]=="episode_start":

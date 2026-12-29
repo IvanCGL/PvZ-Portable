@@ -8,6 +8,7 @@ import math
 import signal
 import subprocess
 import time
+from pathlib import Path
 from typing import Optional, TextIO
 from uuid import uuid4
 
@@ -110,7 +111,17 @@ def checkpoint_operation(operation):
 class Runner:
     def __init__(self, env: Environment, agent: Agent, budgets=Budgets(),
                  trajectory: Optional[TextIO] = None, on_step=None, *,
-                 checkpoint_dir=None, resume_checkpoint=None):
+                 checkpoint_dir=None, resume_checkpoint=None, resume_agent_memory=None,
+                 resume_memory_mode="auto"):
+        if resume_agent_memory and resume_memory_mode == "game-only":
+            raise ValueError("Explicit memory conflicts with game-only")
+        if resume_agent_memory:
+            resume_memory_mode = "required"
+        if resume_memory_mode not in ("auto", "required", "game-only") or (
+                resume_memory_mode != "auto" and not resume_checkpoint):
+            raise ValueError("Invalid memory restore mode or missing checkpoint")
+        self.memory_path = resume_agent_memory
+        self.memory_mode = resume_memory_mode
         self.checkpoint_dir = checkpoint_dir
         self.resume_checkpoint = resume_checkpoint
         if checkpoint_dir or resume_checkpoint:
@@ -188,9 +199,15 @@ class Runner:
                     self.agent.reset(index)
                 imported = {}
                 with checkpoint_operation("load"):
-                    obs, self._parent = checkpoints.restore(
+                    restored_obs, self._parent = checkpoints.restore(
                         self.resume_checkpoint, self.env, self._compat, self.agent.stage_memory,
                         result.run_id, deadline, import_log=imported)
+                    if getattr(self.agent, "history", None) is not None or self.memory_mode == "required":
+                        from agent_memory import companion, install
+                        path = self.memory_path or companion(self.resume_checkpoint)
+                        checkpoint_info["memory_status"] = "FAILED"
+                        checkpoint_info.update(install(self.agent, restored_obs, self._parent, path, self.memory_mode))
+                    obs = restored_obs
                 checkpoint_info.update(resumed_from=self._parent, checkpoint_import=imported)
                 if imported["warnings"]:
                     result.checkpoint_warnings.append(dict(operation="load", id=self._parent["id"],
@@ -205,6 +222,7 @@ class Runner:
                 set_deadline = getattr(self.agent, "set_deadline", None)
                 if set_deadline:
                     set_deadline(deadline)
+            self._continuous = not self._parent or "agent_memory" in checkpoint_info
             self._play(obs, result, deadline, hello["max_step_ticks"])
         except CheckpointError as error:
             result.outcome, result.reason, result.detail = "error", error.reason, str(error)
@@ -320,6 +338,11 @@ class Runner:
                                                            warnings=saved["manifest"]["warnings"]))
                 self._record("checkpoint_saved", result, checkpoint=saved,
                              episode_elapsed_s=time.monotonic()-started)
+                if self._continuous and getattr(self.agent, "history", None) is not None:
+                    from agent_memory import build, companion, publish
+                    with checkpoint_operation("save"):
+                        envelope = build(Path(self.trajectory.name), saved, live=self.agent.history)
+                        publish(companion(self.checkpoint_dir / saved["id"]), envelope)
             if obs["terminal"]["done"]:
                 result.outcome = obs["terminal"]["outcome"]
                 result.reason = "terminal"
