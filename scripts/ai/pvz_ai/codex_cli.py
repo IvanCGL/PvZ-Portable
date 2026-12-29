@@ -85,6 +85,9 @@ def schema(inputs):
         if "journal" in inputs:
             from journal_contract import schema as journal_schema
             fields["journal"] = journal_schema()
+            if inputs.get("strategic_review"):
+                from strategy_memory import contract
+                fields["strategy"] = contract("seed_ids" in inputs)
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 

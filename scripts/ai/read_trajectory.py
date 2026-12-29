@@ -543,6 +543,9 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, 
         check(row["plan_proposed"] is None, "Proposal accepted on failed call")
         return None
     output = json.loads(row["output"])
+    if config.get("continuous_strategy") and inputs.get("strategic_review"):
+        from strategy_memory import contract, valid
+        check(valid(output.pop("strategy"), contract(choosing)), "Invalid strategy")
     if "journal" in config:
         from journal_contract import valid
         check("journal" in output and valid(output.pop("journal")), "Invalid journal")
@@ -755,6 +758,10 @@ def read_episodes(lines, *, through=None):
             last_events = ()
             previous_public = None
             from spatial_history import History, VERSION, RANGE, SPLASH, fragment, size
+            strategy = None
+            if config.get("continuous_strategy"):
+                from strategy_memory import StrategyMemory
+                strategy = StrategyMemory()
             history = History(config["spatial_history"]) if "spatial_history" in config else None
             check(config.get("melon_range",RANGE)==RANGE,
                   "Unknown spatial extension")
@@ -847,7 +854,14 @@ def read_episodes(lines, *, through=None):
                 preview = preview_at(state, preview)
             req = row["input"]
             visible = json.loads(req["prompt"])
-            if history and history.steps and state["phase"]=="seed_selection":
+            if strategy:
+                expected = strategy.context(state)
+                check(all(visible.get(k)==expected.get(k) for k in
+                          ("strategy_memory","resources","review_context")) and
+                      bool(req.get("strategic_review")) == bool(strategy.reason(state)), "Strategy mismatch")
+                strategy_reply = json.loads(row["output"]) if not row["error"] else None
+            if history and history.steps and (state["phase"]=="seed_selection" or
+                                               (strategy and strategy.reason(state))):
                 summary = history.summary(state)
                 check(equal(visible.get("spatial_history"),summary) and req.get("history_receipt")==dict(
                     version=history.version,step=history.steps,bytes=size(fragment(summary)),omitted=summary["omitted"]), "Spatial history")
@@ -950,6 +964,8 @@ def read_episodes(lines, *, through=None):
             steps += 1
             ticks += executed
             last_events = row.get("events", ())
+            if strategy:
+                strategy.confirm(state,pending["action"],row,strategy_reply,row["plan_resolution"])
             if history:
                 history.confirm(state,row)
             previous_public = state, (row.get("plan_resolution") or {}).get("committed", False)

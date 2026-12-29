@@ -134,21 +134,30 @@ def build(path, receipt, *, live=None):
         proof, = read_episodes(bounded_lines(), through=receipt["id"])
         require(proof == receipt, "Missing or mismatched parent checkpoint")
 
+    strategy = None
     def prefix():
+        nonlocal strategy
         nonlocal obs, history, formation, previous, action, committed, events, config
         for row in map(json.loads, bounded_lines()):
             kind = row["kind"]
             if kind == "episode_start":
                 config, obs = row["config"], row["initial"]
+                if config.get("continuous_strategy"):
+                    from strategy_memory import StrategyMemory
+                    strategy = StrategyMemory()
                 formation = FormationReview(config["formation_review"]) if "formation_review" in config else None
                 if row.get("agent_memory"):
                     history, _, _ = replay_state(row, formation)
                 else:
                     require(not row.get("resumed_from"), "Missing ancestor memory, cannot claim full continuity")
                     history = History()
+            elif kind == "model_call" and strategy:
+                reply = json.loads(row["output"])
             elif kind == "decision":
                 action = row["action"]
             elif kind == "transition":
+                if strategy:
+                    strategy.confirm(obs,action,row,reply,row["plan_resolution"])
                 previous = obs
                 history.confirm(obs, row)
                 if formation:
@@ -179,6 +188,8 @@ def build(path, receipt, *, live=None):
                 feedback=formation.feedback(obs) if formation else None, rebuilt=live is None,
                 versions=dict(mechanics=config.get("mechanics", {}).get("digest"),
                               history=config.get("spatial_history"), journal=config.get("journal")))
+    if strategy:
+        data["strategy"] = strategy.export()
     envelope = json.loads(canonical(seal(data)))
     check_memory(envelope, receipt, obs)
     return envelope

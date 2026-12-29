@@ -99,6 +99,9 @@ class LLMAgent:
         self.reset(1)
 
     def reset(self, episode_index):
+        if self.config.get("continuous_strategy"):
+            from strategy_memory import StrategyMemory
+            self.strategy = StrategyMemory()
         self.history = None
         if "spatial_history" in self.config:
             from spatial_history import History
@@ -131,6 +134,8 @@ class LLMAgent:
                 if resolution:
                     self._previous = self._mechanics_pending, resolution["committed"]
                 self._mechanics_pending = None
+            if resolution and pending and self.config.get("continuous_strategy"):
+                self.strategy.confirm(*pending, step, self._strategy_reply, resolution)
             if resolution and pending and self.history:
                 self.history.confirm(pending[0],step)
             if resolution and pending and self.formation:
@@ -158,6 +163,8 @@ class LLMAgent:
         if "journal" in self.config:
             from journal_contract import attach
             inputs = attach(inputs)
+        if self.config.get("continuous_strategy"):
+            inputs = self.strategy.attach(inputs, observation, self.history)
         if "mechanics" in self.config:
             from knowledge.integration import inject
             inputs = inject(inputs, self.config["mechanics"], observation, self._last_events,
@@ -194,7 +201,12 @@ class LLMAgent:
                 if isinstance(usage, dict):
                     record["usage"] = {k: usage[k] for k in ("input_tokens", "output_tokens", "total_tokens")
                                        if type(usage.get(k)) is int and usage[k] >= 0} or None
-                decision, proposal = parse_output(response["output"], legal_actions, planning,
+                action_output = response["output"]
+                if self.config.get("continuous_strategy"):
+                    import json
+                    self._strategy_reply = strict_json(action_output)
+                    action_output = json.dumps({k:v for k,v in self._strategy_reply.items() if k!="strategy"})
+                decision, proposal = parse_output(action_output, legal_actions, planning,
                                                   seed_ids=inputs.get("seed_ids"), stage_planning=memory is not None,
                                                   journal="journal" in self.config)
                 record["plan_proposed"] = proposal

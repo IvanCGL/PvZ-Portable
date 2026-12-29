@@ -33,6 +33,12 @@ def spec(inputs):
     if not inputs["instructions"].endswith(PROMPT):
         return base
 
+    base["properties"]["strategy"] = strategy_schema()
+    base["required"].append("strategy")
+    return base
+
+
+def strategy_schema():
     def obj(**fields):
         return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
 
@@ -47,7 +53,7 @@ def spec(inputs):
                    items=obj(goal=text, status=secondary)),
                    plan_update=enum("KEEP", "ADJUST", "DEFER", "DROP", "REPLACE", "UNCERTAIN"),
                    action_relation=text)
-    return obj(**base["properties"], strategy=strategy)
+    return strategy
 
 
 def prepare(points, cases, step):

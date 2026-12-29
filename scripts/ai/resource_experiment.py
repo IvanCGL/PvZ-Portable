@@ -33,12 +33,17 @@ def declared(step, plan):
     raise ValueError("Unannotated revision")
 
 
-def summary(r, g):
+def resource_summary(r):
     def row(w):
         return [w["active"]/100, w["income"], w["spent"], w["net"]]
     resources = dict(available=r["available"], uncollected=r["uncollected"], equivalent=r["equivalent"],
                      last30=row(r["windows"][30]), last60=row(r["windows"][60]), stage=row(r["stage"]),
                      units="等效花按工作状态。近30/60游戏秒及本段[有效战斗秒,实收含天降,实付,净额]。有效秒不足为短样本。")
+    return resources
+
+
+def summary(r, g):
+    resources = resource_summary(r)
     if "gap" not in g:
         return dict(resources=resources, objective=dict(status=g["status"], threshold=None, reserve=None, gap=None))
     objective = dict(type=g["objective"]["kind"], origin=list(g["objective"]["origin"]),
