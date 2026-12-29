@@ -148,7 +148,10 @@ def digest(raw):
 
 
 def accepted(label):
-    folder = OUT / label
+    return archived(OUT / label)
+
+
+def archived(folder):
     result = json.loads((folder / "result.json").read_bytes())
     payload = (folder / "input.txt").read_bytes()
     answer = (folder / "first_review.txt").read_bytes()
@@ -170,13 +173,13 @@ def materials(label):
     return dict(**a, **b, review=review, strategy=strategy)
 
 
-def main():
+def run_study(out, prompts, build):
     parser = argparse.ArgumentParser()
-    parser.add_argument("label", choices=PROMPTS)
+    parser.add_argument("label", choices=prompts)
     parser.add_argument("--send", action="store_true", help="submit an already frozen input once")
     args = parser.parse_args()
-    folder = OUT / args.label
-    payload = ("\n".join([PROMPTS[args.label], COMMON, compact(materials(args.label))])).encode()
+    folder = out / args.label
+    payload = ("\n".join([prompts[args.label], COMMON, compact(build(args.label))])).encode()
     schema = compact(SCHEMA).encode()
     meta = dict(task="review", model=cli.MODEL, reasoning_effort=cli.EFFORT, timeout_seconds=300,
                 max_requests=1, application_retries=0, input_sha256=digest(payload), schema_sha256=digest(schema))
@@ -190,6 +193,10 @@ def main():
     check((folder / "input.txt").read_bytes() == payload and (folder / "schema.json").read_bytes() == schema
           and json.loads((folder / "request.json").read_bytes()) == meta, "Frozen request mismatch")
     submit(folder, meta, payload, schema)
+
+
+def main():
+    run_study(OUT, PROMPTS, materials)
 
 
 if __name__ == "__main__":
