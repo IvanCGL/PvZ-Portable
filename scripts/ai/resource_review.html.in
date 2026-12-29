@@ -1,0 +1,61 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>045B · 阳光与建设进度</title>
+<style>
+body{margin:3vw auto;padding:0 3vw;max-width:1120px;font:15px/1.6 system-ui;background:#f4f6f3;color:#193737}
+h1,h3,p{margin:6px 0}section,article{background:white;border-radius:14px;padding:14px;margin:10px 0}
+small{color:#526766}button,select{padding:7px;border:1px solid #bdd0c9;border-radius:7px;background:white;color:inherit;max-width:100%;cursor:pointer}
+button[aria-pressed=true]{background:#055f54;color:white}svg{width:100%;display:block;cursor:crosshair}text{font:14px system-ui}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(275px,1fr));gap:10px}article{overflow-wrap:anywhere;border-top:4px solid #c88031}article:first-child{border-color:#086d65}
+nav{position:sticky;top:0;background:#f4f6f3;padding:6px 0;z-index:1}input{width:100%;accent-color:#086d65}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 system-ui}
+</style>
+<small>TASK 045B　 /　泳池无尽　 /　655 次真实行动</small><h1>阳光与首炮建设进度</h1>
+<p>曲线只含真实历史。点图、拖动滑块或选建设事件查看动作前状态。竖虚线为独立采样点。</p>
+<nav><div id="buttons"></div><input type="range" min="1" max="656" id="step" aria-label="决策步"><b id="readout"></b></nav>
+<section><svg viewBox="0 0 1040 544" id="plot"></svg>
+<small>横轴为从初始公开状态起的游戏秒。阶梯线表示最近确认值。首炮缺口从 #376 确认后起算。</small>
+<p id="buckets"></p><select id="events" aria-label="建设与消费事件"><option value="">跳转到建设或铲除事件</option></select></section>
+<h3>动作对照</h3><small>A 为原输入重采，B 仅增资源摘要。两者均未执行。推进时间为请求 ticks，坐标从零起。</small>
+<div id="cards"></div>
+<script>
+const {chart:C,choices:D}=__DATA__;
+const el=id=>document.getElementById(id), nodes=Object.keys(D).map(Number), X=p=>74+940*(p.t-C[0].t)/(C.at(-1).t-C[0].t);
+const txt=(x,y,s,c='#385855')=>`<text x="${x}" y="${y}" fill="${c}">${s}</text>`;
+let svg='';
+for(const [k,lines] of [[['balance','余额'],['available','可付']], [['income','实收'],['spent','实付']], [['normal','普通花'],['equivalent','等效花']], [['gap','资金缺口']]].entries()){
+ const y=120+k*128, max=Math.max(...C.flatMap(p=>lines.map(([f])=>p[f])));
+ svg+=txt(10,y-82,max)+txt(40,y,'0')+`<path d="M74 ${y}H1014" stroke="#cedad5"/>`;
+ lines.forEach(([f,name],j)=>{
+ const color=j?'#bb5f19':'#00776e';
+ let d='';
+ for(const p of C)if(p[f]!=null)d+=(d?'H'+X(p)+'V':'M'+X(p)+' ')+(y-p[f]*85/max);
+ svg+=txt(74+j*110,y-101,name,color)+`<path d="${d}" stroke="${color}" stroke-width="${j?1.5:2.8}" fill="none"/>`;
+ });
+}
+for(const i of nodes){
+ const x=X(C[i-1]);svg+=txt(x-16,18,'#'+i)+`<path d="M${x} 26V505" stroke="#829d94" stroke-dasharray="3 4"/>`;
+ const b=document.createElement('button');b.textContent='#'+i;b.onclick=()=>show(i);el('buttons').append(b);
+}
+for(let s=0;s<=700;s+=100)svg+=txt(X({t:C[0].t+s*100})-5,533,s+'s');
+el('plot').innerHTML=svg+'<path id="cursor" stroke="#213949" stroke-width="2"/>';
+const action=p=>p.action+(p.row==null?'':` (${p.row},${p.col})`)+` · 支出 ${p.cost}`;
+C.forEach((p,i)=>{if(p.cost||p.action==='shovel')el('events').add(new Option('#'+(i+1)+' '+action(p),i+1))});
+function show(i){
+ const p=C[i-1];el('step').value=i;el('events').value=i;el('cursor').setAttribute('d',`M${X(p)} 25V505`);
+ [...el('buttons').children].forEach((b,j)=>b.setAttribute('aria-pressed',nodes[j]===i));
+ el('readout').textContent=`#${i} · ${((p.t-C[0].t)/100).toFixed(2)} 秒　余额 ${p.balance} / 可付 ${p.available}　实收 ${p.income} / 实付 ${p.spent}　普通 ${p.normal} / 等效 ${p.equivalent}　缺口 ${p.gap??'未激活'}`;
+ el('buckets').textContent='截至此刻累计支出　'+Object.entries({economy:'经济',offense:'常驻攻击',defense:'防护',consumables:'一次性',infrastructure:'底座',other:'其他'}).map(([k,v])=>v+' '+(p.categories[k]||0)).join('　');
+ el('cards').replaceChildren();
+ for(const [k,label] of Object.entries({history:'真实历史',A:'离线 A',B:'离线 B'})){
+ const d=D[i]?.[k];if(!d&&k!=='history')continue;
+ const a=document.createElement('article'),h=document.createElement('h3'),v=document.createElement('pre');
+ h.textContent=label;v.textContent=d?[d.move,d.price+' 阳光 · '+d.ticks+' ticks',JSON.stringify(d.journal,null,2),...Object.values(d.plan||{})].join('\n\n'):action(p);
+ a.append(h,v);el('cards').append(a);
+ }
+}
+el('step').oninput=e=>show(+e.target.value);el('events').onchange=e=>{if(+e.target.value)show(+e.target.value)};
+el('plot').onclick=e=>{const r=el('plot').getBoundingClientRect(),x=(e.clientX-r.left)*1040/r.width;
+ const dist=i=>Math.abs(X(C[i-1])-x),near=a=>a.reduce((i,j)=>dist(i)<dist(j)?i:j);
+ const n=near(nodes);show(dist(n)<6?n:near(C.map((_,i)=>i+1)))};
+show(376);
+</script></html>
