@@ -363,10 +363,10 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         raise BackendError("invalid_shape")
     for name, value in answer.items():
         bounds = spec["properties"][name]
-        if name == "journal":
+        if name in ("journal", "strategy"):
             from journal_contract import valid
             if not valid(value, bounds):
-                raise BackendError("invalid_journal")
+                raise BackendError("invalid_" + name)
             continue
         if name == "stage_plan":
             try:

@@ -65,7 +65,7 @@ def pair(m, point):
     return {"A": a, "B": b}
 
 
-def replay(lines, stop=None):
+def replay(lines, stop=None, nodes=NODES):
     tracker = GoalTracker()
     points, cases = [], {}
     for line in lines:
@@ -80,7 +80,7 @@ def replay(lines, stop=None):
             goal = tracker.snapshot(o, res, r["legal_actions"])
             point = dict(step=i, resources=res, goal=goal, phase=o["phase"])
             points.append(point)
-            if i in NODES:
+            if i in nodes:
                 cases[i] = (pair(r, point), r["legal_actions"], o)
             if i == stop:
                 return points, cases
@@ -97,8 +97,8 @@ def replay(lines, stop=None):
             if name == "plant":
                 card = o["seed_packets"][action["slot"]]
                 name = card["imitates"] or card["seed"]
-            if i in NODES:
-                check(name == NODES[i], "Wrong historical decision")
+            if i in nodes:
+                check(name == nodes[i], "Wrong historical decision")
             if name == "shovel":
                 point["removed"] = ledger.removed[-1]
             point.update(action=action, name=name, paid=paid, received=got,
@@ -112,13 +112,13 @@ def schema(inputs):
     return json.dumps(cli.schema(inputs)).encode()
 
 
-def reconstruct():
+def reconstruct(nodes=NODES):
     check(digest(PATH.read_bytes()) == HASH, "Wrong trajectory")
     with PATH.open() as f:
         result, = read_episodes(f)
     check(result["steps"] == 655, "Incomplete history")
     with PATH.open() as f:
-        return replay(f)
+        return replay(f, nodes=nodes)
 
 
 def freeze(points, cases):
