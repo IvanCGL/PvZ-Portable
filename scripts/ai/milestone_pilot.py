@@ -68,7 +68,13 @@ def export(path, output):
                      partial=partial,timeline=timeline))
 
 
-def live():
+def live(*, transfer=False):
+    if transfer:
+        from goal_transfer import prepare, verify_request
+        out, opts, profile = prepare()
+    else:
+        out = OUT
+        opts,profile = config(out/'selection')
     from formation_review import FormationReview
     from journal_continuation import (JournalAgent,Attempts,Environment,Runner,ENDLESS,Budgets,
                                       VERIFIED,inspect_binary)
@@ -79,14 +85,16 @@ def live():
         def verify_start(self,inputs,obs,legal):
             check(obs['revision']==0 and obs['phase']=='seed_selection' and not obs['plants']
                   and not obs['wave']['flags_completed'] and inputs['milestone']==VERSION,'Not fresh')
-            with (OUT/'native.jsonl').open() as stream:
+            if transfer:
+                verify_request(inputs,obs,opts,profile)
+                save(out/'first_input.json',inputs)
+            with (out/'native.jsonl').open() as stream:
                 h = json.loads(next(stream))
             check(h['event']=='begin' and not h['restored'] and h['episode']==obs['episode_id'],'Observer mismatch')
 
-    opts,profile = config(OUT/'selection')
     proof = inspect_binary(BINARY,True)
     check(proof['compatible'] and proof['sha256']==VERIFIED,'Unexpected observer build')
-    check(OUT.resolve()==ROOT.resolve()/'task047b' and not any((OUT/k).exists() for k in
+    check(out.resolve()==ROOT.resolve()/('task047d' if transfer else 'task047b') and not any((out/k).exists() for k in
           ('game.jsonl','native.jsonl','checkpoints','summary.jsonl','responses','transport.jsonl')),
           'Expected unused directory')
     agent = Pilot(1200,stage_planning=True,mechanics=1600,mechanics_version='decision',
@@ -94,20 +102,20 @@ def live():
                   spatial_history=True,melon_range=True)
     agent.config.update(continuous_strategy='continuous-v1',continuous_runtime=True,journal_soft_v1=True,
                         milestone=opts,transport_v1=dict(offset=0,replay=0,limit=1200,backoff=[3,10]))
-    agent.folder = OUT
-    save(OUT/'preflight.json',proof)
-    (OUT/'responses').mkdir(mode=0o700)
-    path = OUT/'game.jsonl'
-    with (OUT/'transport.jsonl').open('x') as audit,path.open('x') as stream:
+    agent.folder = out
+    save(out/'preflight.json',proof)
+    (out/'responses').mkdir(mode=0o700)
+    path = out/'game.jsonl'
+    with (out/'transport.jsonl').open('x') as audit,path.open('x') as stream:
         agent.transport = Attempts(1200,lambda x:print(json.dumps(x),file=audit,flush=True))
         env = Environment(BINARY,ROOT.parent/'assets',mode=ENDLESS,loadout='agent',catalog='full49')
-        check(env.executable==BINARY.resolve() and env.resources not in OUT.resolve().parents,"Isolation")
-        runner = Runner(env,agent,Budgets(1200,140000,5400,4),trajectory=stream,checkpoint_dir=OUT/'checkpoints')
-        runner.observer_path = (OUT/'native.jsonl').resolve()
+        check(env.executable==BINARY.resolve() and env.resources not in out.resolve().parents,"Isolation")
+        runner = Runner(env,agent,Budgets(1200,140000,5400,4),trajectory=stream,checkpoint_dir=out/'checkpoints')
+        runner.observer_path = (out/'native.jsonl').resolve()
         result, = runner.run(1)
-        save(OUT/'summary.jsonl',asdict(result))
+        save(out/'summary.jsonl',asdict(result))
     if path.stat().st_size:
-        export(path,OUT/'milestones.json')
+        export(path,out/'milestones.json')
     print(result.outcome,result.reason,result.steps)
     return 2 if result.outcome=='interrupted' else 3 if result.outcome=='error' else 0
 
