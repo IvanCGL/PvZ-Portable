@@ -115,9 +115,11 @@ def install(agent, obs, receipt, path, mode):
     if agent.config.get("continuous_strategy"):
         from strategy_memory import StrategyMemory
         agent.strategy = StrategyMemory.restore(envelope["data"], obs)
+        from milestones import LEGACY
         targets = agent.strategy.milestones
         require(bool(targets)==bool(agent.config.get("milestone")) and
-                (not targets or targets.initial==agent.config["milestone"]["initial"]),
+                (not targets or (targets.initial==agent.config["milestone"]["initial"] and
+                 targets.measurement==agent.config["milestone"].get("measurement",LEGACY))),
                 "Milestone continuity mismatch")
     return dict(agent_memory=envelope, memory_status="REBUILT" if envelope["data"].get("rebuilt") else "FULL")
 

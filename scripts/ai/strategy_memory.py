@@ -26,10 +26,10 @@ class StrategyMemory:
     def __init__(self, milestone=None):
         self.milestones = None
         if milestone is not None:
-            from milestones import Milestones, VERSION as fmt
+            from milestones import Milestones, LEGACY, VERSION as fmt
             if milestone['format'] != fmt:
                 raise ValueError('Unknown milestone format')
-            self.milestones = Milestones(milestone['initial'])
+            self.milestones = Milestones(milestone['initial'],milestone.get('measurement',LEGACY))
         self.ledger = self.memory = self.rule = self.hit = None
         self.version = self.reviews = self.elapsed = self.last = 0
         self.ids = []
@@ -69,9 +69,9 @@ class StrategyMemory:
             result["strategic_review"] = VERSION
             text += "\n"+PROMPT+EXTRA
             if self.milestones:
-                from milestones import NOTE as guidance, VERSION as fmt
+                from milestones import guidance, VERSION as fmt
                 result['milestone'] = fmt
-                text += "\n"+guidance
+                text += "\n"+guidance(self.milestones.measurement)
             if history.steps and o["phase"] != "seed_selection":
                 from spatial_history import fragment, size
                 info = data["spatial_history"] = history.summary(o)

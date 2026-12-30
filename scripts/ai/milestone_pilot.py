@@ -57,12 +57,14 @@ def export(path, output):
                              period=c['end'],strategy=s.version,development=(s.memory or {}).get('development_state'),
                              action=d['action'],journal=reply.get('journal'),plan=t['plan_resolution'],
                              payment=s.ledger.rows[-1][-2:],active={k:v['version'] for k,v in c['active'].items()},
-                             progress=[evaluate(x,facts) for x in c['targets']]))
+                             progress=[evaluate(x,facts,ms.measurement) for x in c['targets']]))
         o = n
     partial = None
     if not ms.closed or ms.closed[-1]['actual']['step']!=o['revision']:
         partial = ms.result(o,'lost' if o['terminal']['outcome']=='lost' else 'interrupted')
-    save(output,dict(enabled=True,format=VERSION,run=start['run_id'],closed=ms.closed,
+    from milestones import LEGACY
+    extra = {} if ms.measurement==LEGACY else dict(measurement=ms.measurement)
+    save(output,dict(**extra,enabled=True,format=VERSION,run=start['run_id'],closed=ms.closed,
                      partial=partial,timeline=timeline))
 
 

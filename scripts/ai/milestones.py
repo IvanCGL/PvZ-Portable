@@ -10,6 +10,8 @@ from resource_ledger import category, producers
 from spatial_history import positions, prerequisites
 
 VERSION = 'milestone-v1'
+LEGACY = 'measurement-v1'
+MEASUREMENT = 'measurement-v1.1'
 UNITS = {
     'balance':'sun', 'pending':'sun', 'income':'sun', 'spent':'sun', 'net':'sun',
     'income_rate':'sun/s', 'spent_rate':'sun/s', 'stock':'sun', 'producers':'entities',
@@ -21,6 +23,32 @@ NOTE = """每四面已完成旗是统计周期，不限定发展时期。自主�
 milestone 为 JSON 文本，内容是操作对象数组，无变化用空数组。每项 op=ADD/KEEP/REVISE/REPLACE/ABANDON/SKIP，topic 主题，reason 理由，news 新信息，relation 与战略关系。SKIP 表示暂不设。新增用自定唯一 id，其他变更引用有效 id 和 version，REPLACE 另给 new_id。新增或改写给 description、tradeoff、rethink、conditions。conditions 是共同满足的 [指标,筛选对象,比较符,值] 列表，比较 eq/ge/le/range，范围用双端数组，状态用布尔。预测可随 KEEP 或新声明给 forecast 对象，含 values（按条件顺序，点值、范围或 null）、basis、uncertainty、change。预测不修改目标。
 指标与单位 """ + compact(UNITS) + """
 默认当前状态。income 实收、spent 实付、net 净额、rate 每有效战斗秒，默认本周期，可筛 scope=game 改为全局。income 可筛 source=sky/plant，spent 可筛 category=economy/offense/defense/infrastructure/consumables。stock 为在位资产含升级前置的历史投入。producers 为生产实体，working_producers 仅工作中，equivalent 为当前工作折算。count 在位实体，working 工作中，occupied/empty 占格与空格，rows/cols 占及行列数，present 存在。count 到 present 可按 type、layer、asset（公开实体ID）、rows、cols 零基列表筛选区域，任一格相交计实体一次。mowers 可用防线。无需筛选用空对象。"""
+
+
+FILTER_NOTE = ("type 可用目录短名或 plant. 加短名，也可用非空列表取并集，重复只计一次，"
+               "任一未知名使条件未知。空间筛选 working 可为 true 或 false，不填不限制。"
+               "rows、cols 衡量物理占位，working 指公开工作标志。")
+
+
+def guidance(measurement):
+    if measurement not in (LEGACY, MEASUREMENT):
+        raise ValueError('Unknown measurement protocol')
+    return NOTE if measurement == LEGACY else NOTE+'\n'+FILTER_NOTE
+
+
+def type_union(value, catalog):
+    names = value if isinstance(value, list) else [value]
+    if not names:
+        return None
+    result = set()
+    for name in names:
+        if not isinstance(name, str):
+            return None
+        short = name[6:] if name.startswith('plant.') else name
+        if short not in catalog:
+            return None
+        result.add(short)
+    return result
 
 
 def point(o):
@@ -44,7 +72,7 @@ def compare(actual, op, value):
     return dict(met=None,delta=None)
 
 
-def read_metric(name, f, facts):
+def read_metric(name, f, facts, measurement=MEASUREMENT, issues=None):
     if not isinstance(name,str) or name not in UNITS or not isinstance(f,dict):
         return None
     if name in ('income','spent','net','income_rate','spent_rate'):
@@ -65,12 +93,28 @@ def read_metric(name, f, facts):
         return r[name]
     if name not in ('count','working','occupied','empty','rows','cols','present'):
         return facts.get(name) if not f else None
-    if set(f)-{'rows','cols','type','layer','asset'}:
+    def unknown(reason):
+        if issues is not None:
+            issues.append(reason)
+        return None
+
+    modern = measurement == MEASUREMENT
+    if set(f)-{'rows','cols','type','layer','asset'}-({'working'} if modern else set()):
         return None
     if 'layer' in f and f['layer'] not in ('main','base','armor','overlay'):
         return None
-    if 'type' in f and f['type'] not in facts['catalog']:
-        return None
+    types = None
+    if 'type' in f:
+        if modern:
+            types = type_union(f['type'], facts['catalog'])
+            if not types:
+                return unknown('invalid or unknown type in union')
+        elif f['type'] not in facts['catalog']:
+            return None
+        else:
+            types = {f['type']}
+    if 'working' in f and type(f['working']) is not bool:
+        return unknown('working requires boolean')
     area = facts['area']
     for axis,n in [('rows',0),('cols',1)]:
         if axis in f:
@@ -85,13 +129,18 @@ def read_metric(name, f, facts):
     for p in facts['plants']:
         if 'asset' in f and uid(f['asset'])!=uid(p['id']):
             continue
-        if f.get('type',p['type'])!=p['type'] or f.get('layer',p['occupied_layer'])!=p['occupied_layer']:
+        if (types is not None and p['type'] not in types) or f.get('layer',p['occupied_layer'])!=p['occupied_layer']:
             continue
         hit = set(positions(p)).intersection(map(tuple,area))
         if hit:
+            flag = p.get('working')
+            if modern and ('working' in f or name=='working') and type(flag) is not bool:
+                return unknown('public working state unavailable')
+            if 'working' in f and f['working'] is not flag:
+                continue
             cells.update(hit)
             count += 1
-            work += int(p['working'])
+            work += int(bool(flag))
     return dict(count=count,working=work,present=bool(count),occupied=len(cells),empty=len(area)-len(cells),
                 rows=len({c[0] for c in cells}),cols=len({c[1] for c in cells}))[name]
 
@@ -161,12 +210,13 @@ class Measures:
                     plants=plants,known=list(self.known),catalog=list(prerequisites()))
 
 
-def evaluate(target, facts):
+def evaluate(target, facts, measurement=MEASUREMENT):
     tests = []
     for c in target['conditions']:
         name,f,op,value = c if isinstance(c,list) and len(c)==4 else (None,None,None,None)
-        actual = read_metric(name,f,facts)
-        tests.append(dict(actual=actual,unit=UNITS.get(name) if isinstance(name,str) else None,
+        issues = []
+        actual = read_metric(name,f,facts,measurement,issues)
+        tests.append(dict(**({'issues':issues} if issues else {}),actual=actual,unit=UNITS.get(name) if isinstance(name,str) else None,
                           **compare(actual,op,value)))
     measured = sum(x['met'] is not None for x in tests)
     return dict(tests=tests, support='unknown' if not measured else 'full' if measured==len(tests) else 'partial',
@@ -178,7 +228,9 @@ def cycle(first):
 
 
 class Milestones:
-    def __init__(self, initial):
+    def __init__(self, initial, measurement=MEASUREMENT):
+        guidance(measurement)
+        self.measurement = measurement
         self.initial = initial
         self.current = cycle(0)
         self.closed = []
@@ -271,7 +323,7 @@ class Milestones:
         for t in sorted(c['active'].values(),key=lambda t:t['id']):
             pred = next((p for p in reversed(c['forecasts']) if (p['id'],p['version'])==(t['id'],t['version'])),None)
             item = dict(id=t['id'],version=t['version'],topic=t['topic'],description=t['description'],
-                        conditions=t['conditions'],current=[x['actual'] for x in evaluate(t,facts)['tests']],
+                        conditions=t['conditions'],current=[x['actual'] for x in evaluate(t,facts,self.measurement)['tests']],
                         prediction=pred['values'] if pred else None)
             if len(compact(out['active']+[item]).encode())<=3000:
                 out['active'].append(item)
@@ -280,7 +332,7 @@ class Milestones:
             last = self.closed[-1]
             out['previous'] = []
             for t in sorted(last['active'].values(),key=lambda t:t['id']):
-                item = [t['id'],t['conditions'],[x['actual'] for x in evaluate(t,last['actual'])['tests']]]
+                item = [t['id'],t['conditions'],[x['actual'] for x in evaluate(t,last['actual'],self.measurement)['tests']]]
                 if len(compact(out['previous']+[item]).encode())<=1800:
                     out['previous'].append(item)
             out['previous_omitted'] = len(last['active'])-len(out['previous'])
@@ -307,7 +359,7 @@ class Milestones:
     def result(self,o,status):
         facts = self.metrics.facts(o)
         c = deepcopy(self.current)
-        results = [evaluate(t,facts) for t in c['targets']]
+        results = [evaluate(t,facts,self.measurement) for t in c['targets']]
         for p in c['forecasts']:
             i = next(i for i,t in enumerate(c['targets']) if (t['id'],t['version'])==(p['id'],p['version']))
             p['errors'] = [compare(x['actual'],'range' if isinstance(v,list) else 'eq',v)
@@ -315,7 +367,8 @@ class Milestones:
         return dict(c,status=status,actual=facts,reached=self.reached,results=results)
 
     def export(self):
-        return deepcopy(dict(format=VERSION,initial=self.initial,current=self.current,closed=self.closed,
+        return deepcopy(dict(**(dict(measurement=self.measurement) if self.measurement!=LEGACY else {}),
+                             format=VERSION,initial=self.initial,current=self.current,closed=self.closed,
                              metrics=vars(self.metrics),cursor=self.cursor,reached=self.reached))
 
     @classmethod
@@ -330,7 +383,7 @@ class Milestones:
                         for c in x['closed']+[x['current']] for ev in c['events'])
                 and all(c['actual']['step']<=o['revision'] and c['actual']['flags']==c['end']
                         for c in x['closed']), 'Invalid milestone history')
-        s = cls(x['initial'])
+        s = cls(x['initial'],x.get('measurement',LEGACY))
         s.metrics.__dict__.update(deepcopy(x['metrics']))
         for key in ('current','closed','cursor','reached'):
             setattr(s,key,deepcopy(x[key]))
