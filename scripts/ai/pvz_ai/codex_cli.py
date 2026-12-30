@@ -182,6 +182,10 @@ class CallTrace:
             self.usage = usage_of(event)
         elif kind in ("error", "turn.failed"):
             item = evidence(event)
+            from .transport_retry import retry_delay
+            delay = retry_delay(event)
+            if delay is not None:
+                item["retry_after"] = delay
             item.update(event=kind, at_s=self.recent[-1]["at_s"])
             self.notices.append(item)
             del self.notices[:-4]
@@ -448,6 +452,8 @@ class CodexCLI:
 
     _runtime: Optional[Runtime] = field(default=None, compare=False, repr=False)
 
+    recover_complete: bool = False
+
     def preflight(self):
         if self._runtime is None:
             self._runtime = check_runtime(self.timeout_seconds, self.batch_deadline)
@@ -500,7 +506,13 @@ class CodexCLI:
                 path.write_text(json.dumps(spec), encoding="utf-8")
                 payload = (inputs["instructions"] + "\n\n" + inputs["prompt"]).encode()
                 result = run(command(executable, path), folder, trace, payload)
-                return decode(*result, spec, trace=trace, first_shovel_choice=inputs.get("first_shovel_choice"))
+                status, out, err = result
+                if (self.recover_complete and status and "turn_completed" in trace.times
+                        and "response" in trace.times and not trace.failure and "turn_failed" not in trace.times):
+                    # Keep the actual exit status in the trace. Still require strict decode.
+                    status = 0
+                return decode(status, out, err, spec, trace=trace,
+                              first_shovel_choice=inputs.get("first_shovel_choice"))
             finally:
                 trace.mark("cleanup_start")
 

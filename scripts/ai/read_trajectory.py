@@ -809,6 +809,7 @@ def read_episodes(lines, *, through=None):
                     strategy = StrategyMemory.restore(row["agent_memory"]["data"],state)
             proposal = None
             usage = {}
+            physical = 0
             calls = retries = attempt = 0
             errors = Counter()
             accepted = None
@@ -854,6 +855,9 @@ def read_episodes(lines, *, through=None):
                   and row["index"] == decisions + 1 and row["attempt"] == attempt, "Unexpected model call")
             if staged:
                 preview = preview_at(state, preview)
+            if "transport_v1" in config:
+                from pvz_ai.transport_retry import audit
+                physical = audit(config["transport_v1"],row,physical)
             req = row["input"]
             visible = json.loads(req["prompt"])
             if strategy:
