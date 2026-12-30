@@ -35,12 +35,15 @@ def chain():
     return first,result
 
 
-def projection(first):
+def projection(first, continuation=None):
     sections=[]
-    for path,start,offset in ((PARENT/"game.jsonl",None,0),(PATH,start_record(),666),(GAME,first,OFFSET)):
+    sources=[(PARENT/"game.jsonl",None,0),(PATH,start_record(),666),(GAME,first,OFFSET)]
+    if continuation:
+        sources.append(continuation)
+    for path,start,offset in sources:
         part = segment(path,start)
         part["stepOffset"] = offset
-        if path!=GAME:
+        if path!=sources[-1][0]:
             part.pop("finalWindow",None)
         if path==PATH:
             part["stages"] = [g for g in part["stages"] if g["end"]<=1025]
@@ -56,6 +59,8 @@ def projection(first):
                 link="同一局按时间接续。各段步号加stepOffset为全局步，tick连续。四旗和十二旗选卡前交接。"
                      "第三段头六步为原有效行动的核验重放，只出现一次。省略开炮附加事件。"
                      "末段窗口敌人为[行,类型,身体中心列,本体血]。")
+    if continuation:
+        data["link"]+="第四段从二十二旗选卡前存档直接接续。"
     if len(compact(data).encode())>300000:
         for part in sections:
             for g in part["stages"]:
@@ -87,14 +92,14 @@ def write(name,obj):
         save(path,raw)
 
 
-def transport_summary():
+def transport_summary(game=GAME,offset=OFFSET,replay=REPLAY):
     """Join pre-dispatch receipts to actual dispatch and confirmation evidence."""
     facts = []
     usage = Counter()
     unknown = 0
-    with GAME.open() as stream:
+    with game.open() as stream:
         for row in map(json.loads,stream):
-            if row.get("index",0)<=REPLAY:
+            if row.get("index",0)<=replay:
                 continue
             if row["kind"]=="model_call":
                 for a in row["transport"]:
@@ -106,7 +111,7 @@ def transport_summary():
                                       status=a["error"] or row["error"] or "unconfirmed",
                                       received=a["received_response"], confirmed=False))
             elif row["kind"]=="transition":
-                check(facts[-1]["logical"]==OFFSET+row["index"] and
+                check(facts[-1]["logical"]==offset+row["index"] and
                       facts[-1]["status"]=="unconfirmed","Invalid dispatch")
                 facts[-1].update(status="confirmed", confirmed=True,tick=row["observation"]["tick"])
     return dict(attempts=facts, known_usage=dict(usage), unknown_usage=unknown,

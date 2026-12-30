@@ -50,3 +50,52 @@ def valid(value, spec=None):
         return isinstance(value, list) and len(value) <= spec["maxItems"] and all(valid(v, spec["items"]) for v in value)
     return (isinstance(value, dict) and value.keys() == spec["properties"].keys()
             and all(valid(v, spec["properties"][k]) for k, v in value.items()))
+
+
+def normalize(answer):
+    """Keep the wire schema strict. Quarantine the whole declaration, never guess intent."""
+    import re
+    issues = []
+
+    def issue(path, category):
+        issues.append(dict(path=path, category=category))
+
+    def inspect(value, spec, path):
+        if valid(value, spec):
+            return
+        if "anyOf" in spec:
+            if isinstance(value, str):
+                inspect(value, spec["anyOf"][1], path)
+            else:
+                issue(path, "type")
+        elif spec["type"] == "object" and isinstance(value, dict):
+            if value.keys() - spec["properties"].keys():
+                issue(path, "extra_field")
+            for k, field in spec["properties"].items():
+                if k not in value:
+                    issue(path+"."+k, "missing")
+                else:
+                    inspect(value[k], field, path+"."+k)
+        elif spec["type"] == "array" and isinstance(value, list):
+            if len(value)>spec["maxItems"]:
+                issue(path, "too_many")
+            for i, item in enumerate(value[:spec["maxItems"]]):
+                inspect(item, spec["items"], f"{path}[{i}]")
+        elif spec["type"] == "string" and isinstance(value,str):
+            issue(path, "empty" if not value.strip() else "nonprintable" if not value.isprintable()
+                  else "enum" if "enum" in spec else "length" if len(value)>LIMIT else "pattern")
+        else:
+            issue(path, "bounds" if type(value) is int and spec["type"]=="integer" else "type")
+
+    j = answer.get("journal")
+    if "journal" not in answer:
+        issue("journal", "missing")
+    elif isinstance(j, dict):
+        inspect(j, schema()["anyOf"][2], "journal")
+        rule = j.get("watch")
+        if isinstance(rule, str) and not re.fullmatch(
+                r"sun>=[0-9]+|seen:[a-z0-9_]+|gone:[a-zA-Z0-9]+-plant-[0-9]+",rule):
+            issue("journal.watch", "syntax")
+    elif not valid(j):
+        issue("journal", "enum" if isinstance(j,str) else "type")
+    return (dict(answer,journal=None) if issues else answer), issues

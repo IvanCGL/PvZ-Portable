@@ -177,6 +177,8 @@ class CallTrace:
                 raise BackendError("unexpected_tool")
             if kind == "item.completed" and item["type"] == "agent_message":
                 self.mark("response")
+                if getattr(self,"capture_message",None):
+                    self.capture_message(item.get("text"))
         elif kind == "turn.completed":
             self.mark("turn_completed")
             self.usage = usage_of(event)
@@ -329,7 +331,7 @@ def login(executable, folder, trace):
         raise BackendError("chatgpt_login_required")
 
 
-def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None):
+def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None, journal_sink=None):
     if len(stdout) > 1024 * 1024:
         raise BackendError("api_response_size")
     if trace is None:
@@ -366,6 +368,10 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         answer = strict_json(outputs[0])
     except (ValueError, ProtocolError, RecursionError):
         raise BackendError("invalid_json") from None
+    if journal_sink is not None and "journal" in spec["required"] and isinstance(answer,dict):
+        from journal_contract import normalize
+        answer, issues = normalize(answer)
+        journal_sink(issues)
     if not isinstance(answer, dict) or set(answer) != set(spec["required"]):
         raise BackendError("invalid_shape")
     for name, value in answer.items():
@@ -453,6 +459,8 @@ class CodexCLI:
     _runtime: Optional[Runtime] = field(default=None, compare=False, repr=False)
 
     recover_complete: bool = False
+    journal_sink: Optional[Callable] = None
+    capture_message: Optional[Callable] = None
 
     def preflight(self):
         if self._runtime is None:
@@ -470,6 +478,7 @@ class CodexCLI:
         if self._runtime is None:
             self.preflight()
         trace = CallTrace(self.timeout_seconds, self.batch_deadline)
+        trace.capture_message = self.capture_message
         trace.request = dict(cli_version=self._runtime.version, model=MODEL, reasoning_effort=EFFORT,
                              input_sha256=digest(inputs))
         try:
@@ -511,7 +520,7 @@ class CodexCLI:
                         and "response" in trace.times and not trace.failure and "turn_failed" not in trace.times):
                     # Keep the actual exit status in the trace. Still require strict decode.
                     status = 0
-                return decode(status, out, err, spec, trace=trace,
+                return decode(status, out, err, spec, trace=trace, journal_sink=self.journal_sink,
                               first_shovel_choice=inputs.get("first_shovel_choice"))
             finally:
                 trace.mark("cleanup_start")
