@@ -115,6 +115,10 @@ def install(agent, obs, receipt, path, mode):
     if agent.config.get("continuous_strategy"):
         from strategy_memory import StrategyMemory
         agent.strategy = StrategyMemory.restore(envelope["data"], obs)
+        targets = agent.strategy.milestones
+        require(bool(targets)==bool(agent.config.get("milestone")) and
+                (not targets or targets.initial==agent.config["milestone"]["initial"]),
+                "Milestone continuity mismatch")
     return dict(agent_memory=envelope, memory_status="REBUILT" if envelope["data"].get("rebuilt") else "FULL")
 
 
@@ -150,7 +154,7 @@ def build(path, receipt, *, live=None, include_runtime=False):
                 if config.get("continuous_strategy"):
                     from strategy_memory import StrategyMemory
                     strategy = (StrategyMemory.restore(row["agent_memory"]["data"], obs)
-                                if row.get("agent_memory") else StrategyMemory())
+                                if row.get("agent_memory") else StrategyMemory(config.get("milestone")))
                 formation = FormationReview(config["formation_review"]) if "formation_review" in config else None
                 if row.get("agent_memory"):
                     history, _, _ = replay_state(row, formation)
@@ -196,7 +200,7 @@ def build(path, receipt, *, live=None, include_runtime=False):
                               history=config.get("spatial_history"), journal=config.get("journal")))
     if strategy:
         data["strategy"] = strategy.export()
-        if include_runtime or config.get("continuous_runtime"):
+        if include_runtime or config.get("continuous_runtime") or strategy.milestones:
             data["strategy_runtime"] = strategy.runtime()
     envelope = json.loads(canonical(seal(data)))
     check_memory(envelope, receipt, obs)

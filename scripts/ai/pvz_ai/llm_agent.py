@@ -101,7 +101,7 @@ class LLMAgent:
     def reset(self, episode_index):
         if self.config.get("continuous_strategy"):
             from strategy_memory import StrategyMemory
-            self.strategy = StrategyMemory()
+            self.strategy = StrategyMemory(self.config.get("milestone"))
         self.history = None
         if "spatial_history" in self.config:
             from spatial_history import History
@@ -205,7 +205,10 @@ class LLMAgent:
                 if self.config.get("continuous_strategy"):
                     import json
                     self._strategy_reply = strict_json(action_output)
-                    action_output = json.dumps({k:v for k,v in self._strategy_reply.items() if k!="strategy"})
+                    auxiliary = {"strategy"}
+                    if inputs.get("milestone"):
+                        auxiliary.add("milestone")
+                    action_output = json.dumps({k:v for k,v in self._strategy_reply.items() if k not in auxiliary})
                 decision, proposal = parse_output(action_output, legal_actions, planning,
                                                   seed_ids=inputs.get("seed_ids"), stage_planning=memory is not None,
                                                   journal="journal" in self.config)

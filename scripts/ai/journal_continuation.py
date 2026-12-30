@@ -49,17 +49,19 @@ def raw_evidence(text):
 
 
 class JournalAgent(CodexAgent):
+    offset = OFFSET
+
     def decide(self,obs,legal):
         if self.transport.used>=self.transport.limit:
             raise AgentLimit("call_limit")
         number = self.calls+1
         self.attempts = []
-        self.diag = dict(step=OFFSET+number,tick=obs["tick"],flags=obs["wave"]["flags_completed"],
+        self.diag = dict(step=self.offset+number,tick=obs["tick"],flags=obs["wave"]["flags_completed"],
                          issues=[],messages=[])
         cli = self.backend
         def capture(text):
             record = raw_evidence(text)
-            name = f"{OFFSET+number}-{len(self.diag['messages'])}.json"
+            name = f"{self.offset+number}-{len(self.diag['messages'])}.json"
             save(self.folder/"responses"/name,record)
             self.diag["messages"].append(dict(file=name,sha256=record.get("sha256")))
         def send(inputs):
@@ -69,7 +71,7 @@ class JournalAgent(CodexAgent):
                 if self.probe:
                     raise AgentLimit("verified")
             backend = replace(cli,journal_sink=self.diag["issues"].extend,capture_message=capture)
-            return self.transport.generate(backend,inputs,OFFSET+number,self.attempts)
+            return self.transport.generate(backend,inputs,self.offset+number,self.attempts)
 
         self.backend = SimpleNamespace(generate=send)
         try:

@@ -88,6 +88,8 @@ def schema(inputs):
             if inputs.get("strategic_review"):
                 from strategy_memory import contract
                 fields["strategy"] = contract("seed_ids" in inputs)
+                if inputs.get("milestone"):
+                    fields["milestone"] = {"type":"string"}
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
 
 
@@ -372,10 +374,14 @@ def decode(status, stdout, stderr, spec, *, first_shovel_choice=None, trace=None
         from journal_contract import normalize
         answer, issues = normalize(answer)
         journal_sink(issues)
+    if "milestone" in spec["required"] and isinstance(answer,dict):
+        answer.setdefault("milestone",None)
     if not isinstance(answer, dict) or set(answer) != set(spec["required"]):
         raise BackendError("invalid_shape")
     for name, value in answer.items():
         bounds = spec["properties"][name]
+        if name == "milestone":
+            continue  # auxiliary text parsed only on confirmed transitions
         if name in ("journal", "strategy"):
             from journal_contract import valid
             if not valid(value, bounds):

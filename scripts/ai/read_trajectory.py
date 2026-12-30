@@ -546,6 +546,8 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, 
     if config.get("continuous_strategy") and inputs.get("strategic_review"):
         from strategy_memory import contract, valid
         check(valid(output.pop("strategy"), contract(choosing)), "Invalid strategy")
+        if config.get("milestone"):
+            output.pop("milestone",None)
     if "journal" in config:
         from journal_contract import valid
         check("journal" in output and valid(output.pop("journal")), "Invalid journal")
@@ -761,7 +763,7 @@ def read_episodes(lines, *, through=None):
             strategy = None
             if config.get("continuous_strategy"):
                 from strategy_memory import StrategyMemory
-                strategy = StrategyMemory()
+                strategy = StrategyMemory(config.get("milestone"))
             history = History(config["spatial_history"]) if "spatial_history" in config else None
             check(config.get("melon_range",RANGE)==RANGE,
                   "Unknown spatial extension")
@@ -863,7 +865,9 @@ def read_episodes(lines, *, through=None):
             if strategy:
                 expected = strategy.context(state)
                 check(all(visible.get(k)==expected.get(k) for k in
-                          ("strategy_memory","resources","review_context")) and
+                          ("strategy_memory","resources","review_context","milestones")) and
+                      req.get("milestone")==((config.get("milestone") or {}).get("format")
+                                             if strategy.reason(state) else None) and
                       bool(req.get("strategic_review")) == bool(strategy.reason(state)), "Strategy mismatch")
                 strategy_reply = json.loads(row["output"]) if not row["error"] else None
             if history and history.steps and (state["phase"]=="seed_selection" or

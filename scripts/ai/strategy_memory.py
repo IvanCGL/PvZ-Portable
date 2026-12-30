@@ -23,7 +23,13 @@ def contract(choosing):
 
 
 class StrategyMemory:
-    def __init__(self):
+    def __init__(self, milestone=None):
+        self.milestones = None
+        if milestone is not None:
+            from milestones import Milestones, VERSION as fmt
+            if milestone['format'] != fmt:
+                raise ValueError('Unknown milestone format')
+            self.milestones = Milestones(milestone['initial'])
         self.ledger = self.memory = self.rule = self.hit = None
         self.version = self.reviews = self.elapsed = self.last = 0
         self.ids = []
@@ -46,6 +52,8 @@ class StrategyMemory:
         if self.memory:
             data["strategy_memory"] = self.memory
         if reason:
+            if self.milestones:
+                data['milestones'] = self.milestones.context(o)
             from resource_experiment import resource_summary
             r = (self.ledger or ResourceLedger(o)).snapshot()
             data["resources"] = dict(resource_summary(r), pending=r["pending"])
@@ -60,6 +68,10 @@ class StrategyMemory:
         if "review_context" in data:
             result["strategic_review"] = VERSION
             text += "\n"+PROMPT+EXTRA
+            if self.milestones:
+                from milestones import NOTE as guidance, VERSION as fmt
+                result['milestone'] = fmt
+                text += "\n"+guidance
             if history.steps and o["phase"] != "seed_selection":
                 from spatial_history import fragment, size
                 info = data["spatial_history"] = history.summary(o)
@@ -99,6 +111,9 @@ class StrategyMemory:
             if watch or resolution["committed"]:
                 self.rule, self.hit = watch, None
                 self.ids = [p["id"] for p in before["plants"]]
+        if self.milestones:
+            self.milestones.confirm(before,action,step,self.ledger.rows[-1],reply,self.version,
+                                    reason if not resolution["cancelled"] else None)
         if self.rule and self.rule not in self.fired and len(self.rule)<=50:
             matched = evidence(self.rule,after,self.ids)
             if matched:
@@ -113,7 +128,8 @@ class StrategyMemory:
     def runtime(self):
         """Private companion to export(). These events never enter a prompt."""
         ledger = self.ledger
-        return dict(rows=ledger.rows, stage_start=ledger.stage_start, assets=ledger.assets,
+        extra = {'milestones': self.milestones.export()} if self.milestones else {}
+        return dict(**extra, rows=ledger.rows, stage_start=ledger.stage_start, assets=ledger.assets,
                     removed=ledger.removed)
 
     @classmethod
@@ -127,6 +143,9 @@ class StrategyMemory:
         runtime = data.get("strategy_runtime")
         require(x["format"] == VERSION and runtime, "Rebuild continuous strategy from parent first")
         s = cls()
+        if 'milestones' in runtime:
+            from milestones import Milestones
+            s.milestones = Milestones.restore(runtime['milestones'],obs)
         s.memory = x["memory"]
         s.version = s.memory["version"]
         s.elapsed, s.last, s.reviews = x["elapsed"], x["last"], x["reviews"]
@@ -163,4 +182,10 @@ class StrategyMemory:
         ledger.peak, ledger.peak_equivalent = snap["peak"], snap["peak_equivalent"]
         ledger.adjustment = snap["cash_adjustment"]
         require(compact(ledger.snapshot())==compact(snap), "Ledger windows differ from checkpoint")
+        if s.milestones:
+            totals = s.milestones.metrics.game
+            require(all(totals[k] == snap["total"][k] for k in ("income","spent","active"))
+                    and all(0 <= event["strategy"] <= s.version
+                            for c in s.milestones.closed+[s.milestones.current] for event in c["events"]),
+                    "Milestone ledger or version mismatch")
         return s
