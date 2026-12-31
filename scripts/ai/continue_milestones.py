@@ -72,34 +72,40 @@ class Branch(JournalAgent):
 
 def run(probe):
     cfg = parent()
+    return resume(probe,cfg,Branch,BUDGET,OFFSET,SOURCE,OUT)
+
+
+def resume(probe,cfg,branch,budget,offset,source,out):
+    limit = budget.max_decisions
+    key = source.name
     proof = inspect_binary(BINARY,True)
     check(proof['compatible'] and proof['sha256']==VERIFIED,'Observer build')
-    folder = OUT/('probe' if probe else '')
-    agent = Branch(LIMIT,stage_planning=True,mechanics=1600,mechanics_version='decision',
+    folder = out/('probe' if probe else '')
+    agent = branch(limit,stage_planning=True,mechanics=1600,mechanics_version='decision',
                    formation=FormationReview(cfg['formation_review']),decision_journal=True,
                    spatial_knowledge=True,spatial_history=True,melon_range=True)
     agent.config.update(continuous_runtime=True,continuous_strategy='continuous-v1',
                         journal_soft_v1=True,milestone=cfg['milestone'],
-                        transport_v1=dict(offset=OFFSET,replay=0,limit=LIMIT,backoff=[3,10]))
+                        transport_v1=dict(offset=offset,replay=0,limit=limit,backoff=[3,10]))
     for k,v in cfg.items():
         if k not in ('max_calls','cli_version','transport_v1'):
             check(canonical(v)==canonical(agent.config[k]),'Config drift '+k)
     if probe:
-        OUT.mkdir(mode=0o700,exist_ok=True)
+        out.mkdir(mode=0o700,exist_ok=True)
         folder.mkdir(mode=0o700)
     else:
-        check(json.loads((OUT/'probe/summary.jsonl').read_bytes())['reason']=='verified','Missing probe')
+        check(json.loads((out/'probe/summary.jsonl').read_bytes())['reason']=='verified','Missing probe')
     save(folder/'preflight.json',proof)
-    copy = shutil.copytree(SOURCE,folder/'source'/KEY)
+    copy = shutil.copytree(source,folder/'source'/key)
     companion(copy).parent.mkdir()
-    shutil.copyfile(companion(SOURCE),companion(copy))
+    shutil.copyfile(companion(source),companion(copy))
     agent.folder,agent.probe = folder,probe
     (folder/'responses').mkdir(mode=0o700)
     path = folder/'game.jsonl'
     with (folder/'transport.jsonl').open('x') as audit,path.open('x') as stream:
-        agent.transport = Attempts(LIMIT,lambda x:print(json.dumps(x),file=audit,flush=True))
+        agent.transport = Attempts(limit,lambda x:print(json.dumps(x),file=audit,flush=True))
         env = Environment(BINARY,ROOT.parent/'assets',mode=ENDLESS,loadout='agent',catalog='full49')
-        runner = Runner(env,agent,BUDGET,trajectory=stream,checkpoint_dir=folder/'checkpoints',
+        runner = Runner(env,agent,budget,trajectory=stream,checkpoint_dir=folder/'checkpoints',
                         resume_checkpoint=copy,resume_memory_mode='required')
         runner.observer_path = (folder/'native.jsonl').resolve()
         result, = runner.run(1)
