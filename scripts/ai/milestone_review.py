@@ -87,13 +87,13 @@ def measure():
                 reviews=reviews,original_results=c['results'],original_forecasts=c['forecasts'])
 
 
-def evidence():
-    path = BASE/'game.jsonl'
+def evidence(base=BASE):
+    path = base/'game.jsonl'
     ref = archive(path)
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for file in ('game.jsonl','native.jsonl'):
-            shutil.copyfile(BASE/file,folder/file)
+            shutil.copyfile(base/file,folder/file)
         for k,v in dict(ledger=ref['ledger'],departures=ref['departures'],stages=stage_stats(path)).items():
             save(folder/(k+'.json'),v)
         parts = [(folder,len(ref['ledger']))]
@@ -138,8 +138,12 @@ def prepare():
                  parents={i:x['parents'] for i,x in assets.items() if x['parents']},
                  observerCounts=counts,targets=c['targets'],forecasts=c['forecasts'],results=c['results'],
                  original_results=post['original_results'],original_forecasts=post['original_forecasts'])
+    return package(QUESTION,NOTES,facts,data,v,post['sources'],posthoc=digest(compact(post).encode()))
+
+
+def package(question,notes,facts,data,v,sources,**metadata):
     method = METHOD.read_text()
-    prompt = '\n'.join([QUESTION,method,guidance(MEASUREMENT),COMMON,NOTES,LEGEND])
+    prompt = '\n'.join([question,method,guidance(MEASUREMENT),COMMON,notes,LEGEND])
     payload = (prompt+'\n'+compact(facts)).encode()
     schema = compact(SCHEMA).encode()
     meta = dict(task='review',model=cli.MODEL,reasoning_effort=cli.EFFORT,timeout_seconds=300,
@@ -148,7 +152,7 @@ def prepare():
              'method.md':method.encode(),'projection.json':facts,'evidence.json':data,'checks.json':v}
     files = {k:x if isinstance(x,bytes) else compact(x).encode() for k,x in files.items()}
     files['manifest.json'] = compact(dict(measurement=MEASUREMENT,method='milestone-review-v1',
-        evidence='objective-evidence-v1',sources=post['sources'],posthoc=digest(compact(post).encode()),
+        evidence='objective-evidence-v1',sources=sources,**metadata,
         sizes={k:len(compact(x).encode()) for k,x in facts.items()},
         sha256={k:digest(x) for k,x in files.items()})).encode()
     return files
