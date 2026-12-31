@@ -37,15 +37,17 @@ def read(path):
 def project():
     for path,h in HASHES.items():
         check(digest(path.read_bytes())==h,'Source drift '+path.name)
-    data = read(E/'evidence.json')
+    return project_chain(read(E/'evidence.json'),read(E/'milestones.json')['closed'],(D,E),1655)
+
+
+def project_chain(data,cycles,folders,length,*,extended=False):
     data['asset_lifecycle'] = assets = {int(i):x for i,x in data['asset_lifecycle'].items()}
     stats = data['resource_statistics']
     ledger = stats['ledger']
     owner = {uid(k):i for i,x in assets.items() for k in x['ids']}
-    cycles = read(E/'milestones.json')['closed']
     by_step = {}
     chooser = {}
-    for folder in (D,E):
+    for folder in folders:
         for m,d,t in steps(folder/'game.jsonl'):
             o,n,a = d['before'],t['observation'],d['action']
             i = n['revision']
@@ -54,7 +56,7 @@ def project():
             if a["type"]=="select_seeds":
                 chooser[i] = json.loads(m["input"]["prompt"])
             by_step[i] = (o,n,a,json.loads(m['output']),m['plan_proposed'] if t['plan_resolution']['committed'] else None)
-    check(len(by_step)==1655,'Incomplete chain')
+    check(len(by_step)==length,'Incomplete chain')
 
     def board(o):
         return sorted([owner[k],p['type'],p['row'],p['col'],p['occupied_layer'],p['width'],p['hp'],p['working']]
@@ -87,7 +89,7 @@ def project():
                      stages=[],strategy=[],plans=[],journal=[],shots=[],changes=[],contacts=[],actions="",details=[])
         exits = {x[7] for x in block['life']+block['carry']}
         last_contact = {}
-        for k in (2*j,2*j+1):
+        for k in range(2*j,min(2*j+2,len(stats['stages']))):
             st = stats['stages'][k]
             a,b = st['first'],st['last']
             cards = [[x['seed']+(':'+x['imitates'] if x['imitates'] else ''),len(x['uses']),
@@ -96,11 +98,15 @@ def project():
             cash = [by_step[a][0]['sun']['balance']]+[l['balance'] for l in ledger[a-1:b]]
             stage = dict(st,preview=by_step[a][0]['seed_selection']['enemy_preview'],cards=cards,
                          cash=[cash[0],cash[-1],min(cash),max(cash)],board=board(by_step[b][1]),waves=[])
+            if extended:
+                stage['legal'] = []
+                stage['states'] = []
             block['stages'].append(stage)
             for stage_no,w,v in stats['waves']:
                 if stage_no!=k:
                     continue
                 nearest = {}
+                states = {}
                 for i in range(v['first'],v['last']+1):
                     o,n,act,reply,plan = by_step[i]
                     block['actions'] += 'x' if act['type']=='shovel' else act['type'][0]
@@ -108,6 +114,12 @@ def project():
                     item = [n['tick']-o['tick'],income,n['sun']['balance']]
                     if not block['details'] or block['details'][-1][1:]!=item:
                         block['details'].append([i,*item])
+                    if extended:
+                        options = data['decisions'][i-1]['options']
+                        slots = ''.join(str(slot) for slot in range(len(cards)) if 'plant'+str(slot) in options)
+                        row = [slots,len(options.get('fire_cob',[]))]
+                        if not stage['legal'] or stage['legal'][-1][1:]!=row:
+                            stage['legal'].append([i,*row])
                     eat = Counter()
                     for z in o['zombies']:
                         if z['side']!='hostile' or z['health']['body']<=0:
@@ -115,6 +127,8 @@ def project():
                         row,kind,col = z['row'],z['type'],z['body_col']
                         if kind not in nearest or col<nearest[kind][2]:
                             nearest[kind] = [i,row,col,z['state']]
+                        if extended:
+                            states.setdefault((kind,z['state']),[i,row,round(col,3)])
                         if z['eating']:
                             eat[row,kind]+=1
                     for key,count in sorted(eat.items()):
@@ -136,8 +150,26 @@ def project():
                     cars = sum(x['state']=='available' for x in n['mowers'])
                     if i in (a,b) or i in exits or i in assets or l['equivalent']!=ledger[i-2]['equivalent'] or n['mowers']!=o['mowers']:
                         block['changes'].append([i,l['balance'],l['pending'],l['equivalent'],cars])
+                if extended:
+                    stage['states'].extend([*v,*k] for k,v in states.items())
                 stage['waves'].append([w,v['first'],v['last'],v['income'],v['spent'],ledger[v['last']-1]['balance'],
                     [[name,i,row,round(col,3),state] for name,(i,row,col,state) in sorted(nearest.items())]])
+        if extended:
+            block['cycle']['status'] = c['status']
+            if c['status']!='complete':
+                block['cycle']['observed'] = [[x['actual'] for x in t['tests']]
+                                               for t in block['cycle'].pop('results')]
+                block['cycle']['forecasts'] = [{k:v for k,v in x.items() if k!='errors'}
+                                               for x in c['forecasts']]
+            if last==length:
+                def edge(o):
+                    return dict(tick=o['tick'],flags=o['wave']['flags_completed'],wave=o['wave']['spawned'],
+                                phase=o['phase'],terminal=o['terminal'],sun=o['sun'],board=board(o),
+                                cars=[[m['row'],m['state']] for m in o['mowers']],
+                                enemies=[[z['row'],round(z['body_col'],3),z['type'],z['state'],z['side']]
+                                         for z in o['zombies']])
+                block['lastAction'] = dict(before=edge(by_step[last][0]),after=edge(by_step[last][1]))
+                block['lastAction']['packets'] = by_step[last][0]['seed_packets']
         blocks.append(block)
     return blocks
 
