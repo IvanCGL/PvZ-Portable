@@ -10,20 +10,21 @@ from survival_milestones import OFFSET, OUT, SOURCE, check, companion, parent, p
 from strategy_memory import StrategyMemory
 
 
-def write(name, obj):
-    (OUT/name).write_text(json.dumps(obj,ensure_ascii=False))
+def write(name, obj, folder=OUT):
+    (folder/name).write_text(json.dumps(obj,ensure_ascii=False))
 
 
-def observations(path):
+def observations(path, offset=OFFSET):
+    folder = path.parent
     boards, samples = {}, []
     for call,d,t in steps(path):
         o,n = d['before'],t['observation']
         i = n['revision']
-        check(i==OFFSET+t['index']==call['journal_validation']['step'],'global step')
+        check(i==offset+t['index']==call['journal_validation']['step'],'global step')
         if o['phase']=='seed_selection':
             boards[o['revision']] = o
         if n['phase']=='seed_selection':
-            bundle, = (p.parent for p in (OUT/'checkpoints').glob('*/manifest.json')
+            bundle, = (p.parent for p in (folder/'checkpoints').glob('*/manifest.json')
                        if read(p)['boundary']['revision']==i)
             state = StrategyMemory.restore(read(companion(bundle))['data'],n)
             check(state.milestones.cursor==len(state.ledger.rows)==i,'checkpoint continuity')
@@ -38,13 +39,13 @@ def observations(path):
                             hostile=[[z['type'],z['row'],z['body_col'],z['state'],z['eating'],z['id']]
                                      for z in o['zombies'] if z['side']=='hostile' and z['health']['body']>0]))
     boards[i] = n
-    write('boards.json',boards)
-    write('action_windows.json',samples)
+    write('boards.json',boards,folder)
+    write('action_windows.json',samples,folder)
     return n
 
 
-def replay(parts):
-    page = playback(OUT.parent,tuple(('Journal',folder/'game.jsonl') for folder,_ in reversed(parts)))
+def replay(parts, destination=OUT, label="047G"):
+    page = playback(destination.parent,tuple(('Journal',folder/'game.jsonl') for folder,_ in reversed(parts)))
     combined = dict(ledger=[],reviews=[])
     for folder,count in parts:
         offset = len(combined['ledger'])
@@ -52,7 +53,7 @@ def replay(parts):
             rows = read(folder/(k+'.json'))
             combined[k].extend(dict(x,step=x['step']+offset) for x in rows)
         check(len(combined['ledger'])==offset+count,'timeline gap')
-    (OUT/'timeline.html').write_text(timeline(combined).replace('046 ·','047G ·'))
+    (destination/'timeline.html').write_text(timeline(combined).replace('046 ·',label+' ·'))
     for run,(folder,count) in zip(page['runs'],reversed(parts)):
         with (folder/'game.jsonl').open() as f:
             base = json.loads(next(f))['initial']['revision']
@@ -60,7 +61,7 @@ def replay(parts):
         run['journal'] = generate(folder/'game.jsonl')
         check(run['journal']['sha256']==run['sha256'] and len(run['frames'])==count+1,'frame mismatch')
         attach_research(dict(runs=[run]),folder/'native.jsonl')
-    (OUT/'review.html').write_text(render(page).replace('<body>',
+    (destination/'review.html').write_text(render(page).replace('<body>',
         '<body><a href="timeline.html">全局战略时间线</a> · 全局步 = 本段步 + 括号内偏移'))
 
 

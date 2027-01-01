@@ -75,8 +75,8 @@ def run(probe):
     return resume(probe,cfg,Branch,BUDGET,OFFSET,SOURCE,OUT)
 
 
-def resume(probe,cfg,branch,budget,offset,source,out):
-    limit = budget.max_decisions
+def resume(probe,cfg,branch,budget,offset,source,out,*,physical_limit=None):
+    limit = physical_limit if physical_limit is not None else budget.max_decisions
     key = source.name
     proof = inspect_binary(BINARY,True)
     check(proof['compatible'] and proof['sha256']==VERIFIED,'Observer build')
