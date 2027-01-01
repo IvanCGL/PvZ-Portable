@@ -1,0 +1,25 @@
+{
+  "id": "048c-r",
+  "experiment": "048B/C",
+  "review": "048C-R",
+  "format": "experience-transfer-v2",
+  "milestone": "milestone-v1",
+  "measurement": "measurement-v1.1",
+  "commit": "f8ffae4cf00c3724dc613a8ac799be2039d0d9d0",
+  "report": "docs/reports/TASK_048C_R_MODEL_REVIEW.md",
+  "sha256": "bba9007a88b2e65770240e97090e3bd6765d6b5ba145539953a04d21a6b60ee9",
+  "chapter": {
+    "bytes": [
+      14876,
+      17330
+    ],
+    "sha256": "2101aa2a7ce0a9ff2ffe9748b9e823fdf53167ce3938b6fbdfa7fd2832623972"
+  },
+  "declaration": {
+    "bytes": [
+      17360,
+      20710
+    ],
+    "sha256": "0fa1bebecbef316c758cc9e3da2b46d7e150c1761c2ac41cc166c63a59c5c74b"
+  }
+}

@@ -1,8 +1,10 @@
 """One opt-in fresh run. No selection model, checkpoint import or post-game model."""
+import argparse
 from dataclasses import asdict
 import json
-import sys
+import re
 
+import experience_source
 import experience_transfer as transfer
 from formation_review import FormationReview
 from journal_continuation import (JournalAgent, Attempts, Environment, Runner, ENDLESS, Budgets,
@@ -37,41 +39,56 @@ class Pilot(JournalAgent):
         check(h['event']=='begin' and not h['restored'] and h['episode']==obs['episode_id'],'Observer mismatch')
         save(self.folder/'first_input.json',inputs)
         save(self.folder/'verified.json',dict(header=h,config=fingerprint(self.config),
-             request=fingerprint(inputs),state=fingerprint(obs),source=transfer.SHA))
+             request=fingerprint(inputs),state=fingerprint(obs),source=self.source_sha))
 
 
-def make():
-    opts,profile = configuration()
+def make(source=None):
+    opts,profile = configuration() if source is None else experience_source.transfer_config(source)
     agent = Pilot(PHYSICAL,stage_planning=True,mechanics=1600,mechanics_version='decision',
                   formation=FormationReview(profile),decision_journal=True,spatial_knowledge=True,
                   spatial_history=True,melon_range=True)
+    agent.source_sha = profile.get("review_sha256",transfer.SHA)
     agent.config.update(continuous_strategy='continuous-v1',continuous_runtime=True,journal_soft_v1=True,
                         milestone=opts,transport_v1=dict(offset=0,replay=0,limit=PHYSICAL,backoff=[3,10]))
     check(agent.config['model']=='gpt-6.2-sol' and agent.config['reasoning_effort']=='low','Model mismatch')
     return agent
 
 
-def live():
-    check(not OUT.exists(),'Archive already exists')
+def live(source=None,folder=OUT):
+    check(not folder.exists(),'Archive already exists')
     proof = inspect_binary(BINARY,True)
     check(proof['compatible'] and proof['sha256']==VERIFIED,'Unexpected observer build')
-    agent = make()
+    agent = make(source)
     env = Environment(BINARY,ROOT.parent/'assets',mode=ENDLESS,loadout='agent',catalog='full49')
-    check(env.executable==BINARY.resolve() and env.resources not in OUT.resolve().parents,'Isolation')
-    OUT.mkdir(mode=0o700)
-    transfer.archive(OUT/'source')
-    agent.folder = OUT
-    save(OUT/'preflight.json',proof)
-    (OUT/'responses').mkdir(mode=0o700)
-    with (OUT/'transport.jsonl').open('x') as audit,(OUT/'game.jsonl').open('x') as stream:
+    check(env.executable==BINARY.resolve() and env.resources not in folder.resolve().parents,'Isolation')
+    folder.mkdir(mode=0o700)
+    if source is None:
+        transfer.archive(folder/'source')
+    else:
+        experience_source.archive(source,folder/'source')
+        frozen = json.loads((folder/'source/config.json').read_bytes())
+        check(all(agent.config[k]==v for k,v in frozen.items()),'Source changed before launch')
+    agent.folder = folder
+    save(folder/'preflight.json',proof)
+    (folder/'responses').mkdir(mode=0o700)
+    with (folder/'transport.jsonl').open('x') as audit,(folder/'game.jsonl').open('x') as stream:
         agent.transport = Attempts(PHYSICAL,lambda x:print(json.dumps(x),file=audit,flush=True))
-        runner = Runner(env,agent,BUDGET,trajectory=stream,checkpoint_dir=OUT/'checkpoints')
-        runner.observer_path = (OUT/'native.jsonl').resolve()
+        runner = Runner(env,agent,BUDGET,trajectory=stream,checkpoint_dir=folder/'checkpoints')
+        runner.observer_path = (folder/'native.jsonl').resolve()
         result, = runner.run(1)
-        save(OUT/'summary.jsonl',asdict(result))
+        save(folder/'summary.jsonl',asdict(result))
     print(result.outcome,result.reason,result.steps)
     return 2 if result.outcome=='interrupted' else 3 if result.outcome=='error' else 0
 
 
-if __name__=='__main__' and sys.argv[1:]==['live']:
-    raise SystemExit(live())
+if __name__=='__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('mode',choices=['live'])
+    parser.add_argument('--source')
+    parser.add_argument('--output')
+    args = parser.parse_args()
+    if args.source is None and args.output is None:
+        raise SystemExit(live())
+    if not args.source or not args.output or not re.fullmatch('[a-z0-9_-]+',args.output):
+        parser.error('Supply --source and a fresh --output directory name under logs/')
+    raise SystemExit(live(args.source,ROOT/args.output))

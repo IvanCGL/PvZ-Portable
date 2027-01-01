@@ -1,0 +1,25 @@
+{
+  "id": "047g-r",
+  "experiment": "047D/E/G",
+  "review": "047G-R",
+  "format": "experience-transfer-v2",
+  "milestone": "milestone-v1",
+  "measurement": "measurement-v1.1",
+  "commit": "d686fa14a91df1aa4cb1b22bbca2186b7665b0cc",
+  "report": "docs/reports/TASK_047G_R_MODEL_REVIEW.md",
+  "sha256": "4feb4fd17d8fa5430d481c60ed335c70472282c7b95504f66d54881c622602a0",
+  "chapter": {
+    "lines": [
+      64,
+      74
+    ],
+    "sha256": "12b2c3285d83a9f33f6d958f00e3b61cb1e63bb2f8fb62192786718784221a0c"
+  },
+  "declaration": {
+    "lines": [
+      76,
+      76
+    ],
+    "sha256": "ab72f734777fe5c3e5c6c60751f59a142a3f8adcc8bbca01ea939d25921c15be"
+  }
+}

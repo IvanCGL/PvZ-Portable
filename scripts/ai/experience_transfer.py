@@ -57,6 +57,10 @@ def extract(raw):
 def transfer_config():
     """Use the returned milestone options and formation profile together, once per fresh run."""
     memo,_,items,_ = extract(source())
+    return paired(memo,items)
+
+
+def paired(memo,items):
     goals = [{k:g[k] for k in CORE+BASIS} for g in items]
     basis = {g['id']:{k:g[k] for k in BASIS} for g in goals}
     profile = make_profile()
@@ -68,7 +72,12 @@ def transfer_config():
 
 
 def verify_selection(config, inputs, observation):
-    opts, profile = transfer_config()
+    profile = config.get('formation_review') or {}
+    if profile.get('experience_transfer') == FORMAT:
+        opts, profile = transfer_config()
+    else:
+        from experience_source import transfer_config as from_source
+        opts, profile = from_source(profile.get('source_id'))
     p = json.loads(inputs['prompt'])
     if (config.get('milestone') != opts or config.get('formation_review') != profile
             or config.get('action_experience') or 'action_experience' in p
