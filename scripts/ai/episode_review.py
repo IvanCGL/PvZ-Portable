@@ -52,6 +52,10 @@ def prepare():
     end = blocks[-1]['lastAction']['after']
     check(end['flags']==17 and end['terminal']==dict(done=True,outcome='lost'),'Invalid terminal')
     facts = dict(memo=(D/'memo.txt').read_text(),blocks=blocks)
+    return package(facts,SOURCES)
+
+
+def package(facts,sources):
     prompt = '\n'.join([QUESTION,METHOD.read_text(),guidance(MEASUREMENT),COMMON,LEGEND,NOTES])
     raw = (prompt+'\n'+compact(facts)).encode()
     check(len(raw)+30000<475000,'Review context budget')
@@ -61,13 +65,13 @@ def prepare():
     files = {'method.md':METHOD.read_bytes(),'question.txt':QUESTION.encode(),'prompt.txt':prompt.encode(),
              'projection.json':compact(facts).encode(),'input.txt':raw,'schema.json':compact(SCHEMA).encode(),
              'request.json':compact(meta).encode()}
-    files['manifest.json'] = compact(dict(sources={str(p.relative_to(ROOT.parent)):h for p,h in SOURCES.items()},
+    files['manifest.json'] = compact(dict(sources={str(p.relative_to(ROOT.parent)):h for p,h in sources.items()},
         sizes={k:len(x) for k,x in files.items()},sha256={k:digest(x) for k,x in files.items()},
         measurement=MEASUREMENT,method='milestone-review-v1')).encode()
     return files
 
 
-def candidate():
+def candidate(OUT=OUT,D=D):
     answer = response(OUT)
     section = answer.partition(HEADING)[2]
     save(OUT/'candidate.txt',section.encode())
@@ -82,11 +86,11 @@ def candidate():
     print(state.current['events'][0]['issues'])
 
 
-if __name__=='__main__':
+def main(prepare,OUT,D):
     check(sys.argv[1:] in (['freeze'],['verify'],['send'],['candidate']),'Invalid mode')
     mode = sys.argv[1]
     if mode=='candidate':
-        candidate()
+        candidate(OUT,D)
     else:
         files = prepare()
         if mode=='freeze':
@@ -98,3 +102,7 @@ if __name__=='__main__':
         print(len(files['input.txt']),digest(files['input.txt']),flush=True)
         if mode=='send':
             submit(OUT,json.loads(files['request.json']),files['input.txt'],files['schema.json'])
+
+
+if __name__=='__main__':
+    main(prepare,OUT,D)
