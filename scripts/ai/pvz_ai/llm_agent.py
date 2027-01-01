@@ -170,6 +170,9 @@ class LLMAgent:
             inputs = inject(inputs, self.config["mechanics"], observation, self._last_events,
                             memory.preview, legal_actions, self._previous)
             self._mechanics_pending = observation
+        if self.formation and self.formation.profile.get("experience_transfer") and observation["phase"] == "seed_selection":
+            from experience_transfer import verify_selection
+            verify_selection(self.config, inputs, observation)
         return inputs
 
     def decide(self, observation, legal_actions):

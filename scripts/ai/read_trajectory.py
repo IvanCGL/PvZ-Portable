@@ -462,6 +462,9 @@ def check_compact_call(row, state, config, plan, preview=None, plan_stage=None, 
     choosing = state["phase"] == "seed_selection"
     memo = formation.profile.get("initial_strategy_memo") if formation and choosing else None
     check(prompt.get("initial_strategy_memo") == memo, "Unexpected or changed initial strategy memo")
+    basis = (formation.profile["initial_goal_basis"] if formation and choosing
+             and formation.profile.get("experience_transfer") and state["revision"] == 0 else None)
+    check(prompt.get("initial_goal_basis") == basis, "Unexpected or changed initial goal basis")
     if formation and choosing:
         check(inputs.get("formation_input_version") == formation.profile["version"]
               and inputs["instructions"].endswith(formation.instructions())
